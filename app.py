@@ -95,6 +95,10 @@ SYNTHETIC_ENVIRONMENTAL_FILE = EXAMPLE_FOLDER / "synthetic_environmental_measure
 
 # The paired, explicitly synthetic individual + pooled demonstration.
 INTEGRATED_FOLDER = EXAMPLE_FOLDER / "integrated"
+# SYNTHETIC repeated-sampling example for Longitudinal Monitoring (examples/longitudinal/make_longitudinal_example.py).
+LONGITUDINAL_FOLDER = EXAMPLE_FOLDER / "longitudinal"
+LONGITUDINAL_EXAMPLE_FILES = ["synthetic_longitudinal_snvs.csv", "synthetic_longitudinal_base_counts.csv",
+                              "synthetic_longitudinal_reference.fasta"]
 INTEGRATED_EXAMPLE_FILES = {
     "fasta": "synthetic_individual_sequences.fasta",
     "metadata": "synthetic_individual_metadata.csv",
@@ -1223,6 +1227,37 @@ PLAIN_NAMES = {"Sprint 2 + 3 cross-source comparisons": "Shared-variant comparis
                "All pooled-sample analyses": "Pooled sequencing analyses"}
 
 
+FILE_LABELS = {
+    "sprint5_vaf_observations.csv": "VAF, read counts, and uncertainty per observation",
+    "sprint5_temporal_summary.csv": "Mutation frequency series by site (descriptive)",
+    "sprint5_missing_information.csv": "Missing information and what it prevents",
+    "sprint5_depth_dependence.csv": "Depth and interval width (illustration)",
+    "sprint5_uncertainty_models.csv": "Binomial versus beta-binomial uncertainty",
+    "sprint5_annotated_mutations.csv": "Annotated mutations",
+    "sprint5_mutation_annotations.csv": "Predicted coding consequences",
+    "longitudinal_observations.csv": "Longitudinal observations (every state, never 0 for unknown)",
+    "longitudinal_model_results.csv": "Longitudinal model results (slopes, intervals, adjusted p-values)",
+    "longitudinal_model_diagnostics.csv": "Longitudinal model eligibility and diagnostics",
+    "longitudinal_trajectories.csv": "Fitted trajectories within the observed dates",
+    "longitudinal_individual_carriers.csv": "Individual carriers and callable sequences per date",
+    "integrated_surveillance_findings.csv": "Connected findings with their evidence",
+    "mutation_evidence_summary.csv": "Mutation evidence from both sources, side by side",
+    "analysis_plan.csv": "Analysis plan (every pipeline stage and its status)",
+}
+
+
+@app.template_filter("file_label")
+def file_label(name):
+    """A readable label for a download; the file keeps its stable name (shown on hover and when saved)."""
+
+    if name in FILE_LABELS:
+        return FILE_LABELS[name]
+    stem, dot, extension = str(name).rpartition(".")
+    stem = re.sub(r"^sprint\d+_", "", stem or name).replace("_", " ")
+    label = stem[:1].upper() + stem[1:]
+    return f"{label} ({extension.upper()})" if dot else label
+
+
 @app.template_filter("plain")
 def plain_label(text):
     """An analysis or mode name without project sprint numbers ('Gene annotation (Sprint 5)' -> 'Gene annotation')."""
@@ -1375,6 +1410,17 @@ def index():
         thresholds = date_window = None
         if error is None:
             thresholds, date_window, error = check_settings(values)
+
+        if "run_longitudinal_example" in request.form:
+            # The SYNTHETIC longitudinal files go through the normal review step, then the visitor runs them.
+            if not all((LONGITUDINAL_FOLDER / name).is_file() for name in LONGITUDINAL_EXAMPLE_FILES):
+                page["error"] = "The bundled synthetic longitudinal example files are missing."
+                return render_page(values, page)
+            token = stage_example("pooled", LONGITUDINAL_FOLDER, LONGITUDINAL_EXAMPLE_FILES, "longitudinal")
+            item = staged_item(token)
+            review = review_dataset(item["files"], item["inspections"], {}, {}, {})
+            page.update(review=review, token=token, step=2, intended_mode="pooled", is_longitudinal_example=True)
+            return render_page(values, page)
 
         if error is None and use_integrated and request.form.get("enrich_example") == "on":
             # Offline Sprint 4 demonstration: the example files go through the
@@ -1961,6 +2007,7 @@ def run_reviewed():
     if page.get("server_busy"):  # nothing ran, so the staged files are kept for another try
         page.update(review=review, token=token, step=2, declared_pathogen=options["declared_pathogen"])
         return render_page(values, page)
+    page["is_longitudinal_example"] = item.get("synthetic") == "longitudinal"
     failure = page.get("integrated_error") or page.get("error")
     if failure and not page.get("dashboard") and not page.get("analysis_complete"):
         # Nothing was produced, so the uploads are kept and the review is shown again with the

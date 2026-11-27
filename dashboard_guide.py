@@ -23,14 +23,14 @@ FIGURE_GUIDE = {
         "measures": "How many reference-based variants fall into each evidence category.",
         "axes": "Each bar is one category; its length is the number of distinct variants.",
         "colors": "One color per category (shared, one source only, unresolved, incomparable).",
-        "origin": "Project addition (connects Sprint 2 and Sprint 3)",
+        "origin": "Project addition (connects individual and pooled data)",
         "limitation": "'Only' describes the uploaded evidence; it does not mean a variant is absent from the population.",
     },
     "evidence_matrix": {
         "measures": "For each variant (row) and each sample (column), what was actually observed.",
         "axes": "Rows: variants written position:Ref>Alt. Columns: individual sequences left of the black line, pooled samples right of it.",
         "colors": "Green = variant base in an individual sequence; blue shades = pooled frequency (darker is higher); white = reference base, or adequate depth without the variant; hatching = not callable, low coverage, unknown coverage, or excluded by QC.",
-        "origin": "Project addition (connects Sprint 2 and Sprint 3)",
+        "origin": "Project addition (connects individual and pooled data)",
         "limitation": "Unknown coverage is hatched, never drawn as 0%.",
     },
     "cross_source_positions": {
@@ -142,42 +142,42 @@ FIGURE_GUIDE = {
         "measures": "How the frequency of a mutation changes over time at one site, with how precisely each value is measured.",
         "axes": "Horizontal axis: collection date. Vertical axis: variant allele frequency (VAF). One panel per mutation and site.",
         "colors": "Filled = detected; open = supported non-detection or uncalled reads from base counts; bars = 95% Wilson intervals (dashed when counts were reconstructed); gray crosses = samples with no known value.",
-        "origin": "Sprint 5 (project addition)",
+        "origin": "Project addition",
         "limitation": "Intervals cover read sampling only. Unknown samples are left out, not set to 0; lines are descriptive, not tests of change.",
     },
     "vaf_depth": {
         "measures": "How the uncertainty of a measured frequency depends on sequencing depth.",
         "axes": "Left: depth (log) against interval width, with theoretical curves. Right: depth (log) against observed VAF.",
         "colors": "Left: gray = observations, colored lines = theory for three VAFs. Right: darker = narrower interval.",
-        "origin": "Sprint 5 (project addition; binomial Wilson interval)",
+        "origin": "Project addition (binomial Wilson interval)",
         "limitation": "Depth reflects precision, not correctness; sequencing and amplification errors are not modeled.",
     },
     "depth_dependence": {
         "measures": "The same frequency (0.20) measured with 20 to 1,000 reads.",
         "axes": "Each row: a count such as 4 of 20 reads; the bar is its 95% interval.",
         "colors": "Dot = VAF; bar = interval.",
-        "origin": "Sprint 5 illustration (exact counts, not uploaded data)",
+        "origin": "Illustration (exact counts, not uploaded data)",
         "limitation": "Illustrates read-sampling uncertainty only.",
     },
     "uncertainty_models": {
         "measures": "How much wider frequency uncertainty becomes when sequencing libraries vary more than read sampling alone (beta-binomial overdispersion rho).",
         "axes": "Left: depth (log) against the 95% interval width at VAF 0.20 for each model. Right: each observation's binomial width against its overdispersion-aware width.",
         "colors": "Black = binomial (Wilson). Solid colors = rho calibrated from technical replicates; dashed = hypothetical rho values. Right: blue = calibrated, gray = hypothetical scenario.",
-        "origin": "Sprint 5 Phase 2 (project addition; beta-binomial model as in Tonkin-Hill et al. 2021)",
+        "origin": "Project addition (beta-binomial model as in Tonkin-Hill et al. 2021)",
         "limitation": "Hypothetical curves are scenarios, not estimates. Even calibrated rho covers library-to-library variation only, not primer, mapping, or contamination errors.",
     },
     "replicate_concordance": {
         "measures": "Agreement between two separately prepared libraries of the same specimen, used to estimate overdispersion.",
         "axes": "Replicate 1 VAF against replicate 2 VAF for each informative allele.",
         "colors": "One color and marker per specimen; the legend gives its rho estimate and bootstrap range.",
-        "origin": "Sprint 5 Phase 2 (site criteria from Tonkin-Hill et al. 2021)",
+        "origin": "Site criteria from Tonkin-Hill et al. 2021",
         "limitation": "One rho per library assumes every site varies alike; sites in one amplicon may be correlated.",
     },
     "mutation_profile_heatmap": {
         "measures": "Each mutation's known frequency in every observation unit, without grouping.",
         "axes": "Rows: mutations in genome order (those with the most known values). Columns: observation units by date.",
         "colors": "Darker blue = higher frequency. Hatched gray = unknown (no coverage information), never 0.",
-        "origin": "Sprint 5 Phase 3 (mutation-frequency profiles)",
+        "origin": "Mutation-frequency profiles",
         "limitation": "Similar-looking rows are not evidence of a shared genome or lineage.",
     },
     "mutation_annotation_overview": {
@@ -186,7 +186,7 @@ FIGURE_GUIDE = {
                 "regions. Bottom: number of SNVs in each coding region, split by predicted consequence.",
         "colors": "One fixed color per category (blue synonymous, orange missense, others for stop and start "
                   "changes, gray noncoding); hatched boxes are coding regions that could not be interpreted.",
-        "origin": "Sprint 5 Phase 4 (reference annotation; Sequence Ontology consequence terms)",
+        "origin": "Reference annotation (Sequence Ontology consequence terms)",
         "limitation": "A predicted amino-acid change is not a demonstrated biological effect, and pooled data do not "
                       "show which SNVs occur on the same genome.",
     },
@@ -194,21 +194,21 @@ FIGURE_GUIDE = {
         "measures": "Frequencies of mutations placed in experimental groups, followed by ungrouped ones.",
         "axes": "Rows: mutations, labeled with their group (dash = not grouped). Columns: observation units by date.",
         "colors": "Darker blue = higher frequency; hatched gray = unknown, never 0; black lines separate groups.",
-        "origin": "Sprint 5 Phase 3 (experimental; MAGOS-inspired grouping)",
+        "origin": "Experimental (MAGOS-inspired grouping)",
         "limitation": "The grouping did not meet its validation criteria; a group is similar frequencies, not a lineage.",
     },
     "mutation_group_trajectories": {
         "measures": "How the mean frequency of each experimental group's mutations changes over time.",
         "axes": "Collection date against the mean frequency of the group's known members; bars span the lowest to highest member.",
         "colors": "One color and marker per group; line style = sampling site.",
-        "origin": "Sprint 5 Phase 3 (experimental)",
+        "origin": "Experimental",
         "limitation": "Descriptive only; unknown members are left out, so a point may rest on few mutations.",
     },
     "grouping_comparison": {
         "measures": "How the depth-aware groups and the ordinary (depth-blind) groups overlap.",
         "axes": "Rows: depth-aware groups; columns: ordinary groups; each cell counts shared mutations.",
         "colors": "Darker blue = more shared mutations; '—' = not grouped by that method.",
-        "origin": "Sprint 5 Phase 3 (experimental comparison)",
+        "origin": "Experimental comparison",
         "limitation": "Agreement between two methods is not accuracy; ordinary clustering grouped unrelated mutations often in simulation.",
     },
     "pcoa": {
@@ -219,20 +219,53 @@ FIGURE_GUIDE = {
         "limitation": "Closeness in the plot means similar frequency profiles, not transmission.",
     },
     "genetic_distances": {
-        "measures": "Genetic p-distances between pairs of individual sequences (Sprint 2).",
+        "measures": "Genetic p-distances between pairs of individual sequences.",
         "axes": "Left: histogram of p-distances (pairs per bin). Right: p-distance against days between collection dates.",
         "colors": "Dashed lines mark the screening thresholds.",
-        "origin": "Sprint 2 method",
+        "origin": "Sequence-comparison method",
         "limitation": "Thresholds are prototype settings, not outbreak definitions.",
     },
     "relationship_network": {
-        "measures": "Which individual sequences are linked by the Sprint 2 screening.",
+        "measures": "Which individual sequences are linked by the sequence-relationship screening.",
         "axes": "Samples sit on a circle; position has no meaning.",
         "colors": "Solid green line = meets all three cutoffs; dashed gray line = genetic and date only, geography unresolved.",
-        "origin": "Sprint 2 method",
+        "origin": "Sequence-comparison method",
         "limitation": "A line is a screening signal, never confirmed transmission.",
     },
+    "longitudinal_estimates": {
+        "measures": "The estimated change over time of each modeled mutation, with its 95% confidence interval.",
+        "axes": "Horizontal axis: slope in log-odds per 30 days (0 = no change). One row per mutation, chosen by "
+                "the amount of repeated data, not by the size of the change.",
+        "colors": "Color = change category after the Benjamini-Hochberg correction across every pooled slope test "
+                  "(gray = no supported change).",
+        "origin": "Project addition (growth-curve method adapted from Stegmann et al. 2020)",
+        "limitation": "A statistical change in observed VAF, not infection prevalence and not a validated "
+                      "early-warning signal.",
+    },
 }
+
+POOLED_TRAJECTORY_GUIDE = {
+    "measures": "One mutation's observed frequency at every documented sampling site over time, with the fitted "
+                "growth curve where the data support one.",
+    "axes": "Horizontal axis: actual collection date. Vertical axis: VAF in percent (the axis range is printed in "
+            "the label).",
+    "colors": "One color per site. Markers = observations with 95% Wilson read-sampling bars; thin lines with "
+              "shaded bands = fitted site trajectories and 95% confidence bands; the dark line, when present, is "
+              "the mixed-effects mean with a site bootstrap band; gray crosses = no known value.",
+    "origin": "Project addition (growth-curve method adapted from Stegmann et al. 2020)",
+    "limitation": "Fitted lines are drawn only within the observed dates and only where a model was estimated; "
+                  "Wilson bars cover read sampling only, the bands cover the fitted mean, not future samples.",
+}
+INDIVIDUAL_TRAJECTORY_GUIDE = {
+    "measures": "The share of callable individual sequences carrying one mutation on each collection date.",
+    "axes": "Horizontal axis: actual collection date. Vertical axis: carriers among callable sequences (%).",
+    "colors": "Points with 95% Wilson bars (n = callable sequences); line and band = fitted carrier proportion.",
+    "origin": "Project addition",
+    "limitation": "Not pooled VAF and not infection prevalence; sequences are not assumed to come from one patient.",
+}
+for _number in range(1, 9):
+    FIGURE_GUIDE[f"longitudinal_pooled_{_number}"] = POOLED_TRAJECTORY_GUIDE
+    FIGURE_GUIDE[f"longitudinal_individual_{_number}"] = INDIVIDUAL_TRAJECTORY_GUIDE
 
 GLOSSARY = [
     ("FASTA", "A text file of DNA sequences: a '>' line with the sequence name, then the letters A, C, G, T."),

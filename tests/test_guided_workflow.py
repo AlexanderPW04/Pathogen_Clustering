@@ -65,7 +65,7 @@ class GuidedWorkflowTest(unittest.TestCase):
             self.assertIn(text, page)
         self.assertNotIn("disabled>Run analysis", page)
         result = self.run_reviewed(token)
-        self.assertIn("Shared Variants</h2>", result)
+        self.assertIn("Cross-Source Evidence</h2>", result)
         self.assertIn("2 variants observed in both sources", result)
         self.assertIn("How the two sources were connected", result)
         self.assertIn("Variant-overlap matrix across both sources", result)

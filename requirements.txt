@@ -6,5 +6,9 @@ biopython>=1.83,<2.0
 requests>=2.31,<3.0
 gunicorn>=22.0,<24.0
 matplotlib>=3.8,<4.0
+# Longitudinal Monitoring: established GLM (IRLS) and mixed-effects (REML) estimators, plus scipy's root
+# finder and t/F distributions. statsmodels requires scipy and patsy (about 60 MB installed together).
+statsmodels>=0.14.1,<0.15
+scipy>=1.11,<2.0
 # Official Anthropic SDK for the optional, disabled-by-default AI literature enrichment.
 anthropic>=2.3,<3.0

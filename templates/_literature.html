@@ -220,6 +220,9 @@
     {% else %}
       <p class="note">No individual-sequence distances were available, so no screening result was recomputed. Download the enriched metadata to rerun the full analysis with it.</p>
     {% endif %}
+    {% if lit.applied.log %}
+      <p class="statement" id="stale-results"><strong>Not updated here:</strong> changes over time (longitudinal models and descriptive trends), cross-source collection periods, and the connected findings were calculated with the original dates and places. Only the date and distance screening above was recomputed (genetic distances are reused, so nothing is realigned). To update the other results, run the analysis again with the enriched metadata; the publication review before the analysis applies approved values to every step in one run.</p>
+    {% endif %}
     <details><summary>Geographic precision before and after</summary>
       <div class="scroll"><table><thead><tr><th>Geographic precision</th><th>Samples before</th><th>Samples after</th></tr></thead>
         <tbody>{% for label in lit.applied.precision %}<tr><td>{{ label }}</td><td>{{ lit.applied.before.get(label, 0) }}</td><td>{{ lit.applied.after.get(label, 0) }}</td></tr>{% endfor %}</tbody></table></div>

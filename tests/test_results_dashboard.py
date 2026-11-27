@@ -219,13 +219,14 @@ class ResultsDashboardTest(unittest.TestCase):
             shown = set(re.findall(r'href="/results/[^"]+/([a-z_0-9]+)\.png">Download PNG', page))
             hidden = figures - shown
             for figure in hidden:
-                self.assertRegex(downloads, rf"{figure}\.png</a> <span class=\"help inline-help\">\(chart not shown",
+                self.assertRegex(downloads, rf"{figure}\.png\" title=\"{figure}\.png\">[^<]*</a> "
+                                            rf"<span class=\"help inline-help\">\(chart not shown",
                                  f"{name}: {figure}")
 
     def test_downloads_are_grouped_once_and_include_the_reports(self):
         page = self.pages["annotated"]
         downloads = section(page, "downloads")
-        names = re.findall(r'<li><a href="/results/[^"]+/([^"/]+)">', downloads)
+        names = re.findall(r'<li><a href="/results/[^"]+/([^"/]+)" title=', downloads)  # label shown, name on hover
         self.assertEqual(len(names), len(set(names)))  # each file listed once
         all_files = set(re.findall(r'href="/results/[^"]+/([^"/]+\.(?:csv|png))"', page))
         self.assertEqual(all_files, set(names))  # nothing that exists is missing from the grouped list

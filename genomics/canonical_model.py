@@ -74,7 +74,7 @@ SCHEMA = {
         "Genome_Position": "1-based position on Reference_ID",
         "Reported_VAF": "Alternative-allele frequency reported by the source; blank when the source reported none",
         "Calculated_VAF": "Alternative reads / total depth, from measured or reconstructed counts",
-        "VAF_Used": "Frequency used by the Sprint 5 uncertainty analyses",
+        "VAF_Used": "Frequency used by the allele-frequency uncertainty analyses",
         "Count_Provenance": "Measured, reconstructed (approximate), or frequency only",
         "Measurement_Class": "Which measurements the record has (counts, depth, frequency)",
     },

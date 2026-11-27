@@ -15,7 +15,7 @@ No values are calculated here.
 
 CATEGORIES = {
     "overview": ("Overview", ""),
-    "cross-source": ("Shared Variants",
+    "cross-source": ("Cross-Source Evidence",
                      "Variants compared between individual sequences and pooled samples on one verified reference "
                      "genome: seen in both, in one source only, or unresolved because coverage is missing."),
     "relationships": ("Sample Relationships",
@@ -24,9 +24,10 @@ CATEGORIES = {
     "variation": ("Genetic Variation",
                   "Observed SNVs, where they fall on the reference genome, and their predicted gene and protein "
                   "consequences."),
-    "temporal": ("Trends and Geography",
-                 "When and where samples were collected, and how known mutation frequencies change over time."),
-    "quality": ("Sequencing Quality",
+    "temporal": ("Changes Over Time",
+                 "Repeated observations of each mutation over time: growth-curve models where the data support "
+                 "them, descriptive trends otherwise, and when and where samples were collected."),
+    "quality": ("Sequencing Evidence",
                 "Read depth, quality control, variant allele frequency (VAF), and how precisely each frequency is "
                 "known."),
     "advanced": ("Advanced Analysis",
@@ -48,14 +49,14 @@ PANEL_FIGURES = {"mutation_annotation_overview", "mutation_profile_heatmap", "mu
 DOWNLOAD_CATEGORY = {"overview": "downloads", "cross-source": "cross-source", "variation": "variation",
                      "temporal": "temporal", "geography": "temporal", "quality": "quality",
                      "population": "advanced", "relationships": "relationships", "depth-aware": "quality"}
-DOWNLOAD_OVERRIDES = {"sprint5_temporal_summary.csv": "temporal", "sprint5_uncertainty_models.csv": "advanced",
+DOWNLOAD_OVERRIDES = {"sprint5_temporal_summary.csv": "temporal", "mutation_evidence_summary.csv": "cross-source", "sprint5_uncertainty_models.csv": "advanced",
                       "sprint5_overdispersion_sensitivity.csv": "advanced",
                       "sprint5_overdispersion_calibration.csv": "advanced", "sprint5_calibration_sites.csv": "advanced"}
 GROUP_TITLES = {"downloads": "Analysis record, input mapping, and provenance"}
 
 
-NAV_LABELS = {"overview": "Overview", "cross-source": "Shared variants", "relationships": "Sample relationships",
-              "variation": "Genetic variation", "temporal": "Trends and geography", "quality": "Sequencing quality",
+NAV_LABELS = {"overview": "Overview", "cross-source": "Cross-source evidence", "relationships": "Sample relationships",
+              "variation": "Genetic variation", "temporal": "Changes over time", "quality": "Sequencing evidence",
               "advanced": "Advanced analysis", "downloads": "Downloads"}
 
 
@@ -75,7 +76,7 @@ def figures_in(view, roles, name_list, role):
 
 def placed(roles, identifier, role):
     return [name for name, (where, kind) in roles.items() if where == identifier and kind == role
-            and name not in PANEL_FIGURES]
+            and name not in PANEL_FIGURES and not name.startswith("longitudinal_")]
 
 
 def without(stats, *labels):
@@ -131,12 +132,13 @@ def build_categories(view, availability):
     primary, secondary = figures("temporal")
     statements = [availability["suppressed_figures"]["geography"]] if "geography" in availability[
         "suppressed_figures"] else []
-    if primary or secondary or temporal["stats"] or available["locations"]:
+    if primary or secondary or temporal["stats"] or available["locations"] or temporal.get("longitudinal"):
         # Location precision: only the categories that occur (the full table stays under "Detailed tables").
         located = [item for item in geography["stats"] if item["value"] != "0"]
         built["temporal"] = category("temporal", stats=temporal["stats"] + located, primary=primary,
                                      secondary=secondary, statements=statements,
                                      tables=temporal_tables + geography["tables"],
+                                     longitudinal=temporal.get("longitudinal"),
                                      limitations=temporal["limitations"] + geography["limitations"])
 
     quality = sections["quality"]

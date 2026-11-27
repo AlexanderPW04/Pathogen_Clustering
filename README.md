@@ -24,6 +24,13 @@ transmission, an outbreak, or the lineage present in a mixed sample.
 >
 > **To run it on your computer**, follow
 > [Run everything locally: complete setup](#run-everything-locally-complete-setup) step by step.
+>
+> **Final integration (development branch `feature/unified-longitudinal-surveillance`, not yet deployed):**
+> one upload-to-results pipeline with **Longitudinal Monitoring** (growth-curve models of repeated
+> observations), connected findings across sources, an analysis plan, and no sprint names on the website.
+> See [Longitudinal Monitoring](#longitudinal-monitoring-changes-over-time) and
+> `docs/SPRINT6_IMPLEMENTATION_REPORT.md`. It adds one dependency, `statsmodels` (with `scipy`):
+> reinstall the requirements after updating.
 
 ## Run everything locally: complete setup
 
@@ -395,7 +402,9 @@ cd "/path/to/Pathogen_Clustering" && source .venv/bin/activate && python app.py
 ```
 
 After pulling a newer version (`git pull`), reinstall the requirements
-(`python -m pip install -r requirements.txt`). Then restart the server: code,
+(`python -m pip install -r requirements.txt`). The final-integration version needs `statsmodels` and
+`scipy`, which an older virtual environment does not have; without them the website still runs, but every
+longitudinal model reports "Model estimation failed". Then restart the server: code,
 template, and `.env` changes are only picked up by a fresh start.
 
 ### 13. Optional: preview every page state without uploading anything
@@ -721,6 +730,36 @@ coverage), and the paper-method PCoA on 7 pooled samples.
   `validation/check_published_datasets.py` repeats the real-data checks on
   Fontenele et al. (2021), Crits-Christoph et al. (2021), and Schumann et
   al. (2022). Details are in `docs/SPRINT5_PHASE4A_IMPLEMENTATION_REPORT.md`.
+
+## Longitudinal Monitoring (changes over time)
+
+Repeated observations of the same mutation are followed over the actual collection dates. On the results
+page this is the first panel of **Changes Over Time**; the PDF has a "Longitudinal findings" section.
+
+- **Pooled samples:** for each mutation with read counts on four or more dates, an overdispersed binomial
+  logistic growth curve (one baseline per documented sampling site, one shared slope, Williams'
+  beta-binomial weighting) estimates the change in VAF in log-odds per 30 days, with a 95% interval and
+  the fitted change in percentage points. With five or more well-sampled sites, a linear mixed-effects
+  growth curve with random site intercepts and slopes (the model class of Stegmann et al. 2020) is
+  reported as well.
+- **Individual sequences:** the share of callable sequences carrying a mutation, per collection date.
+- **Change categories** (increasing, decreasing, no supported change) use Benjamini-Hochberg adjusted
+  p-values within each source. This is change monitoring, **not** a validated early-warning system, and
+  VAF is not infection prevalence.
+- **Never invented:** unknown coverage is never 0, missing dates are never filled in, technical-replicate
+  libraries of one specimen count as one observation, and fitted lines stay inside the observed dates.
+- **Downloads:** `longitudinal_observations.csv`, `longitudinal_model_results.csv`,
+  `longitudinal_model_diagnostics.csv`, `longitudinal_trajectories.csv`,
+  `integrated_surveillance_findings.csv`, `mutation_evidence_summary.csv` (both sources), and
+  `analysis_plan.csv`.
+- **Small servers:** set `LONGITUDINAL_MODELS=off` to skip only the models (about 60 MB of memory for
+  `statsmodels`/`scipy`); observations, descriptive trends, and every other analysis stay, and each
+  mutation says why it was not modeled.
+- **Try it:** "Run Longitudinal Example" on the homepage (SYNTHETIC: 6 invented sites x 8 irregular dates
+  with known trends; regenerate with `python examples/longitudinal/make_longitudinal_example.py`).
+- **Methods and validation:** `docs/LONGITUDINAL_METHODS_AND_VALIDATION.md`, the simulation benchmark
+  `python validation/longitudinal_simulation.py --seed 20261126 --reps 300 --out docs/longitudinal_validation`,
+  and the independent R check `Rscript validation/check_longitudinal_against_r.R <input.csv> <output.csv>`.
 
 ## Requirements
 

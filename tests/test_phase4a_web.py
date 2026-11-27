@@ -14,7 +14,12 @@ from pathlib import Path
 import pandas as pd
 
 from app import STAGED, app
-from tests.test_phase4a_import import DATES, REFERENCE_SEQUENCE, SAMPLES, long_table
+import sys as _sys
+from pathlib import Path as _Path
+
+# Sibling test modules are imported by name (an installed package may also be called "tests").
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from test_phase4a_import import DATES, REFERENCE_SEQUENCE, SAMPLES, long_table  # noqa: E402
 
 MMC2 = os.environ.get("FONTENELE_MMC2")
 

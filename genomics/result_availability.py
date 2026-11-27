@@ -39,6 +39,7 @@ SECONDARY = {
 }
 # Order of the main figures in the PDF report (only those that are shown first on the website).
 REPORT_ORDER = ["cross_source", "genetic_distances", "genome_positions", "mutation_annotation_overview",
+                "longitudinal_estimates", "longitudinal_pooled_1", "longitudinal_individual_1",
                 "vaf_time_series", "trajectories", "sampling_timeline", "geography", "depth_distribution",
                 "vaf_depth", "quality", "pcoa", "relationship_network"]
 # Analyses that belong to one evidence source; hidden from the short "unavailable" list when that
@@ -127,6 +128,12 @@ def figure_roles(result, available, suppressed):
             roles[name] = (PRIMARY[name], "primary")
         else:
             roles[name] = (SECONDARY.get(name, "quality"), "secondary")
+    # Longitudinal Monitoring figures live in their own panel (Changes Over Time); the estimates and the
+    # first mutation of each source also lead the PDF report.
+    for name in roles:
+        if name.startswith("longitudinal_"):
+            lead = name in {"longitudinal_estimates", "longitudinal_pooled_1", "longitudinal_individual_1"}
+            roles[name] = ("temporal", "primary" if lead else "secondary")
     # One frequency trend first: the uncertainty-aware series when it exists, else the plain trajectories.
     if "trajectories" in roles and "vaf_time_series" not in roles:
         roles["trajectories"] = ("temporal", "primary")
@@ -231,14 +238,14 @@ def unavailable_analyses(result, mode, suppressed):
             continue  # needs both sources; covered by the "not part of this analysis" line below
         rows.append({"Analysis": name, "Status": row["Status"], "Reason": row["Detail"]})
     if mode == "pooled" and individual_upload_failed(result):
-        rows.append({"Analysis": "Individual-sequence and cross-source analyses (Sprint 2)", "Status": "Could not run",
+        rows.append({"Analysis": "Individual-sequence and cross-source analyses", "Status": "Could not run",
                      "Reason": "Individual sequences were uploaded, but the sequence comparison did not complete "
                                "(see the message at the top of the page); only the pooled results are shown."})
     elif mode == "pooled":
-        rows.append({"Analysis": "Individual-sequence and cross-source analyses (Sprint 2)",
+        rows.append({"Analysis": "Individual-sequence and cross-source analyses",
                      "Status": "Not part of this analysis", "Reason": "No individual sequences were uploaded."})
     elif mode == "individual":
-        rows.append({"Analysis": "Pooled-sequencing and cross-source analyses (Sprint 3 + 5)",
+        rows.append({"Analysis": "Pooled-sequencing and cross-source analyses",
                      "Status": "Not part of this analysis", "Reason": "No processed pooled SNV table was uploaded."})
     titles = {name: figure["title"] for name, figure in result["figures"].items()}
     for name, reason in suppressed.items():
@@ -316,7 +323,11 @@ def analysis_availability(result):
         "variation": "variant_positions.csv" in tables,
         "annotation": bool(annotation and annotation.get("available")),
         "dates": "date_start" in summary,
-        "temporal": bool(aware and aware.get("eligible_series")) or "trajectories" in figures,
+        "temporal": bool(aware and aware.get("eligible_series")) or "trajectories" in figures
+        or bool((result.get("longitudinal") or {}).get("available")),
+        "longitudinal": bool((result.get("longitudinal") or {}).get("available")),
+        "longitudinal_models": sum((part or {}).get("fitted", 0) for part in (
+            (result.get("longitudinal") or {}).get("pooled"), (result.get("longitudinal") or {}).get("individual"))),
         "locations": sum(count for name, count in locations.items() if name != "No location") > 0,
         "coordinates": any(locations.get(name, 0) for name in PRECISE),
         "coverage": bool(summary.get("pooled_coverage_known")),

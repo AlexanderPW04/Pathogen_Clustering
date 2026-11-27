@@ -209,7 +209,7 @@ def match_metadata(review, options):
                              == table.loc[table["Specimen_ID"].eq(specimen), "Sample_ID"].nunique())
             add("Specimens with several sequenced samples", len(shared),
                 f"{documented} have a distinct documented Library_ID for every sample (replicate candidates, "
-                f"verified by the Phase 3 rules during the run); {len(shared) - documented} do not and are "
+                f"verified by the technical-replicate rules during the run); {len(shared) - documented} do not and are "
                 "never treated as technical replicates. Specimens and libraries are kept separate.", "Info")
     references = {}
     for entry in entries:

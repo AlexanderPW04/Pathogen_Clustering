@@ -62,7 +62,7 @@ DETECTION_ONLY_REASON = (
     "No per-position A/C/G/T counts were supplied, so a mutation the caller did not report is unknown rather "
     "than a measured 0. Frequency patterns are then compared only over samples where both mutations were "
     "reported, which in the simulation study placed unrelated mutations in the same group too often "
-    "(see the Phase 3 report). No exploratory groups are shown for this input; every other analysis is "
+    "(see the mutation-grouping validation report in the project documentation). No exploratory groups are shown for this input; every other analysis is "
     "unaffected.")
 MIN_MINIMUM_SHARED, MAX_MINIMUM_SHARED = mg.DEFAULT_MINIMUM_SHARED, 20
 HEATMAP_ROWS = 60
@@ -374,8 +374,8 @@ def run_mutation_grouping(evidence, matrix, calibration, samples, position_table
 def parameter_table(summary, minimum_shared, mode_label, hypothetical, built, detection_only):
     rows = [
         ("Grouping mode", summary["mode"], "profiles = default (no groups); experimental = groups shown as not "
-         "validated; off = Phase 3 skipped."),
-        ("Validation status", "Did not meet the pre-registered criteria (P1, P2); see the Phase 3 report",
+         "validated; off = not run."),
+        ("Validation status", "Did not meet the pre-registered criteria (P1, P2); see the mutation-grouping validation report",
          "Groups are therefore never shown by default."),
         ("Minimum shared observation units", minimum_shared,
          "Two mutations are compared only over units where both are known, and only with at least this many."),
@@ -392,7 +392,7 @@ def parameter_table(summary, minimum_shared, mode_label, hypothetical, built, de
          "Scenarios, never estimates."),
         ("Verified technical-replicate specimens", len(built["verified_pairs"]),
          "Specimen_ID + distinct Library_ID; their libraries are combined into one unit."),
-        ("Units with a calibrated rho", len(built["rho_for_unit"]), "Upper 95% bound from Phase 2."),
+        ("Units with a calibrated rho", len(built["rho_for_unit"]), "Upper 95% bound from the technical-replicate calibration."),
         ("Supported non-detections available (A/C/G/T counts)", "no" if detection_only else "yes",
          "Without them an unreported mutation is unknown, not 0."),
         ("Mutation identity", "Reference_ID (segment) + position + Ref + Alt",
@@ -478,7 +478,7 @@ def add_grouping_outputs(result, evidence, matrix, calibration, samples, positio
                        f"The {len(common)} mutations analyzed by both methods. Each cell counts mutations placed in "
                        "that depth-aware group (rows) and that ordinary group (columns). Agreement between two "
                        "exploratory methods is not evidence that either is correct; in simulation the ordinary "
-                       "method grouped unrelated mutations far more often (see the Phase 3 report).",
+                       "method grouped unrelated mutations far more often (see the mutation-grouping validation report in the project documentation).",
                        lambda: figures.grouping_comparison_figure(
                            [depth_names.get(k, "—") for k in common], [ordinary_names.get(k, "—") for k in common]))
     return summary

@@ -65,8 +65,8 @@ class UiNavigationTest(unittest.TestCase):
     # Home page -----------------------------------------------------------------
     def test_home_explains_the_three_sprints_and_offers_modes(self):
         page = self.client.get("/").get_data(as_text=True)
-        for text in ["How this works", "Sprint 2 · Individual sequences", "Sprint 3 · Pooled sequencing",
-                     "Shared reference genome = the connection", "Sprint 4 · Optional AI metadata enrichment",
+        for text in ["How this works", "Individual sequences", "Pooled sequencing (for example wastewater)",
+                     "Shared reference genome = the connection", "Optional · Publication-based metadata review",
                      "done before upload, offline", "Processed SNV table <em>(you upload this)</em>",
                      "Detect my data automatically", "Individual pathogen sequences", "Pooled sequencing data",
                      "Individual and pooled data", "What optional information adds", "Per-position depth or counts",

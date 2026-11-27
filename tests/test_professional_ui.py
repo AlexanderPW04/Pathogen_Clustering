@@ -219,7 +219,7 @@ class PageWordingTest(unittest.TestCase):
         overview = page[page.index('id="overview"'):page.index("Main findings")]
         self.assertIn("Pooled Pathogen Sequencing", overview)
         self.assertNotIn("— Sprint", overview)
-        self.assertIn("Methods from project Sprints 3 + 5", overview)
+        self.assertNotIn("Sprint", overview)  # final integration: no project sprint names in the results
         self.assertRegex(overview, r'metric-value">9</span><span class="metric-label">pooled samples analyzed')
         self.assertIn('class="button-link primary-download no-print" href="#downloads">Download results', overview)
         nav = page[page.index('<nav class="sections"'):page.index("</nav>", page.index('<nav class="sections"'))]

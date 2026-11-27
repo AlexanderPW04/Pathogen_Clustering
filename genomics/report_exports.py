@@ -132,6 +132,16 @@ def report_summary(result, findings):
         # The same availability record the results page uses: title, headline counts, limitations,
         # and which figures are shown first, so the report and the website agree.
         "availability": analysis_availability(result),
+        # Connected findings, longitudinal counts, the plan, and the publication evidence (website = report).
+        "surveillance_findings": [{key: row[key] for key in ("Statement", "Measurement", "Supporting_Table",
+                                                             "Limitation")}
+                                  for row in result.get("surveillance_findings") or []],
+        "longitudinal": {key: (result.get("longitudinal") or {}).get(key)
+                         for key in ("pooled", "individual", "estimands", "messages")},
+        "plan": [{key: row[key] for key in ("Order", "Capability", "Status", "Detail")}
+                 for row in result["tables"]["analysis_plan.csv"].to_dict("records")]
+        if "analysis_plan.csv" in result["tables"] else [],
+        "approved_publication_samples": len(result.get("metadata_overrides") or {}),
     }
 
 
@@ -365,6 +375,45 @@ def report_figure_names(figures, summary):
     return REPORT_FIGURES + [name for name in figures if name not in REPORT_FIGURES]
 
 
+LONGITUDINAL_REPORT_ROWS = 10
+
+
+def longitudinal_section(page, tables, info):
+    """Longitudinal findings: counts, what was measured, and the modeled mutations (same values as the page)."""
+
+    parts = [(label, info.get(key)) for key, label in (("pooled", "Pooled samples"),
+                                                       ("individual", "Individual sequences")) if info.get(key)]
+    if not parts:
+        return
+    page.heading("Longitudinal findings")
+    for label, part in parts:
+        categories = part.get("categories") or {}
+        up = categories.get("Increasing", 0) + categories.get("Increasing among known values", 0)
+        down = categories.get("Decreasing", 0) + categories.get("Decreasing among known values", 0)
+        page.write(f"{label}: {part['fitted']} of {part['mutations']} mutations with repeated observations modeled; "
+                   f"{up} increasing, {down} decreasing at a 5% false discovery rate ({part['tests']} tests).",
+                   indent=0.02, size=8.5)
+    estimands = info.get("estimands") or {}
+    for label, part in parts:
+        text = estimands.get("pooled" if label == "Pooled samples" else "individual")
+        if text:
+            page.write(f"What is measured ({label.lower()}): {text}", indent=0.02, size=8)
+    models = tables.get("longitudinal_model_results.csv")
+    if models is not None and len(models):
+        fitted = models[models["Status"].eq("Fitted")].sort_values(["Q_Value_BH", "Variant_Key"])
+        for row in fitted.head(LONGITUDINAL_REPORT_ROWS).to_dict("records"):
+            page.write(f"{row['Variant_Key']} ({row['Source']}): {row['Change_Category']}; slope "
+                       f"{row['Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days (95% CI "
+                       f"{row['Slope_CI_Lower']:+.3f} to {row['Slope_CI_Upper']:+.3f}); BH-adjusted p "
+                       f"{row['Q_Value_BH']:.3g}", indent=0.02, size=8)
+        if len(fitted) > LONGITUDINAL_REPORT_ROWS:
+            page.write(f"{len(fitted) - LONGITUDINAL_REPORT_ROWS} more modeled mutation(s) are in "
+                       "longitudinal_model_results.csv.", indent=0.02, size=8)
+    page.write("Change monitoring describes observed frequencies; it is not a validated early-warning system, "
+               "and VAF is not infection prevalence.", indent=0.02, size=8)
+    page.y -= 0.01
+
+
 def build_pdf_report(tables, figures, summary):
     """The concise report as bytes: an executive summary, methods and limitations, then the main figures.
 
@@ -379,7 +428,7 @@ def build_pdf_report(tables, figures, summary):
             page.write(f"{availability['title']} · {availability['status']}", size=12, bold=True, gap=0.004)
             if availability.get("dataset"):
                 page.write("Dataset: " + ", ".join(availability["dataset"]), size=8.5)
-            page.write(f"Methods from project {availability.get('sprints', '')}. Created {date.today().isoformat()}.",
+            page.write(f"Integrated Genomic Surveillance. Created {date.today().isoformat()}.",
                        size=8)
         else:
             page.write(f"Created {date.today().isoformat()}.", size=8)
@@ -410,6 +459,21 @@ def build_pdf_report(tables, figures, summary):
                 for row in availability["denominators"]:
                     page.write(f"{row['label']}: {row['value']:,}. {row['definition']}", indent=0.02, size=8)
                 page.y -= 0.01
+        connected = summary.get("surveillance_findings") or []
+        if connected:
+            page.heading("Connected findings")
+            for row in connected[:8]:
+                page.write("• " + row["Statement"] + (f" ({row['Measurement']})" if row.get("Measurement") else ""),
+                           indent=0.02, size=8.5)
+            page.y -= 0.01
+        longitudinal_section(page, tables, summary.get("longitudinal") or {})
+        page.heading("Supporting evidence")
+        approved = summary.get("approved_publication_samples") or 0
+        page.write((f"{approved} pooled sample(s) use collection details approved by a person from publication "
+                    "evidence (originals are kept in the downloads)." if approved else
+                    "No publication-derived collection details were applied to this analysis."), indent=0.02,
+                   size=8.5)
+        page.y -= 0.01
         page.heading("Dataset")
         for line in dataset_lines(tables, summary):
             page.write(line, indent=0.02)
@@ -424,6 +488,12 @@ def build_pdf_report(tables, figures, summary):
         for line in methods_lines(summary):
             page.write(line, indent=0.02, size=8.5)
         page.y -= 0.01
+        if summary.get("plan"):
+            page.heading("Analysis plan and provenance")
+            for row in summary["plan"]:
+                page.write(f"{row['Order']}. {row['Capability']}: {row['Status']}"
+                           + (f" ({row['Detail']})" if row.get("Detail") else ""), indent=0.02, size=8)
+            page.y -= 0.01
         provenance = tables.get("import_provenance.csv")
         if provenance is not None and len(provenance):
             changes = provenance[provenance["Decided_By"].isin(["User", "User confirmed",

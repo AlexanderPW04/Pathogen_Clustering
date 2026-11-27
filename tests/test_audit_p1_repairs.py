@@ -27,7 +27,12 @@ from genomics.excel_tables import WorkbookTooLarge
 from genomics.file_formats import read_table
 from genomics.input_inspection import ServerBusy, inspect_file
 from genomics.spreadsheet_safety import escape_csv_bytes, escape_frame, escape_text
-from tests.test_phase4a_import import REFERENCE_SEQUENCE, Workspace, long_table
+import sys as _sys
+from pathlib import Path as _Path
+
+# Sibling test modules are imported by name (an installed package may also be called "tests").
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from test_phase4a_import import REFERENCE_SEQUENCE, Workspace, long_table  # noqa: E402
 
 FORMULA = '=HYPERLINK("https://example.invalid/","click")'
 

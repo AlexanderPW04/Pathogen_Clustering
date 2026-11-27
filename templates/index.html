@@ -74,13 +74,13 @@
               <span class="help">Choose an order only if you know how the file was written; a date that contradicts it is reported as invalid.</span></label>
           </fieldset>
           <fieldset>
-            <legend>Sequencing uncertainty (Sprint 5)</legend>
+            <legend>Sequencing uncertainty</legend>
             <label>Hypothetical overdispersion values (rho)
               <input type="text" name="overdispersion_rho_values" value="{{ values.overdispersion_rho_values }}" maxlength="80" inputmode="decimal">
               <span class="help">Up to 5 values from 0 to below 1, separated by commas; leave empty for none. These are sensitivity scenarios ("what if the libraries varied this much?"), never estimates. Overdispersion is estimated only from documented technical replicates: two samples with the same Specimen_ID, date, and location, each with its own distinct Library_ID.</span></label>
           </fieldset>
           <fieldset>
-            <legend>Exploratory mutation-frequency groups (Sprint 5 Phase 3)</legend>
+            <legend>Exploratory mutation-frequency groups (experimental)</legend>
             <label><span><input type="radio" name="grouping_mode" value="profiles" {% if values.grouping_mode not in ['experimental', 'off'] %}checked{% endif %}> Profiles only (default)</span>
               <span class="help">Builds each mutation's frequency profile across samples (unknown coverage stays unknown) and shows which mutations have enough data to compare. No groups are drawn, because the grouping method did not meet its validation criteria.</span></label>
             <label><span><input type="radio" name="grouping_mode" value="experimental" {% if values.grouping_mode == 'experimental' %}checked{% endif %}> Also show experimental groups (not validated)</span>
@@ -91,7 +91,7 @@
               <span class="help">Two mutations are compared only over samples where both have a known frequency, and only if at least this many are shared (2 to 20; 2 was chosen by the simulation study). Larger values compare fewer mutations.</span></label>
           </fieldset>
           <fieldset>
-            <legend>Genetic code for coding regions that state none (Sprint 5 annotation)</legend>
+            <legend>Genetic code for coding regions that state none</legend>
             <label>Genetic code
               <select name="genetic_code">
                 <option value="" {% if not values.genetic_code %}selected{% endif %}>Not confirmed (default): no amino-acid consequence for such coding regions</option>
@@ -361,7 +361,7 @@
           </details>
         {% endif %}
         {% if table.total > table.shown %}<p class="note">Showing {{ table.shown }} of {{ table.total }} rows; download the CSV for all rows.</p>{% endif %}
-        {% if table.filename and download_id %}<p class="help"><a href="{{ url_for('result_download', download_id=download_id, filename=table.filename) }}">Download {{ table.filename }}</a> (every row, full precision)</p>{% endif %}
+        {% if table.filename and download_id %}<p class="help"><a href="{{ url_for('result_download', download_id=download_id, filename=table.filename) }}" title="{{ table.filename }}">Download the full table</a> (every row, full precision)</p>{% endif %}
       {% else %}<p class="note">No rows.</p>{% endif %}
     {% endmacro %}
 
@@ -434,8 +434,8 @@
         <h3>Follow one shared variant: {{ story.key }}</h3>
         <ol>
           <li><strong>Reference nucleotide.</strong> Position {{ story.position }} of reference {{ story.reference }} is <code>{{ story.ref }}</code>.</li>
-          <li><strong>Individual sequences (Sprint 2).</strong> {{ story.individual_count }} individual sequence(s) have <code>{{ story.alt }}</code> at that position after MAFFT places them on the reference: {{ story.individual }}. Each is one observed base.</li>
-          <li><strong>Pooled samples (Sprint 3).</strong> {{ story.pooled_count }} pooled sample(s) kept after quality control report {{ story.ref }}&gt;{{ story.alt }} there, at frequencies {{ story.frequency_range }}: {{ story.pooled }}. Each is a share of sequencing reads, a different kind of measurement.</li>
+          <li><strong>Individual sequences.</strong> {{ story.individual_count }} individual sequence(s) have <code>{{ story.alt }}</code> at that position after MAFFT places them on the reference: {{ story.individual }}. Each is one observed base.</li>
+          <li><strong>Pooled samples.</strong> {{ story.pooled_count }} pooled sample(s) kept after quality control report {{ story.ref }}&gt;{{ story.alt }} there, at frequencies {{ story.frequency_range }}: {{ story.pooled }}. Each is a share of sequencing reads, a different kind of measurement.</li>
           <li><strong>Classification.</strong> Same reference, same position, same change in both sources, so the variant is <em>{{ story.category }}</em>.</li>
           <li><strong>Time and place.</strong> First pooled report {{ story.first_pooled }}; first individual sequence {{ story.first_individual }}{% if story.days is not none %} ({% if story.days < 0 %}pooled {{ -story.days }} day(s) earlier{% elif story.days > 0 %}individual {{ story.days }} day(s) earlier{% else %}same day{% endif %}){% endif %}; {{ story.window_pairs }} individual–pooled pairs fall within the cross-source date window. Individual sequences come from {{ story.individual_places }}; pooled reports from {{ story.pooled_places }}{% if story.km is not none %}; nearest distance {{ story.km }} km{% else %}; no kilometer distance can be computed because the sites have no precise coordinates{% endif %}.</li>
         </ol>
@@ -557,7 +557,7 @@
           <div>
             <p class="sprint-tag">Results</p>
             <h2 id="overview-title">{{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span></h2>
-            <p class="dataset-line">{% if av.dataset %}{{ av.dataset|join(' · ') }} · {% endif %}<span>Methods from project {{ av.sprints }}</span></p>
+            <p class="dataset-line">{% if av.dataset %}{{ av.dataset|join(' · ') }}{% endif %}</p>
           </div>
           {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
         </div>
@@ -579,6 +579,11 @@
           {% if enrichment_note %}<li>Sample information (publication review before the analysis): {{ enrichment_note }}</li>{% endif %}
           {% if enrichment_report %}<li>Sample information improved from publications: {{ enrichment_report.summary['Approved'] }} of {{ enrichment_report.summary['Proposed metadata improvements'] }} proposed improvement(s) approved; {{ enrichment_report.summary['Values changed'] }} value(s) used in this analysis (<a href="#enrichment-report">report</a>).</li>{% endif %}
         </ul>
+        {% if dashboard.surveillance_findings %}
+          <h3>Connected findings</h3>
+          <ul class="findings connected">{% for item in dashboard.surveillance_findings[:6] %}<li>{{ item.Statement }}{% if item.Measurement %} <span class="help inline-help">({{ item.Measurement }}{% if item.Supporting_Table %}; {{ item.Supporting_Table }}{% endif %})</span>{% endif %}</li>{% endfor %}</ul>
+          {% if dashboard.surveillance_findings|length > 6 %}<p class="help">{{ dashboard.surveillance_findings|length - 6 }} more in integrated_surveillance_findings.csv.</p>{% endif %}
+        {% endif %}
         {% if dashboard.cross_source.story %}<p><a href="#shared-variant-example">Follow one shared variant step by step →</a></p>{% endif %}
         <div class="limits">
           <h3>Important limitations</h3>
@@ -609,6 +614,11 @@
           {% if s.integration %}
             <h3>How the two sources were connected</h3>
             <dl class="facts">{% for label, text in s.integration %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+          {% endif %}
+          {% if dashboard.analysis_plan %}
+            <h3>Analysis plan</h3>
+            <p class="help">Every stage of the pipeline in execution order, decided from the validated data.</p>
+            {{ show_table(dashboard.analysis_plan) }}
           {% endif %}
           {% if s.analyses %}
             <h3>Analyses in this run</h3>
@@ -647,7 +657,7 @@
             {% for title, names in dashboard.download_groups %}
               <details class="more"{% if loop.first %} open{% endif %}>
                 <summary>{{ title }} ({{ names|length }} file{{ '' if names|length == 1 else 's' }})</summary>
-                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}">{{ name }}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(chart not shown on this page: data not supplied)</span>{% endif %}</li>{% endfor %}</ul>
+                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}" title="{{ name }}">{{ name|file_label }}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(chart not shown on this page: data not supplied)</span>{% endif %}</li>{% endfor %}</ul>
               </details>
             {% endfor %}
           </div>
@@ -670,7 +680,7 @@
         {% if dashboard.import_provenance %}<details class="more"><summary>How each uploaded file was read (input mapping and import provenance)</summary>{{ show_table(dashboard.import_provenance) }}</details>{% endif %}
         {% if dashboard.matching %}<details class="more"><summary>Sample metadata matching</summary>{{ show_table(dashboard.matching) }}</details>{% endif %}
         {% if enrichment and not is_literature_example %}
-          <p class="revisit-line no-print" id="revisit-enrichment"><strong>Optional (Sprint 4):</strong> look for publications that could improve missing or broad collection details for these samples; only date and distance results would be recomputed.
+          <p class="revisit-line no-print" id="revisit-enrichment"><strong>Optional:</strong> look for publications that could improve missing or broad collection details for these samples; only date and distance results would be recomputed.
             <a class="button-link" href="{{ url_for('literature_status', token=enrichment.token) }}">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</a></p>
         {% endif %}
         <p class="note">Result files are kept in this server's memory for up to 10 minutes (sooner if several newer analyses run); uploaded files were deleted after the analysis.</p>
@@ -678,11 +688,58 @@
       </section>
     {% endmacro %}
 
+    {% macro longitudinal_panel(l) %}
+      <div class="longitudinal-panel" id="longitudinal">
+        <h3>Longitudinal Monitoring <span class="badge limited">Change monitoring — not a validated early-warning system</span></h3>
+        <div class="metric-row" aria-label="Longitudinal monitoring counts">
+          {% if l.pooled %}
+            <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.mutations) }}</span><span class="metric-label">pooled mutations with repeated observations</span></div>
+            <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.fitted) }}</span><span class="metric-label">modeled (eligible)</span><span class="metric-detail">{{ l.pooled.sites }} sampling site(s)</span></div>
+            <div class="metric"><span class="metric-value">{{ l.pooled.categories.get('Increasing', 0) + l.pooled.categories.get('Increasing among known values', 0) }} / {{ l.pooled.categories.get('Decreasing', 0) + l.pooled.categories.get('Decreasing among known values', 0) }}</span><span class="metric-label">increasing / decreasing</span><span class="metric-detail">5% false discovery rate, {{ l.pooled.tests }} tests</span></div>
+          {% endif %}
+          {% if l.individual %}
+            <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.individual.fitted) }} of {{ '{:,}'.format(l.individual.mutations) }}</span><span class="metric-label">individual-sequence mutations modeled</span><span class="metric-detail">{{ l.individual.dates }} collection date(s)</span></div>
+          {% endif %}
+        </div>
+        <p class="help"><strong>What is measured:</strong> {% if l.pooled %}{{ l.estimands.pooled }}{% endif %}{% if l.individual %} {{ l.estimands.individual }}{% endif %}</p>
+        {% if l.selector %}
+          <div class="selector-row no-print">
+            <label for="longitudinal-select">Mutation</label>
+            <select id="longitudinal-select" aria-controls="longitudinal-figures">
+              {% for item in l.selector %}<option value="{{ item.figure }}">{{ item.label }} — {{ item.source|lower }} — {{ item.category|lower }}</option>{% endfor %}
+            </select>
+          </div>
+          <div id="longitudinal-figures">
+            {% for item in l.selector %}<div class="longitudinal-figure" data-figure="{{ item.figure }}"{% if not loop.first %} hidden{% endif %}>{{ show_figure(item.view) }}</div>{% endfor %}
+          </div>
+          <p class="help">Charts for the {{ l.selector|length }} modeled mutation(s) with the most repeated observations (chosen by amount of data, not by size of change). Every mutation is in longitudinal_model_results.csv.</p>
+        {% endif %}
+        {% if l.estimates %}{{ show_figure(l.estimates) }}{% endif %}
+        {% if not l.selector and not l.estimates %}<p class="statement">No mutation met the model eligibility rules, so only descriptive changes are shown below.</p>{% endif %}
+        {% if l.table %}<details class="more"><summary>Modeled mutations ({{ l.table.total }})</summary>{{ show_table(l.table) }}</details>{% endif %}
+        {% if l.reasons %}
+          <details class="more">
+            <summary>Why other mutations were not modeled</summary>
+            <ul class="notes">{% for reason, count in l.reasons %}<li>{{ reason }}: {{ '{:,}'.format(count) }}</li>{% endfor %}</ul>
+            <p class="help">Each mutation's reason is in longitudinal_model_diagnostics.csv. Not being modeled is not evidence that a frequency was stable.</p>
+          </details>
+        {% endif %}
+        <details class="more">
+          <summary>How the models work</summary>
+          <p><strong>Count model (all eligible mutations):</strong> alternative reads K out of usable reads n at site i on date j, with logit(p<sub>ij</sub>) = a<sub>i</sub> + b &times; t<sub>ij</sub>, where t is days since the first observation divided by 30. Each site has its own baseline; the slope b is shared; extra variation between sampling events uses the beta-binomial variance n p (1 - p) (1 + (n - 1) &rho;), with &rho; estimated by Williams' method, so very deep samples do not dominate. The slope is in log-odds per 30 days; the fitted change in percentage points is reported separately.</p>
+          <p><strong>Mixed-effects growth curve (five or more sites with three or more dates):</strong> empirical-logit VAF = &beta;<sub>0</sub> + &beta;<sub>1</sub>t + b<sub>0i</sub> + b<sub>1i</sub>t + e, with random site intercepts and slopes (REML), the model class used by Stegmann et al. (2020) for repeated speech measurements, adapted here.</p>
+          <p><strong>Multiple testing:</strong> Benjamini-Hochberg across every fitted slope within one source; raw and adjusted p-values are both in the downloads.</p>
+          <ul class="notes">{% for text in l.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
+        </details>
+      </div>
+    {% endmacro %}
+
     {% macro render_category(c) %}
       <section id="{{ c.id }}" class="result-section" aria-labelledby="{{ c.id }}-title">
         <h2 id="{{ c.id }}-title">{{ c.title }}</h2>
         {% if c.purpose %}<p class="purpose">{{ c.purpose }}</p>{% endif %}
         {% for text in c.statements %}<p class="statement">{{ text }}</p>{% endfor %}
+        {% if c.id == 'temporal' and c.longitudinal %}{{ longitudinal_panel(c.longitudinal) }}{% if c.primary or c.stats %}<h3>Descriptive trends and sampling</h3>{% endif %}{% endif %}
         {% if c.id == 'relationships' %}
           {% if analysis_complete %}{{ sprint2_results() }}
           {% elif input_names and input_names.fasta %}<p class="unavailable">The sequence comparison could not be completed for the uploaded sequences; see the message at the top of the page.</p>{% endif %}
@@ -736,6 +793,12 @@
           {% endif %}
         </section>
       {% endif %}
+      {% if is_longitudinal_example %}
+        <section class="synthetic-note compact-note">
+          <h2>SYNTHETIC longitudinal example</h2>
+          <p>Every site, specimen, date, and read count is invented (seed 20261126) to demonstrate Longitudinal Monitoring; the true trends are listed in examples/longitudinal/make_longitudinal_example.py. None of it is real surveillance data.</p>
+        </section>
+      {% endif %}
       {% if is_literature_example %}
         <section class="synthetic-note">
           <h2>SYNTHETIC literature-enrichment example</h2>
@@ -748,7 +811,7 @@
         <nav class="sections" aria-label="Result categories">
           <span class="nav-label">On this page</span>
           {% for c in dashboard.categories %}
-            {% if c.id == 'downloads' and (enrichment_report or (enrichment and is_literature_example)) %}<a href="#{{ 'enrichment-report' if enrichment_report else 'literature' }}">Metadata Enrichment (Sprint 4)</a>{% endif %}
+            {% if c.id == 'downloads' and (enrichment_report or (enrichment and is_literature_example)) %}<a href="#{{ 'enrichment-report' if enrichment_report else 'literature' }}">Supporting evidence</a>{% endif %}
             <a href="#{{ c.id }}">{{ c.nav }}</a>
           {% endfor %}
         </nav>
@@ -772,7 +835,7 @@
         {% if enrichment and is_literature_example %}{% include "_literature.html" %}
         {% elif enrichment %}
           <section id="revisit-enrichment" class="revisit">
-            <p><strong>Sprint 4 (optional):</strong> look for publications that could improve missing or broad collection details for these samples. Only date and distance results would be recomputed.</p>
+            <p><strong>Optional publication review:</strong> look for publications that could improve missing or broad collection details for these samples. Only date and distance results would be recomputed.</p>
             <a class="button-link" href="{{ url_for('literature_status', token=enrichment.token) }}">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</a>
           </section>
         {% endif %}
@@ -802,6 +865,18 @@
       <p class="working-help">Keep this page open; the next page replaces this one when the server finishes. No progress percentage is shown because the server does not report one. If an error page appears instead, go back: uploaded files stay on the server for 30 minutes.</p>
     </div>
   </div>
+  <script>
+    // Longitudinal Monitoring: show one mutation's chart at a time (all are already on the page).
+    (function () {
+      var select = document.getElementById("longitudinal-select");
+      if (!select) { return; }
+      select.addEventListener("change", function () {
+        document.querySelectorAll(".longitudinal-figure").forEach(function (item) {
+          item.hidden = item.dataset.figure !== select.value;
+        });
+      });
+    })();
+  </script>
   <script>
     // Final polish 2A: an immediate, honest "working" state for every step that waits for the server,
     // with the real elapsed time (no invented progress), and no second submission while one runs.

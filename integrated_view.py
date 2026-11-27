@@ -120,7 +120,7 @@ DEPTH_AWARE_LIMITATIONS = [
     "connect distant positions.",
     "Observations without quality information (base quality, strand balance, caller test) remain limited.",
     "Changes and slopes are descriptive, not statistical tests. They do not identify lineages, outbreaks, "
-    "or transmission. Mutation-frequency grouping (Phase 3) is exploratory and kept in its own panel.",
+    "or transmission. Mutation-frequency grouping is exploratory and kept in its own panel.",
 ]
 
 OVERDISPERSION_LIMITATIONS = [
@@ -311,6 +311,61 @@ def annotation_view(annotation, figures, tables, available, messages=()):
     return view
 
 
+LONGITUDINAL_LIMITATIONS = [
+    "Pooled models estimate change in the proportion of reads carrying a mutation (VAF) at documented sampling "
+    "sites. VAF is not the share of infected people, and it is never averaged with individual-sequence "
+    "carrier proportions.",
+    "A change category is a statistical description of observed frequencies (Benjamini-Hochberg false discovery "
+    "rate 5% within each source). It is not a validated early-warning or outbreak signal: no reference event "
+    "was available to measure lead time or false-alert rates.",
+    "Only known values enter a model. When non-detections cannot be confirmed (no per-position depth or base "
+    "counts), the trend describes the samples in which the mutation was reported (labelled 'among known values').",
+    "The count model gives each site its own baseline and one shared slope; extra variation between sampling "
+    "events is absorbed by a residual overdispersion (Williams' rho), which is not the technical-replicate "
+    "calibration. Serial correlation between nearby dates is not modeled.",
+    "The mixed-effects growth curve (random site intercepts and slopes) is fitted only with five or more sites "
+    "that each have three or more dates; otherwise it is reported as not fitted.",
+    "Fitted curves are drawn only within the observed dates; nothing is extrapolated or interpolated.",
+]
+
+
+def longitudinal_view(result, download_id, tables):
+    """The Longitudinal Monitoring panel (None when no source had repeated observations)."""
+
+    info = result.get("longitudinal") or {}
+    if not (info.get("pooled") or info.get("individual")):
+        return None
+    selector = []
+    for item in info.get("selector", []):
+        figure = figure_view(result, item["figure"], download_id)
+        if figure:
+            selector.append({**item, "view": figure})
+    models = tables.get("longitudinal_model_results.csv")
+    fitted = models[models["Status"].eq("Fitted")] if models is not None else None
+    columns = ["Source", "Variant_Key", "Gene", "Amino_Acid_Change", "Change_Category", "Units",
+               "Biological_Observations", "Dates", "Unknown_Observations", "Slope_Log_Odds_Per_30_Days",
+               "Slope_CI_Lower", "Slope_CI_Upper", "Fitted_Change_Percentage_Points", "Q_Value_BH",
+               "Residual_Overdispersion_Rho",
+               "Mixed_Model", "Mixed_Slope", "Site_Trajectory_Note"]
+    reasons = {}
+    for part in (info.get("pooled"), info.get("individual")):
+        for reason, count in ((part or {}).get("reasons") or {}).items():
+            reasons[reason] = reasons.get(reason, 0) + count
+    downloads = [name for name in ["longitudinal_observations.csv", "longitudinal_model_results.csv",
+                                   "longitudinal_model_diagnostics.csv", "longitudinal_trajectories.csv",
+                                   "longitudinal_individual_carriers.csv"] if name in tables]
+    return {
+        "pooled": info.get("pooled"), "individual": info.get("individual"), "estimands": info["estimands"],
+        "selector": selector, "estimates": figure_view(result, "longitudinal_estimates", download_id),
+        "table": table_view(fitted.sort_values(["Q_Value_BH", "Variant_Key"]) if fitted is not None else None,
+                            columns=columns, limit=15, expand=35, title="Modeled mutations",
+                            filename="longitudinal_model_results.csv") if fitted is not None and len(fitted)
+        else None,
+        "reasons": sorted(reasons.items(), key=lambda item: -item[1]), "limitations": LONGITUDINAL_LIMITATIONS,
+        "messages": info.get("messages", []), "downloads": downloads,
+    }
+
+
 def section(identifier, number, title, purpose):
     return {"id": identifier, "number": number, "title": title, "purpose": purpose,
             "sprint": SECTION_SPRINTS.get(identifier, ""),
@@ -323,12 +378,12 @@ def analysis_mode(result):
 
     individual, pooled = result["individual"] is not None, result["pooled"] is not None
     if result["comparison"] is not None:
-        return "Combined analysis (Sprint 2 + Sprint 3) on one verified reference"
+        return "Combined analysis of individual and pooled data on one verified reference"
     if individual and pooled:
         return "Individual and pooled evidence, analyzed separately (no shared verified reference)"
     if pooled:
-        return "Pooled sequencing analysis (Sprint 3)"
-    return "Individual sequence analysis (Sprint 2)"
+        return "Pooled sequencing analysis"
+    return "Individual sequence analysis"
 
 
 def major_findings(result):
@@ -557,12 +612,14 @@ def build_dashboard(result, download_id, available=None):
         ]
     elif pooled is None and "sampling_timeline" not in result["figures"]:
         temporal["unavailable"] = "Temporal analysis needs collection dates."
+    temporal["longitudinal"] = longitudinal_view(result, download_id, tables)
     finish(temporal, ["sampling_timeline", "trajectories", "frequency_changes", "observation_status",
                       "heatmap"], [
         table_view(trends, limit=30, title="Reported-frequency trends by site (first 30)",
                    filename="temporal_trends.csv"),
         table("site_date_summary.csv", "Pooled samples by site and date"),
-    ], ["temporal"], ["temporal_trends.csv", "site_date_summary.csv", "pooled_observation_matrix.csv"])
+    ], ["temporal", "longitudinal"], ["temporal_trends.csv", "site_date_summary.csv", "pooled_observation_matrix.csv"]
+       + (temporal["longitudinal"]["downloads"] if temporal["longitudinal"] else []))
     temporal["limitations"].append("Lines connect sample-level observations at their real, irregular "
                                    "dates; they are not estimates of community prevalence, and "
                                    "slopes are descriptive.")
@@ -665,7 +722,7 @@ def build_dashboard(result, download_id, available=None):
 
     # 8. Individual sequence relationships (Sprint 2) -------------------------
     relationships = section("relationships", 8, "Individual sequence relationships",
-                            "The original Sprint 2 screening: MAFFT-aligned genetic distances among "
+                            "The sequence-relationship screening: MAFFT-aligned genetic distances among "
                             "individual sequences combined with collection dates and locations.")
     finish(relationships, ["genetic_distances", "relationship_network"], [
         table("pairwise_distances.csv", "Pairwise distances (first 50 pairs)", limit=50, columns=[
@@ -675,7 +732,7 @@ def build_dashboard(result, download_id, available=None):
     ], ["relationships"], ["pairwise_distances.csv"])
 
     # 9. Sprint 5: depth-aware variant analysis ------------------------------
-    depth = section("depth-aware", 9, "Sprint 5 — Depth-Aware Variant Analysis",
+    depth = section("depth-aware", 9, "Allele Frequency and Uncertainty",
                     "This analysis examines how strongly sequencing data support observed pathogen mutations "
                     "and how their frequencies change over time.")
     aware = result.get("depth_aware")
@@ -751,6 +808,10 @@ def build_dashboard(result, download_id, available=None):
     view["report_downloads"] = ([XLSX_NAME, PDF_NAME] if available is None or SUMMARY_NAME in available else [])
     view["export_notes"] = result.get("export_notes", [])
     view["findings"] = major_findings(result)
+    view["surveillance_findings"] = result.get("surveillance_findings") or []
+    view["analysis_plan"] = table_view(tables.get("analysis_plan.csv"),
+                                       columns=["Order", "Capability", "Status", "Detail", "Outputs"],
+                                       title="Analysis plan", filename="analysis_plan.csv")
     view["readiness"] = (result.get("import_details") or {}).get("readiness") or []
     view["import_provenance"] = (table_view(tables["import_provenance.csv"], limit=TABLE_ROWS, title="Import provenance",
                                             filename="import_provenance.csv", expand=EXPANDED_ROWS)

@@ -124,11 +124,11 @@ def analysis_readiness(review, options=None):
     dates = dates if isinstance(dates, int) else 0
 
     if not has_snv:
-        add("Pooled sequencing (Sprint 3 + 5)", "All pooled-sample analyses", UNAVAILABLE,
+        add("Pooled sequencing", "All pooled-sample analyses", UNAVAILABLE,
             "No pooled variant table, base-count table, or VCF was assigned.",
             "A processed SNV table (long or wide), iVar output, VCF, or A/C/G/T table")
     else:
-        group = "Pooled sequencing (Sprint 3 + 5)"
+        group = "Pooled sequencing"
         layouts = {entry["info"].get("layout") for entry in roles["snv"]}
         layout_note = (" (rewritten from a wide sample-by-mutation matrix)" if WIDE_LAYOUT in layouts else
                        " (derived from A/C/G/T base counts)" if BASE_COUNT_LAYOUT in layouts else "")
@@ -180,7 +180,7 @@ def analysis_readiness(review, options=None):
         if documented and uncertainty[0] != UNAVAILABLE:
             add(group, "Empirical beta-binomial calibration", PARTIAL if uncertainty[0] == PARTIAL else AVAILABLE,
                 f"{documented} specimen(s) have several samples with distinct documented Library_IDs; pairs are "
-                "verified with the Phase 3 rules (same date and site, distinct libraries) during the run.",
+                "verified with the technical-replicate rules (same date and site, distinct libraries) during the run.",
                 "Technical replicates: shared Specimen_ID, distinct Library_ID, counts")
         else:
             add(group, "Empirical beta-binomial calibration", UNAVAILABLE,
@@ -247,17 +247,17 @@ def analysis_readiness(review, options=None):
     if annotation:
         matched = bool(set(annotation[0]["info"]["reference_ids"]) & (variant_refs | (
             {reference["id"]} if reference else set())))
-        add("Annotation (Sprint 5 Phase 4)", "Gene and protein annotation", AVAILABLE if matched else UNAVAILABLE,
+        add("Mutation and Protein Annotation", "Gene and protein annotation", AVAILABLE if matched else UNAVAILABLE,
             "The annotation describes the variants' reference (same accession.version)." if matched else
             "The annotation describes a different reference; annotations are never transferred.",
             "GenBank or GFF3 of the same accession.version")
     else:
-        add("Annotation (Sprint 5 Phase 4)", "Gene and protein annotation", UNAVAILABLE,
+        add("Mutation and Protein Annotation", "Gene and protein annotation", UNAVAILABLE,
             "Optional: no GenBank or GFF3 annotation was uploaded.", "GenBank or GFF3 of the same accession.version")
     plan = {row["Analysis"]: row for row in review.get("analyses", [])}
     cross = plan.get("Cross-source comparison")
     if cross:
-        add("Individual + pooled (Sprint 2 + 3)", "Sprint 2 + 3 cross-source comparisons",
+        add("Individual + pooled", "Cross-Source Evidence",
             AVAILABLE if cross["Status"] == "Will run" else UNAVAILABLE, cross["Reason"], cross["Needs"])
     if "fasta" in roles:
         translate = {"Will run": AVAILABLE, "Limited": PARTIAL, "Unavailable": UNAVAILABLE}
@@ -265,7 +265,7 @@ def analysis_readiness(review, options=None):
                      "Geographic-distance screening", "Reference-coordinate variant profiles"):
             if name in plan:
                 row = plan[name]
-                add("Individual sequences (Sprint 2)", name, translate[row["Status"]], row["Reason"], row["Needs"])
+                add("Individual sequences", name, translate[row["Status"]], row["Reason"], row["Needs"])
     return rows
 
 

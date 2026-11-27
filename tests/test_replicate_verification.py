@@ -13,7 +13,12 @@ import pandas as pd
 
 from genomics import overdispersion as od
 from genomics.overdispersion_analysis import run_overdispersion_analysis
-from tests.test_overdispersion import evidence_rows, phase1_like_evidence
+import sys as _sys
+from pathlib import Path as _Path
+
+# Sibling test modules are imported by name (an installed package may also be called "tests").
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from test_overdispersion import evidence_rows, phase1_like_evidence  # noqa: E402
 from wastewater.processed_snv import load_processed_snvs
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "integrated"

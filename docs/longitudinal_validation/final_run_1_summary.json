@@ -1,0 +1,410 @@
+{
+ "seed": 20261126,
+ "reps": 300,
+ "criteria": {
+  "C1_null_false_positive_rate_max": 0.075,
+  "C2_coverage_range": [
+   0.9,
+   0.98
+  ],
+  "C3_abs_bias_max": 0.03,
+  "C4_power_min": 0.8,
+  "C5_mixed_coverage_range": [
+   0.88,
+   0.98
+  ],
+  "C5_mixed_abs_bias_max": 0.04,
+  "C5_mixed_fit_rate_min": 0.95,
+  "C6_composition_false_positive_rate_max": 0.075,
+  "C7_bh_fdr_max": 0.08,
+  "C8_fit_rate_min": 0.95,
+  "C9_median_fit_ms_max": 50.0
+ },
+ "scenarios": {
+  "S1_no_change": {},
+  "S2_increasing": {
+   "slope": 0.3
+  },
+  "S3_decreasing": {
+   "slope": -0.3
+  },
+  "S4_site_trajectories": {
+   "slope": 0.2,
+   "slope_sd": 0.2,
+   "sites": 8
+  },
+  "S5_irregular_unequal_depth": {
+   "slope": 0.3,
+   "lognormal_depth": true,
+   "dates": 10
+  },
+  "S5n_irregular_unequal_depth_null": {
+   "lognormal_depth": true,
+   "dates": 10
+  },
+  "S6_missing_coverage": {
+   "slope": 0.3,
+   "missing": 0.3,
+   "dates": 10
+  },
+  "S6n_missing_coverage_null": {
+   "missing": 0.3,
+   "dates": 10
+  },
+  "S7_sampling_composition_null": {
+   "composition": true
+  },
+  "S8_sparse_single_site": {
+   "sites": 1,
+   "dates": 4,
+   "slope": 0.3
+  }
+ },
+ "summary": {
+  "S1_no_change": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.001566052082916327,
+   "bias": 0.001566052082916327,
+   "coverage": 0.93,
+   "reject_rate_raw_p05": 0.07,
+   "median_rho": 0.009900914206052715,
+   "median_fit_ms": 20.59965001535602,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S2_increasing": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.30073958221737757,
+   "bias": 0.0007395822173775768,
+   "coverage": 0.9266666666666666,
+   "reject_rate_raw_p05": 1.0,
+   "median_rho": 0.010010630089917358,
+   "median_fit_ms": 21.542550006415695,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S3_decreasing": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": -0.29687847058506533,
+   "bias": 0.003121529414934654,
+   "coverage": 0.9666666666666667,
+   "reject_rate_raw_p05": 1.0,
+   "median_rho": 0.009408012229176635,
+   "median_fit_ms": 32.00374999141786,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S4_site_trajectories": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.22863206652174536,
+   "bias": 0.028632066521745353,
+   "coverage": 0.58,
+   "reject_rate_raw_p05": 0.9866666666666667,
+   "median_rho": 0.025609126888558913,
+   "median_fit_ms": 25.680999999167398,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 200,
+   "mixed_fit_rate": 1.0,
+   "mixed_random_slope_share": 0.94,
+   "mixed_bias": 0.0028534718117107782,
+   "mixed_coverage": 0.88
+  },
+  "S5_irregular_unequal_depth": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.3015872484067805,
+   "bias": 0.0015872484067804837,
+   "coverage": 0.96,
+   "reject_rate_raw_p05": 1.0,
+   "median_rho": 0.009525411844488334,
+   "median_fit_ms": 23.86209998803679,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S5n_irregular_unequal_depth_null": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": -0.00043013423913701275,
+   "bias": -0.00043013423913701275,
+   "coverage": 0.95,
+   "reject_rate_raw_p05": 0.05,
+   "median_rho": 0.009649938375079081,
+   "median_fit_ms": 21.680649995687418,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S6_missing_coverage": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.29937466407408303,
+   "bias": -0.0006253359259169589,
+   "coverage": 0.94,
+   "reject_rate_raw_p05": 1.0,
+   "median_rho": 0.009739063687985036,
+   "median_fit_ms": 21.87810001487378,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S6n_missing_coverage_null": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.002567100828201302,
+   "bias": 0.002567100828201302,
+   "coverage": 0.9633333333333334,
+   "reject_rate_raw_p05": 0.03666666666666667,
+   "median_rho": 0.009817940862945154,
+   "median_fit_ms": 22.308400002657436,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S7_sampling_composition_null": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.0034133711729586805,
+   "bias": 0.0034133711729586805,
+   "coverage": 0.94,
+   "reject_rate_raw_p05": 0.06,
+   "median_rho": 0.009963004987592575,
+   "median_fit_ms": 24.954449996585026,
+   "naive_single_baseline_reject_rate": 0.9266666666666666,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  },
+  "S8_sparse_single_site": {
+   "reps": 300,
+   "fit_rate": 1.0,
+   "mean_slope": 0.3058825083796605,
+   "bias": 0.005882508379660534,
+   "coverage": 1.0,
+   "reject_rate_raw_p05": 0.08333333333333333,
+   "median_rho": 0.004843690620861974,
+   "median_fit_ms": 16.007400015951134,
+   "naive_single_baseline_reject_rate": 0.0,
+   "mixed_reps": 0,
+   "mixed_fit_rate": NaN,
+   "mixed_random_slope_share": 0.0,
+   "mixed_bias": NaN,
+   "mixed_coverage": NaN
+  }
+ },
+ "bh_family": {
+  "bh_reps": 20,
+  "bh_tests": 200,
+  "bh_changed": 20,
+  "bh_empirical_fdr": 0.04506493506493507,
+  "bh_mean_discoveries": 21.0
+ },
+ "checks": [
+  {
+   "criterion": "C1",
+   "description": "S1_no_change: false-positive rate <= 0.075",
+   "passed": true,
+   "value": 0.07
+  },
+  {
+   "criterion": "C1",
+   "description": "S5n_irregular_unequal_depth_null: false-positive rate <= 0.075",
+   "passed": true,
+   "value": 0.05
+  },
+  {
+   "criterion": "C1",
+   "description": "S6n_missing_coverage_null: false-positive rate <= 0.075",
+   "passed": true,
+   "value": 0.03666666666666667
+  },
+  {
+   "criterion": "C2",
+   "description": "S1_no_change: 95% CI coverage in [0.9, 0.98]",
+   "passed": true,
+   "value": 0.93
+  },
+  {
+   "criterion": "C2",
+   "description": "S2_increasing: 95% CI coverage in [0.9, 0.98]",
+   "passed": true,
+   "value": 0.9266666666666666
+  },
+  {
+   "criterion": "C2",
+   "description": "S3_decreasing: 95% CI coverage in [0.9, 0.98]",
+   "passed": true,
+   "value": 0.9666666666666667
+  },
+  {
+   "criterion": "C2",
+   "description": "S5_irregular_unequal_depth: 95% CI coverage in [0.9, 0.98]",
+   "passed": true,
+   "value": 0.96
+  },
+  {
+   "criterion": "C2",
+   "description": "S6_missing_coverage: 95% CI coverage in [0.9, 0.98]",
+   "passed": true,
+   "value": 0.94
+  },
+  {
+   "criterion": "C3",
+   "description": "S2_increasing: |bias| <= 0.03",
+   "passed": true,
+   "value": 0.0007395822173775768
+  },
+  {
+   "criterion": "C3",
+   "description": "S3_decreasing: |bias| <= 0.03",
+   "passed": true,
+   "value": 0.003121529414934654
+  },
+  {
+   "criterion": "C3",
+   "description": "S5_irregular_unequal_depth: |bias| <= 0.03",
+   "passed": true,
+   "value": 0.0015872484067804837
+  },
+  {
+   "criterion": "C3",
+   "description": "S6_missing_coverage: |bias| <= 0.03",
+   "passed": true,
+   "value": -0.0006253359259169589
+  },
+  {
+   "criterion": "C4",
+   "description": "S2_increasing: power >= 0.8",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C4",
+   "description": "S3_decreasing: power >= 0.8",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C5",
+   "description": "S4 mixed model: fixed-slope coverage in [0.88, 0.98]",
+   "passed": true,
+   "value": 0.88
+  },
+  {
+   "criterion": "C5",
+   "description": "S4 mixed model: |bias| <= 0.04",
+   "passed": true,
+   "value": 0.0028534718117107782
+  },
+  {
+   "criterion": "C5",
+   "description": "S4 mixed model: fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C6",
+   "description": "S7 composition change: false-positive rate <= 0.075",
+   "passed": true,
+   "value": 0.06
+  },
+  {
+   "criterion": "C7",
+   "description": "Benjamini-Hochberg empirical FDR <= 0.08",
+   "passed": true,
+   "value": 0.04506493506493507
+  },
+  {
+   "criterion": "C8",
+   "description": "S1_no_change: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S2_increasing: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S3_decreasing: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S4_site_trajectories: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S5_irregular_unequal_depth: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S5n_irregular_unequal_depth_null: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S6_missing_coverage: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S6n_missing_coverage_null: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C8",
+   "description": "S7_sampling_composition_null: count model fit rate >= 0.95",
+   "passed": true,
+   "value": 1.0
+  },
+  {
+   "criterion": "C9",
+   "description": "median count-model fit time <= 50.0 ms",
+   "passed": true,
+   "value": 22.093250008765608
+  }
+ ],
+ "all_passed": true,
+ "runtime_seconds": 192.4
+}

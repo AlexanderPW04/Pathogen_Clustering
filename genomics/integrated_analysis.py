@@ -28,6 +28,9 @@ from genomics.mutation_group_analysis import add_individual_overlap
 from genomics.canonical_model import add_canonical_tables
 from genomics.genome_annotation import load_annotation
 from genomics.mutation_annotation import run_mutation_annotation
+from genomics.analysis_plan import build_analysis_plan
+from genomics.longitudinal_analysis import run_longitudinal_analysis
+from genomics.surveillance_findings import add_surveillance_findings
 from genomics.overdispersion import CALIBRATION_MIN_DEPTH, CALIBRATION_VAF_HIGH, CALIBRATION_VAF_LOW, MINIMUM_SITES
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS
 from genomics import mutation_grouping
@@ -252,7 +255,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     labels = {key: value for key, value in (input_labels or {}).items() if not str(key).startswith("_")}
     result = {"tables": {}, "figures": {}, "notes": {}, "summary": {}, "reference": None,
               "individual": None, "pooled": None, "population": None, "comparison": None,
-              "depth_aware": None, "annotation": None,
+              "depth_aware": None, "annotation": None, "longitudinal": None,
+              "metadata_overrides": dict(pooled_overrides or {}),
               "settings": settings, "relationship": relationship, "input_labels": labels}
 
     def note(section, text):
@@ -296,7 +300,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
             ]
             for row in unmapped.to_dict("records"):
                 note("variation", f"{row['Sample_ID']}: {row['Variant_Profile_Status']}. Its "
-                                  "Sprint 2 genetic distances are kept, but it is not used in "
+                                  "genetic distances are kept, but it is not used in "
                                   "cross-source comparisons.")
             result["tables"]["individual_variants.csv"] = individual["variants"]
             result["tables"]["individual_samples.csv"] = individual["samples"]
@@ -595,6 +599,11 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     if relationship is not None and relationship.get("pairs") is not None:
         relationship_figures(result, relationship, note)
 
+    # Longitudinal Monitoring: growth-curve models of repeated observations. It reads the outputs above
+    # (observation matrix, VAF evidence, annotation, individual calls) and changes none of them.
+    if pooled is not None or individual is not None:
+        run_longitudinal_analysis(result, add_figure, note)
+
     # Sprint 5 Phase 4A: canonical tables and the import record (selection only, no calculation).
     details = import_details or {}
     add_canonical_tables(result, details.get("provenance"))
@@ -610,6 +619,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     result["tables"]["analysis_status.csv"] = pd.DataFrame(
         result["analyses"], columns=["Analysis", "Status", "Detail"])
     result["tables"]["provenance.csv"] = provenance(result, settings, labels, mafft_path)
+    # Unified findings and the analysis plan read the finished outputs only.
+    add_surveillance_findings(result)
+    result["tables"]["analysis_plan.csv"] = build_analysis_plan(result)
     return result
 
 
@@ -841,14 +853,14 @@ def analysis_status(result, individual_data, relationship):
         depth_aware = result.get("depth_aware")
         if depth_aware is not None:
             counted = depth_aware["observations_counted"]
-            add("Depth-aware VAF and uncertainty (Sprint 5)",
+            add("Depth-aware VAF and uncertainty",
                 "Completed" if depth_aware["with_interval"] == counted and counted else
                 ("Limited" if depth_aware["with_interval"] else "Skipped"),
                 f"{depth_aware['with_interval']} of {counted} observations have a 95% read-sampling interval"
                 + (f" ({depth_aware['reconstructed_counts']} from reconstructed counts)"
                    if depth_aware["reconstructed_counts"] else ""))
             phase2 = depth_aware["uncertainty"]
-            add("Overdispersion calibration (Sprint 5 Phase 2)",
+            add("Overdispersion calibration",
                 "Completed" if phase2["calibrated_specimens"] else
                 ("Limited" if phase2["specimens_with_replicates"] else "Skipped"),
                 (f"rho estimated for {phase2['calibrated_specimens']} of {phase2['specimens_with_replicates']} "
@@ -863,7 +875,7 @@ def analysis_status(result, individual_data, relationship):
             grouping = depth_aware.get("grouping") or {}
             ran = [item for item in grouping.get("methods", []) if item.get("ran")]
             depth_run = next((item for item in ran if item["method"] == mutation_grouping.DEPTH_AWARE_METHOD), None)
-            label = "Exploratory mutation-frequency groups (Sprint 5 Phase 3)"
+            label = "Exploratory mutation-frequency groups (experimental)"
             if not grouping.get("enabled", True):
                 add(label, "Skipped", "Switched off in settings")
             elif not grouping.get("experimental"):
@@ -876,7 +888,7 @@ def analysis_status(result, individual_data, relationship):
             else:
                 reason = "; ".join(grouping.get("reasons", [])) or "No eligible mutations"
                 add(label, "Skipped", "Experimental view requested; " + reason.split(". ")[0])
-            add("Mutation-frequency time series (Sprint 5)",
+            add("Mutation-frequency time series",
                 "Completed" if depth_aware["eligible_series"] else "Skipped",
                 f"{depth_aware['eligible_series']} mutation-site series have known values on two or more dates"
                 if depth_aware["eligible_series"] else "Needs known values for one mutation on two or more dates")
@@ -887,7 +899,7 @@ def analysis_status(result, individual_data, relationship):
         add("Pooled variant QC and frequencies", "Skipped", "No pooled variant file supplied")
     annotation = result.get("annotation")
     if annotation is not None:
-        label = "Mutation annotation and protein consequences (Sprint 5 Phase 4)"
+        label = "Mutation annotation and protein consequences"
         if not annotation["available"]:
             add(label, "Skipped", "No genome annotation (GenBank or GFF3) uploaded; coding consequences not determined")
         else:
@@ -1071,7 +1083,7 @@ def provenance(result, settings, labels, mafft_path):
     add("Parameter", "overdispersion_calibration_sites",
         f"depth > {CALIBRATION_MIN_DEPTH} in both replicates, mean VAF {CALIBRATION_VAF_LOW:.0%}-"
         f"{CALIBRATION_VAF_HIGH:.0%}, at least {MINIMUM_SITES} sites (Tonkin-Hill et al. 2021 site criteria)")
-    add("Parameter", "grouping_mode (Phase 3)", settings.get("grouping_mode", "profiles"))
+    add("Parameter", "grouping_mode", settings.get("grouping_mode", "profiles"))
     add("Parameter", "grouping_minimum_shared_units", settings.get("grouping_minimum_shared",
                                                                   mutation_grouping.DEFAULT_MINIMUM_SHARED))
     add("Parameter", "grouping_depth_aware_criteria",
@@ -1081,15 +1093,15 @@ def provenance(result, settings, labels, mafft_path):
     add("Parameter", "grouping_ordinary_cut_height", mutation_grouping.ORDINARY_HEIGHT)
     annotation = result.get("annotation")
     if annotation is not None:
-        add("Annotation (Phase 4)", "Source", f"{annotation['format']}: {annotation['source_file']}"
+        add("Annotation", "Source", f"{annotation['format']}: {annotation['source_file']}"
             if annotation["available"] else "No annotation file supplied")
         if annotation["available"]:
             for item in annotation["references"]:
-                add("Annotation (Phase 4)", f"Reference {item['Reference_ID']}",
+                add("Annotation", f"Reference {item['Reference_ID']}",
                     f"{item['Organism']}; {item['Length']} bases"
                     + (f"; segment {item['Segment']}" if item["Segment"] else "")
                     + (f"; {item['Sequence_Check']}" if item["Sequence_Check"] else ""))
-            add("Annotation (Phase 4)", "Consequence rules",
+            add("Annotation", "Consequence rules",
                 "Sequence Ontology categories; one SNV at a time against the reference; standard or "
                 "record-specified translation table")
     add("Parameter", "minimum_reference_identity_for_mapping", MINIMUM_MAPPING_IDENTITY)

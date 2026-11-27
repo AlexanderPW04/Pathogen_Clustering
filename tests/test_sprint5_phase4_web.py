@@ -132,11 +132,11 @@ class Phase4WebTest(unittest.TestCase):
         self.assertTrue(observed.loc[observed["Variant_Key"].eq("NC_045512.2:23403:A>G"),
                                      "Predicted_Amino_Acid_Change"].eq("S:D614G").all())
         status = self.download(download_id, "analysis_status.csv").set_index("Analysis")
-        self.assertEqual(status.loc["Mutation annotation and protein consequences (Sprint 5 Phase 4)", "Status"],
+        self.assertEqual(status.loc["Mutation annotation and protein consequences", "Status"],
                          "Completed")
         provenance = self.download(download_id, "provenance.csv")
         self.assertIn("GenBank flat file: NC_045512.2.gb",
-                      set(provenance.loc[provenance["Category"].eq("Annotation (Phase 4)"), "Value"]))
+                      set(provenance.loc[provenance["Category"].eq("Annotation"), "Value"]))
         # Phase 3 stays off by default: profiles only, no group tables.
         for name in GROUP_TABLES:
             self.download(download_id, name, expected=404)
@@ -153,7 +153,7 @@ class Phase4WebTest(unittest.TestCase):
                      "pooled_variants_with_qc.csv"]:
             self.download(download_id, name)
         status = self.download(download_id, "analysis_status.csv").set_index("Analysis")
-        self.assertEqual(status.loc["Mutation annotation and protein consequences (Sprint 5 Phase 4)", "Status"],
+        self.assertEqual(status.loc["Mutation annotation and protein consequences", "Status"],
                          "Skipped")
 
     def test_gff3_uses_only_a_matching_reference_fasta(self):

@@ -2,17 +2,17 @@
 <section id="how-it-works" class="how">
   <details>
     <summary><h2>How this works</h2></summary>
-    <p class="lead">Three project sprints feed one analysis. Each can run on its own; they connect wherever the data allow.</p>
+    <p class="lead">Each kind of data can be analyzed on its own; the analyses connect wherever the data allow.</p>
     <div class="flow" aria-label="Combined analysis pipeline">
       <div class="lane s2">
-        <span class="lane-title">Sprint 2 · Individual sequences</span>
+        <span class="lane-title">Individual sequences</span>
         <span class="box">FASTA sequences + sample metadata</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box">MAFFT alignment</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box">Genetic p-distance, dates, places (GeoNames)</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box">Related-sample screening</span>
       </div>
       <div class="lane s3">
-        <span class="lane-title">Sprint 3 · Pooled sequencing (for example wastewater)</span>
+        <span class="lane-title">Pooled sequencing (for example wastewater)</span>
         <span class="box offline">Pooled sample</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box offline">Sequencing reads</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box offline">Reference alignment and variant calling <em>(done before upload, offline)</em></span><span class="arrow" aria-hidden="true">→</span>
@@ -24,7 +24,7 @@
         <span>Individual sequences are placed on the same numbered reference positions as the pooled variant calls. Each variant is then classed as <em>shared</em>, <em>individual only</em>, <em>pooled only</em>, <em>unresolved</em> (no usable coverage, so unknown) or <em>incomparable</em> (references not verified as the same).</span>
       </div>
       <div class="lane s4">
-        <span class="lane-title">Sprint 4 · Optional AI metadata enrichment</span>
+        <span class="lane-title">Optional · Publication-based metadata review</span>
         <span class="box">Sample identifiers</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box">Linked publications (NCBI, PubTator)</span><span class="arrow" aria-hidden="true">→</span>
         <span class="box">Claude reads relevant passages (only when enabled)</span><span class="arrow" aria-hidden="true">→</span>

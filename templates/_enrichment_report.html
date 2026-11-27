@@ -1,8 +1,8 @@
 {# What Sprint 4 contributed when it ran before the analysis. Article text is autoescaped. #}
 {% set r = enrichment_report %}
 <section id="enrichment-report">
-  <p class="sprint-tag sprint4">Sprint 4 · applied before this analysis</p>
-  <h2>Sprint 4 — AI Metadata Enrichment report</h2>
+  <p class="sprint-tag sprint4">Supporting evidence · applied before this analysis</p>
+  <h2>Publication-Based Metadata Review</h2>
   {% if r.synthetic %}<p class="synthetic-note" style="padding:0.5rem 0.75rem;border-radius:8px;border:1px solid var(--warn-border)"><strong>SYNTHETIC offline demonstration:</strong> invented articles and fixed answers; no Claude call and nothing billed.</p>{% endif %}
   <p class="purpose">The results above were computed with the approved values below. The original files and metadata were not changed; each approved value carries its quoted evidence.</p>
   <div class="summary-grid">{% for label, value in r.summary.items() %}<p class="stat"><strong>{{ label }}:</strong> {{ value }}</p>{% endfor %}</div>
