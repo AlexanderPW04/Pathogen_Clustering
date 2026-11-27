@@ -13,7 +13,7 @@
 **What was not done:**
 - Nothing was pushed, merged, or deployed.
 - No paid API call was made (`AI_ENRICHMENT_ENABLED=false` throughout).
-- No package was downloaded or installed.
+- No package was downloaded or installed during the implementation; `statsmodels` and `scipy` were installed into the project `.venv` afterwards, with the user's approval.
 
 ## Milestone 0 — Recovery and architecture (2026-11-26)
 
@@ -166,7 +166,7 @@ The values are the same as on the website.
 
 **Test environment notes:**
 - The full suite was run with the user Python 3.11, which has `statsmodels` 0.14.4 and `scipy` 1.13.1, and with real MAFFT.
-- The project `.venv` does not have them yet; install them with `pip install -r requirements.txt`.
+- The project `.venv` did not have them at first; they were installed afterwards (see below).
 - **Three test files** imported sibling modules as `tests.<name>`. An unrelated installed package (`eventkit`) ships a top-level `tests` package that shadows them, so they now import by file name (test infrastructure only).
 
 ## Milestone 12 — Performance
@@ -208,3 +208,9 @@ Details: implementation report §20.
   - the PDF has the new sections and no sprint labels.
 
 **Verdict:** SPRINT 6 AND FINAL INTEGRATION COMPLETE — READY FOR MANUAL AND HOSTED VALIDATION. The evidence is in the implementation report.
+
+## Project `.venv` install (2026-11-27)
+
+**Installed** with the user's approval: `statsmodels` 0.14.6, `scipy` 1.17.1, and `patsy` 1.0.3 (a statsmodels dependency), within the ranges in `requirements.txt`.
+
+**Result:** the full suite with the project `.venv` ran **789 tests — OK (skipped = 4)**, the same result as with the user Python.

@@ -369,7 +369,8 @@ The Fontenele, real-MAFFT, and SciPy cross-check tests **ran**.
 
 **Other checks:**
 - **Simulation benchmark:** all predefined criteria passed (§16).
-- **Degradation:** with the project `.venv` (no statsmodels), the app still runs and each model reports "Model estimation failed: No module named 'scipy'" (checked).
+- **Degradation:** before statsmodels was installed in the project `.venv`, the app still runs and each model reports "Model estimation failed: No module named 'scipy'" (checked).
+- **Project `.venv` (2026-11-27):** after installing `statsmodels` 0.14.6 and `scipy` 1.17.1 (with `patsy` 1.0.3) into the project `.venv` (pandas 2.3.3, numpy 2.4.6), the same command ran **789 tests — OK (skipped = 4)**, with the same four optional-data skips. The R reference tests passed with these newer versions.
 
 ## 20. Runtime and memory
 
@@ -421,7 +422,7 @@ The Fontenele, real-MAFFT, and SciPy cross-check tests **ran**.
 - **Hosted download limit:** Fontenele's full `longitudinal_observations.csv` (about 55,000 rows) exceeds the 8 MB hosted download limit. The page discloses this, as it already does for the observation matrix; the local command-line run writes it.
 
 **Environment:**
-- **The project `.venv`** lacks `statsmodels` and `scipy`. Reinstall the requirements; without them, every model reports "Model estimation failed" and the rest of the website still works (verified).
+- **Other computers:** any environment created before this change lacks `statsmodels` and `scipy`; reinstall the requirements. Without them, every model reports "Model estimation failed" and the rest of the website still works (verified). The project `.venv` on this computer now has them (2026-11-27).
 - **Linux/Docker** installation of `statsmodels` was not tested here, because it requires downloading packages. It must be checked during Render staging.
 - **No human usability testing.** Only browser automation was done.
 
@@ -511,7 +512,6 @@ The README now gains a "Longitudinal Monitoring" section and the dependency note
 - **25** No push, deployment, or paid call.
 
 **Still to do in manual and hosted validation:**
-- **Install the requirements** in the project `.venv` (`statsmodels`, `scipy`).
 - **Verify the Docker/Linux install** and memory on Render staging (§23).
 - **A person should review** the website; no human usability test was done.
 - **Consider the limitations** in §21: the S4 common-slope coverage, detection-only data, and no real cross-source dataset.
