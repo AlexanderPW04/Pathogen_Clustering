@@ -1,0 +1,57 @@
+Group,Check_ID,Name,Status,Mandatory,Expected,Actual,Detail,Seconds
+integration,I0,Trace dataset runs end to end (individual + pooled + annotation; real MAFFT),PASS,True,,,21.3 s,21.3
+integration,I1,"Reference verification (trace reference verified, unrelated label not)",PASS,True,"{'AUDITREF.1': 'Verified compatible', 'OTHERREF.1': 'Supplied but unverified'}","{'AUDITREF.1': 'Verified compatible', 'OTHERREF.1': 'Supplied but unverified'}",,
+integration,I2-rows,Every reported pooled observation present once,PASS,True,74,74,,
+integration,I2-VAF,VAF: application vs closed-form (max abs difference),PASS,True,0.0,0.0,,
+integration,I2-Wilson_Lower,Wilson_Lower: application vs closed-form (max abs difference),PASS,True,0.0,2.7755575615628914e-17,,
+integration,I2-Wilson_Upper,Wilson_Upper: application vs closed-form (max abs difference),PASS,True,0.0,2.7755575615628914e-17,,
+integration,I2-depth,Usable depth preserved,PASS,True,0,0,,
+integration,I3,"Uncovered library is 'Unknown coverage', never 0",PASS,True,"['Unknown coverage', True]","['Unknown coverage', True]",,
+integration,I3-dup,One longitudinal observation per library and mutation (no join duplication),PASS,True,0,0,,
+integration,I3-count,Longitudinal observations = libraries x pooled mutations on the trace reference,PASS,True,75,75,,
+integration,I3-zero,Any 0% value is a supported non-detection backed by read counts,PASS,True,depth present,0 rows,,
+integration,I5,Cross-source categories of the planted mutations,PASS,True,"{'M1': 'Shared', 'M2': 'Shared', 'M3': 'Pooled only', 'M4': 'Individual only'}","{'M1': 'Shared', 'M2': 'Shared', 'M3': 'Pooled only', 'M4': 'Individual only'}",,
+integration,I5-other,"Same position on an unrelated reference is Incomparable, never Shared",PASS,True,Incomparable,Incomparable,,
+integration,I5-notmerged,Unrelated-reference row is not counted with the trace mutation,PASS,True,25,25,,
+integration,I6,Individual carriers / callable sequences,PASS,True,"{'M1': (3, 6), 'M2': (1, 5), 'M3': (0, 6), 'M4': (1, 6)}","{'M1': (3, 6), 'M2': (1, 5), 'M3': (0, 6), 'M4': (1, 6)}",,
+integration,I6-summary,Evidence summary uses callable sequences as the carrier denominator,PASS,True,"[5, 20.0]","[5, 20.0]",,
+integration,I7,Codon consequence and amino-acid change vs Biopython translation,PASS,True,"{'M1': ('Missense', 'P10T'), 'M2': ('Synonymous', 'R50R'), 'M3': ('Noncoding', ''), 'M4': ('Missense', 'V77D')}","{'M1': ('Missense', 'P10T'), 'M2': ('Synonymous', 'R50R'), 'M3': ('Noncoding', ''), 'M4': ('Missense', 'V77D')}",,
+integration,I8,Gene and amino-acid change carried into the integrated evidence summary,PASS,True,"{'M1': ('audit_gene', 'audit_gene:P10T'), 'M2': ('audit_gene', 'audit_gene:R50R'), 'M4': ('audit_gene', 'audit_gene:V77D')}","{'M1': ('audit_gene', 'audit_gene:P10T'), 'M2': ('audit_gene', 'audit_gene:R50R'), 'M4': ('audit_gene', 'audit_gene:V77D')}",,
+integration,I9,Longitudinal change categories of the planted profiles,PASS,True,"{'M1': 'Increasing', 'M2': 'No supported change', 'M3': 'No supported change'}","{'M1': 'Increasing', 'M2': 'No supported change', 'M3': 'No supported change'}",,
+integration,I9-slope,M1 slope recovers the generating +0.6 log-odds per 30 days,PASS,True,0.6,0.598,,
+integration,I9-glm,M1 slope equals an independent statsmodels binomial GLM on the exported observations,PASS,True,0.598036,0.598036,rho=0.0,
+integration,I9-q,Adjusted p-values are never smaller than raw p-values,PASS,True,,,,
+integration,I9-rule,Change categories use the adjusted p-value at 5%,PASS,True,,,,
+integration,I11,Every finding links to a table and figure that exist,PASS,True,all present,6 findings,,
+integration,I11-claims,"Findings make no outbreak, transmission, lineage or prevalence claims",PASS,True,none,none,,
+integration,I13,Pooled records preserved through QC and the canonical model,PASS,True,"[75, 75, 75]","[75, 75, 75]",,
+integration,I14-sprint5_vaf_observations.csv,Pooled-only vs combined: sprint5_vaf_observations.csv unchanged,PASS,True,identical,"75 rows, 49 columns identical",,
+integration,I14-pooled_variants_with_qc.csv,Pooled-only vs combined: pooled_variants_with_qc.csv unchanged,PASS,True,identical,"75 rows, 34 columns identical",,
+integration,I14-sprint5_overdispersion_sensitivity.csv,Pooled-only vs combined: sprint5_overdispersion_sensitivity.csv unchanged,PASS,True,identical,"225 rows, 11 columns identical",,
+integration,I14-sprint5_temporal_summary.csv,Pooled-only vs combined: sprint5_temporal_summary.csv unchanged,PASS,True,identical,"16 rows, 26 columns identical",,
+integration,I14-longitudinal,Pooled-only vs combined: pooled longitudinal estimates unchanged,PASS,True,identical,"3 rows, 6 columns identical",,
+integration,I14-annotation,Pooled-only vs combined: annotation of pooled mutations unchanged,PASS,True,identical,"4 rows, 5 columns identical",,
+integration,I14-individual,Individual-only vs combined: individual reference-coordinate variants unchanged,PASS,True,identical,"5 rows, 16 columns identical",,
+integration,I14-scope,Single-source runs produce no cross-source comparison rows,PASS,True,empty,empty,,
+integration,I15-sprint5_vaf_observations.csv,Row and column order does not change sprint5_vaf_observations.csv,PASS,True,identical,"75 rows, 7 columns identical",,
+integration,I15-longitudinal_model_results.csv,Row and column order does not change longitudinal_model_results.csv,PASS,True,identical,"3 rows, 6 columns identical",,
+integration,I15-longitudinal_observations.csv,Row and column order does not change longitudinal_observations.csv,PASS,True,identical,"75 rows, 6 columns identical",,
+integration,I15-yue_clayton_pairs.csv,Row and column order does not change yue_clayton_pairs.csv,PASS,True,identical,"276 rows, 4 columns identical",,
+web,W1,Individual sequences only,PASS,True,Sample Relationships,"sections: Individual Pathogen Sequences, Sample Relationships, Changes Over Time, Downloads, How this works, System status and external services",,3.14
+web,W2,Pooled variants only (with reference and annotation),PASS,True,Changes Over Time; Sequencing Evidence,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,10.25
+web,W3,Both compatible sources (trace dataset),PASS,True,Cross-Source Evidence; Sample Relationships; Changes Over Time; Sequencing Evidence,"sections: Individual and Pooled Data, Cross-Source Evidence, Sample Relationships, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads",,22.22
+web,W3-downloads,Every advertised download of the combined run exists and parses,PASS,True,all,87,PDF pages: 12,
+web,W4,Both sources on incompatible references,PASS,True,Sample Relationships,"sections: Individual and Pooled Data, Cross-Source Evidence, Sample Relationships, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads",,20.07
+web,W5,Pooled data without collection dates,PASS,True,runs,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,4.6
+web,W6,Too few dates for a longitudinal model (descriptive fallback),PASS,True,Changes Over Time,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,5.84
+web,W7,Invalid file is refused with a clear message,PASS,True,Not accepted,"sections: Review your data, How this works, System status and external services",,0.02
+web,W8,No gene annotation: no invented protein consequences,PASS,True,runs,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,9.44
+web,W9,Pooled data without locations: no invented geography,PASS,True,runs,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,5.77
+web,W10,Longitudinal model failure is reported explicitly,PASS,True,Changes Over Time,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,6.56
+web,W11,Optional annotation failure keeps other results,PASS,True,Changes Over Time,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,9.99
+web,W12,No technical replicates: no fabricated calibration,PASS,True,runs,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,10.12
+web,W13,Experimental grouping stays off by default,PASS,True,runs,"sections: Pooled Pathogen Sequencing, Genetic Variation, Changes Over Time, Sequencing Evidence, Advanced Analysis, Downloads, How this works, System status and external services",,10.28
+web,W14,Longitudinal example (technical replicates) through the homepage and review,PASS,True,"40 A>G increasing, 90 C>T decreasing, calibration attempted",67 downloads,,31.16
+web,W15,"Expired upload token gives a clear message, no traceback",PASS,True,expired message,200,,
+web,W16,Unknown result identifier returns 404,PASS,True,404,404,,
+web,W17,Command line and website give the same results for the same files,PASS,True,identical tables,,,

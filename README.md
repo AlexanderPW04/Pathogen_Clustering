@@ -1193,6 +1193,35 @@ if a link expires. The application has no database.
 
 ## Tests and local verification
 
+### Final system audit runner
+
+`validation/final_system_audit.py` runs the existing tests together with independent checks:
+- reference calculations against statsmodels and SciPy;
+- a traced SYNTHETIC dataset with known answers (`validation/final_audit_data.py`);
+- website scenarios through the real routes;
+- export, security and memory checks.
+
+It never makes a paid request: AI enrichment is forced off and the key is blanked in its process.
+
+```powershell
+.\.venv\Scripts\python.exe validation\final_system_audit.py --quick
+```
+
+```powershell
+.\.venv\Scripts\python.exe validation\final_system_audit.py --full
+```
+
+**Options:**
+- `--full` adds the whole unittest suite, resource measurements and real datasets.
+- Real datasets are read from environment variables (`FONTENELE_MMC2`, `AUDIT_SARS2_REFERENCE`, `AUDIT_SARS2_GENBANK`, `AUDIT_H5N1_FASTA`, `AUDIT_H5N1_METADATA`). A dataset that is not supplied is reported as UNAVAILABLE, never as a pass.
+
+**Results:**
+- Results go to `validation/final_audit_results/runs/<time>/`, which Git ignores.
+- The exit status is 1 when a mandatory check fails and 2 when one could not run.
+- See `docs/FINAL_SYSTEM_AUDIT_REPORT.md` for the latest results.
+
+### Unit tests
+
 With the environment active:
 
 ```console

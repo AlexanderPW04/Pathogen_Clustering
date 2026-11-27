@@ -23,3 +23,7 @@ output/
 Thumbs.db
 .DS_Store
 tmp/
+
+# Final system audit: per-run outputs (reviewed summaries are copied to validation/final_audit_results/)
+validation/final_audit_results/runs/
+demo_files/

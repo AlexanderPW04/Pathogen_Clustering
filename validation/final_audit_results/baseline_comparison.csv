@@ -1,0 +1,22 @@
+Dataset,File,Kind,Column,Rows_Changed,Detail
+trace,analysis_plan.csv,text,Capability,1,e.g. 'Sequencing Quality' -> 'Sequencing Evidence'
+trace,longitudinal_model_results.csv,text,Gene,5,e.g. 'nan' -> 'audit_gene'
+trace,longitudinal_model_results.csv,text,Amino_Acid_Change,5,e.g. 'nan' -> 'audit_gene:P10T'
+trace,mutation_evidence_summary.csv,text,Gene,3,e.g. 'nan' -> 'audit_gene'
+trace,mutation_evidence_summary.csv,text,Amino_Acid_Change,3,e.g. 'nan' -> 'audit_gene:P10T'
+trace,mutation_evidence_summary.csv,text,Collection_Periods,3,e.g. 'Not established: collection dates missing in one source' -> 'Not established: no dated carrier or reporting sample in one source'
+trace,sprint5_annotated_mutations.csv,text,Genes,3,e.g. 'nan' -> 'audit_gene'
+trace,sprint5_annotated_mutations.csv,text,Amino_Acid_Changes,3,e.g. 'nan' -> 'audit_gene:P10T'
+trace,sprint5_annotated_mutations.csv,text,Consequences_By_CDS,3,e.g. 'Missense' -> 'audit_gene:101-400(+): Missense'
+trace,sprint5_annotated_mutations.csv,numeric,Coding_Regions,3,max abs difference 1
+trace,sprint5_annotated_observations.csv,text,Gene,49,e.g. 'nan' -> 'audit_gene'
+trace,sprint5_annotated_observations.csv,text,Predicted_Amino_Acid_Change,49,e.g. 'nan' -> 'audit_gene:P10T'
+trace,sprint5_annotation_sources.csv,text,CDS_ID,1,e.g. 'nan' -> 'audit_gene:101-400(+)'
+trace,sprint5_mutation_annotations.csv,text,CDS_ID,3,e.g. 'nan' -> 'audit_gene:101-400(+)'
+integrated_example,analysis_plan.csv,text,Capability,1,e.g. 'Sequencing Quality' -> 'Sequencing Evidence'
+integrated_example,mutation_evidence_summary.csv,text,Collection_Periods,6,e.g. 'Not established: collection dates missing in one source' -> 'Not established: no dated carrier or reporting sample in one source'
+longitudinal_example,analysis_plan.csv,text,Capability,1,e.g. 'Sequencing Quality' -> 'Sequencing Evidence'
+fontenele,analysis_plan.csv,text,Capability,1,e.g. 'Sequencing Quality' -> 'Sequencing Evidence'
+fontenele,canonical_variant_observations.csv,text,Measurement_Class,7973,"e.g. 'Read counts and depth' -> 'Frequency and depth (counts reconstructed, not measured)'"
+fontenele_annotation,analysis_plan.csv,text,Capability,1,e.g. 'Sequencing Quality' -> 'Sequencing Evidence'
+fontenele_annotation,canonical_variant_observations.csv,text,Measurement_Class,7973,"e.g. 'Read counts and depth' -> 'Frequency and depth (counts reconstructed, not measured)'"

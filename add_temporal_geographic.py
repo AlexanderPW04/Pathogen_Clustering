@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from compare_genetic_distances import read_pair_table
-from geocode_locations import is_state_only_location
+from geocode_locations import is_state_only_location, too_broad_for_name_match
 from validate_inputs import METADATA_EXTENSIONS, load_and_validate_metadata
 
 
@@ -162,8 +162,9 @@ def enrich_pairs(metadata, pairs):
         coordinate_sources_2.append(source_2)
 
         # Compare location text without capitalization or extra-space differences.
-        if pd.isna(location_1) or pd.isna(location_2) or coarse_1 or coarse_2:
-            same_location.append(None)
+        if (pd.isna(location_1) or pd.isna(location_2) or coarse_1 or coarse_2
+                or too_broad_for_name_match(location_1) or too_broad_for_name_match(location_2)):
+            same_location.append(None)  # a region-level name cannot establish the same place
         else:
             location_1 = " ".join(str(location_1).split()).casefold()
             location_2 = " ".join(str(location_2).split()).casefold()

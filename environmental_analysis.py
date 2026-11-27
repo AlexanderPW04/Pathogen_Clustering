@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
+from genomics.excel_tables import check_workbook_archive
 
 
 REQUIRED_COLUMNS = ["Sample_ID", "Feature_ID"]
@@ -32,6 +33,7 @@ def load_measurements(path, metric="auto"):
     if path.suffix.lower() == ".csv":
         data = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     elif path.suffix.lower() == ".xlsx":
+        check_workbook_archive(path)
         data = pd.read_excel(path, dtype=str, keep_default_na=False)
     else:
         raise ValueError("Choose a CSV or XLSX measurement file.")

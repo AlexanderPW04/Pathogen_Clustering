@@ -140,6 +140,17 @@ def approved_changes(session):
     return derived, log
 
 
+def _changed(row, column):
+    """True when an approved value differs from the original one (missing values compare equal)."""
+
+    new, old = row.get(column), row.get(f"Original_{column}")
+    if pd.isna(new) and pd.isna(old):
+        return False
+    if pd.isna(new) or pd.isna(old):
+        return True
+    return str(new).strip() != str(old).strip()
+
+
 def write_individual_metadata(path, derived):
     """Write approved individual values into the prepared metadata file."""
 
@@ -156,14 +167,18 @@ def write_individual_metadata(path, derived):
         match = keys.eq(normalize_accession(row["Sample_ID"]))
         if not match.any():
             continue
-        table.loc[match, "Location_Name"] = "" if pd.isna(row["Location_Name"]) else str(row["Location_Name"])
-        # GeoNames estimates are left to the pipeline; only publication coordinates are written.
-        publication = str(row["Coordinate_Source"]).startswith("Publication")
-        table.loc[match, "Latitude"] = str(row["Latitude"]) if publication else ""
-        table.loc[match, "Longitude"] = str(row["Longitude"]) if publication else ""
-        date = pd.to_datetime(row["Collection_Date"], errors="coerce")
-        if pd.notna(date):
-            table.loc[match, "Collection_Date"] = date.date().isoformat()
+        # Only the approved fields change. A sample whose approved change is, for example, its
+        # specimen type keeps its original place name and provided coordinates (final audit L-P0).
+        if _changed(row, "Location_Name") or _changed(row, "Latitude") or _changed(row, "Longitude"):
+            table.loc[match, "Location_Name"] = "" if pd.isna(row["Location_Name"]) else str(row["Location_Name"])
+            # GeoNames estimates are left to the pipeline; only publication coordinates are written.
+            publication = str(row["Coordinate_Source"]).startswith("Publication")
+            table.loc[match, "Latitude"] = str(row["Latitude"]) if publication else ""
+            table.loc[match, "Longitude"] = str(row["Longitude"]) if publication else ""
+        if _changed(row, "Collection_Date"):
+            date = pd.to_datetime(row["Collection_Date"], errors="coerce")
+            if pd.notna(date):
+                table.loc[match, "Collection_Date"] = date.date().isoformat()
         written.append(row["Sample_ID"])
     table.to_csv(path, index=False)
     return written

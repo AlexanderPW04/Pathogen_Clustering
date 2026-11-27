@@ -1,0 +1,145 @@
+[12:55:28] Audit output: <home>\Documents\BME_461\sprint4_claude\validation\final_audit_results\runs\20261127T195526Z
+[12:55:28] PASS        E1 Python 3.11 interpreter
+[12:55:28] PASS        E2 Required packages installed
+[12:55:28] PASS        E3 MAFFT available
+[12:55:28] PASS        E4 AI enrichment forced off in the audit process
+[13:14:24] PASS        T-suite unittest discovery (test_*.py)
+[13:14:26] PASS        S1-0/20 Wilson 95% interval 0/20 (statsmodels)
+[13:14:26] PASS        S1-0/20u Wilson 95% upper 0/20
+[13:14:26] PASS        S1-4/20 Wilson 95% interval 4/20 (statsmodels)
+[13:14:26] PASS        S1-4/20u Wilson 95% upper 4/20
+[13:14:26] PASS        S1-20/100 Wilson 95% interval 20/100 (statsmodels)
+[13:14:26] PASS        S1-20/100u Wilson 95% upper 20/100
+[13:14:26] PASS        S1-40/200 Wilson 95% interval 40/200 (statsmodels)
+[13:14:26] PASS        S1-40/200u Wilson 95% upper 40/200
+[13:14:26] PASS        S1-10/12 Wilson 95% interval 10/12 (statsmodels)
+[13:14:26] PASS        S1-10/12u Wilson 95% upper 10/12
+[13:14:26] PASS        S1-100/100 Wilson 95% interval 100/100 (statsmodels)
+[13:14:26] PASS        S1-100/100u Wilson 95% upper 100/100
+[13:14:26] PASS        S1-invalid Wilson interval refuses impossible counts (alt>depth, negative, fractional, missing)
+[13:14:26] PASS        S2-mean-20-0.2 Beta-binomial mean n=20 p=0.2 rho=0.01
+[13:14:26] PASS        S2-var-20-0.2 Beta-binomial variance n=20 p=0.2 rho=0.01
+[13:14:26] PASS        S2-mean-100-0.05 Beta-binomial mean n=100 p=0.05 rho=0.1
+[13:14:26] PASS        S2-var-100-0.05 Beta-binomial variance n=100 p=0.05 rho=0.1
+[13:14:26] PASS        S2-mean-500-0.5 Beta-binomial mean n=500 p=0.5 rho=0.002
+[13:14:26] PASS        S2-var-500-0.5 Beta-binomial variance n=500 p=0.5 rho=0.002
+[13:14:26] PASS        S2-mean-2000-0.01 Beta-binomial mean n=2000 p=0.01 rho=0.0005
+[13:14:26] PASS        S2-var-2000-0.01 Beta-binomial variance n=2000 p=0.01 rho=0.0005
+[13:14:26] PASS        S2-mean-30-0.95 Beta-binomial mean n=30 p=0.95 rho=0.3
+[13:14:26] PASS        S2-var-30-0.95 Beta-binomial variance n=30 p=0.95 rho=0.3
+[13:14:26] PASS        S2-pmf Beta-binomial pmf vs scipy.stats.betabinom (max abs difference)
+[13:14:26] PASS        S2-rho0 Overdispersion-aware score interval at rho=0 equals Wilson
+[13:14:26] PASS        S2-wider Score interval widens with rho > 0
+[13:14:26] PASS        S3-0 p-distance comparable positions ACGTACGT vs ACGTACGT
+[13:14:26] PASS        S3-0p p-distance ACGTACGT vs ACGTACGT
+[13:14:26] PASS        S3-1 p-distance comparable positions ACGTACGT vs ACGAACGA
+[13:14:26] PASS        S3-1p p-distance ACGTACGT vs ACGAACGA
+[13:14:26] PASS        S3-2 p-distance comparable positions ACGTNCGT vs ACG-ACGA
+[13:14:26] PASS        S3-2p p-distance ACGTNCGT vs ACG-ACGA
+[13:14:26] PASS        S3-3 p-distance comparable positions NNNN vs ACGT
+[13:14:26] PASS        S3-3p p-distance NNNN vs ACGT
+[13:14:26] PASS        S3-4 p-distance comparable positions ACRT vs ACGT
+[13:14:26] PASS        S3-4p p-distance ACRT vs ACGT
+[13:14:26] PASS        S4-33.4255 Haversine km (33.4255, -111.94, 33.4484, -112.074)
+[13:14:26] PASS        S4-40.0 Haversine km (40.0, -105.0, 40.0, -105.0)
+[13:14:26] PASS        S4-51.5 Haversine km (51.5, -0.12, 48.85, 2.35)
+[13:14:26] PASS        S5 Connected components of related pairs (independent expectation)
+[13:14:26] PASS        S5-seg Clusters never join samples across genome segments
+[13:14:26] PASS        S6 Benjamini-Hochberg vs statsmodels fdr_bh (max abs difference)
+[13:14:26] PASS        S6-nan Benjamini-Hochberg keeps a missing p-value missing
+[13:14:26] PASS        S7-ab Yue-Clayton dissimilarity hand calculation
+[13:14:26] PASS        S7-self Yue-Clayton self-distance
+[13:14:26] PASS        S7-sym Yue-Clayton symmetry
+[13:14:26] PASS        S7-empty Yue-Clayton undefined without reads
+[13:14:26] PASS        S7-pcoa PCoA of Euclidean distances reproduces the distances
+[13:14:26] PASS        S7-eig PCoA eigenvalues vs independent Gower centring
+[13:14:26] PASS        S7-neg Negative eigenvalues are reported for non-Euclidean distances
+[13:14:26] PASS        S8-glm Count-model slope close to an independent binomial GLM (rho > 0 reweights)
+[13:14:26] PASS        S8-true Count-model 95% interval covers the generating slope 0.4
+[13:14:26] PASS        S8-sep No fitted trajectory when every count is 0 (separation/constant)
+[13:14:26] PASS        S8-short No fitted trajectory with only two dates
+[13:14:26] PASS        S9 Mixed-effects fit has estimated site random effects (not fixed-effects only)
+[13:14:47] PASS        I0 Trace dataset runs end to end (individual + pooled + annotation; real MAFFT)
+[13:14:47] PASS        I1 Reference verification (trace reference verified, unrelated label not)
+[13:14:47] PASS        I2-rows Every reported pooled observation present once
+[13:14:47] PASS        I2-VAF VAF: application vs closed-form (max abs difference)
+[13:14:47] PASS        I2-Wilson_Lower Wilson_Lower: application vs closed-form (max abs difference)
+[13:14:47] PASS        I2-Wilson_Upper Wilson_Upper: application vs closed-form (max abs difference)
+[13:14:47] PASS        I2-depth Usable depth preserved
+[13:14:47] PASS        I3 Uncovered library is 'Unknown coverage', never 0
+[13:14:47] PASS        I3-dup One longitudinal observation per library and mutation (no join duplication)
+[13:14:47] PASS        I3-count Longitudinal observations = libraries x pooled mutations on the trace reference
+[13:14:47] PASS        I3-zero Any 0% value is a supported non-detection backed by read counts
+[13:14:47] PASS        I5 Cross-source categories of the planted mutations
+[13:14:47] PASS        I5-other Same position on an unrelated reference is Incomparable, never Shared
+[13:14:47] PASS        I5-notmerged Unrelated-reference row is not counted with the trace mutation
+[13:14:47] PASS        I6 Individual carriers / callable sequences
+[13:14:47] PASS        I6-summary Evidence summary uses callable sequences as the carrier denominator
+[13:14:47] PASS        I7 Codon consequence and amino-acid change vs Biopython translation
+[13:14:47] PASS        I8 Gene and amino-acid change carried into the integrated evidence summary
+[13:14:47] PASS        I9 Longitudinal change categories of the planted profiles
+[13:14:47] PASS        I9-slope M1 slope recovers the generating +0.6 log-odds per 30 days
+[13:14:47] PASS        I9-glm M1 slope equals an independent statsmodels binomial GLM on the exported observations
+[13:14:47] PASS        I9-q Adjusted p-values are never smaller than raw p-values
+[13:14:47] PASS        I9-rule Change categories use the adjusted p-value at 5%
+[13:14:47] PASS        I11 Every finding links to a table and figure that exist
+[13:14:47] PASS        I11-claims Findings make no outbreak, transmission, lineage or prevalence claims
+[13:14:47] PASS        I13 Pooled records preserved through QC and the canonical model
+[13:15:07] PASS        I14-sprint5_vaf_observations.csv Pooled-only vs combined: sprint5_vaf_observations.csv unchanged
+[13:15:07] PASS        I14-pooled_variants_with_qc.csv Pooled-only vs combined: pooled_variants_with_qc.csv unchanged
+[13:15:07] PASS        I14-sprint5_overdispersion_sensitivity.csv Pooled-only vs combined: sprint5_overdispersion_sensitivity.csv unchanged
+[13:15:07] PASS        I14-sprint5_temporal_summary.csv Pooled-only vs combined: sprint5_temporal_summary.csv unchanged
+[13:15:07] PASS        I14-longitudinal Pooled-only vs combined: pooled longitudinal estimates unchanged
+[13:15:07] PASS        I14-annotation Pooled-only vs combined: annotation of pooled mutations unchanged
+[13:15:07] PASS        I14-individual Individual-only vs combined: individual reference-coordinate variants unchanged
+[13:15:07] PASS        I14-scope Single-source runs produce no cross-source comparison rows
+[13:15:27] PASS        I15-sprint5_vaf_observations.csv Row and column order does not change sprint5_vaf_observations.csv
+[13:15:27] PASS        I15-longitudinal_model_results.csv Row and column order does not change longitudinal_model_results.csv
+[13:15:27] PASS        I15-longitudinal_observations.csv Row and column order does not change longitudinal_observations.csv
+[13:15:27] PASS        I15-yue_clayton_pairs.csv Row and column order does not change yue_clayton_pairs.csv
+[13:15:30] PASS        W1 Individual sequences only
+[13:15:40] PASS        W2 Pooled variants only (with reference and annotation)
+[13:16:03] PASS        W3 Both compatible sources (trace dataset)
+[13:16:03] PASS        W3-downloads Every advertised download of the combined run exists and parses
+[13:16:23] PASS        W4 Both sources on incompatible references
+[13:16:27] PASS        W5 Pooled data without collection dates
+[13:16:33] PASS        W6 Too few dates for a longitudinal model (descriptive fallback)
+[13:16:33] PASS        W7 Invalid file is refused with a clear message
+[13:16:43] PASS        W8 No gene annotation: no invented protein consequences
+[13:16:48] PASS        W9 Pooled data without locations: no invented geography
+[13:16:55] PASS        W10 Longitudinal model failure is reported explicitly
+[13:17:05] PASS        W11 Optional annotation failure keeps other results
+[13:17:15] PASS        W12 No technical replicates: no fabricated calibration
+[13:17:25] PASS        W13 Experimental grouping stays off by default
+[13:17:56] PASS        W14 Longitudinal example (technical replicates) through the homepage and review
+[13:17:56] PASS        W15 Expired upload token gives a clear message, no traceback
+[13:17:56] PASS        W16 Unknown result identifier returns 404
+[13:18:17] PASS        W17 Command line and website give the same results for the same files
+[13:18:17] PASS        X1 Path traversal on example and result routes is refused
+[13:18:17] PASS        X2 Uploads over 10 MB get 413 with a readable page, no traceback
+[13:18:31] PASS        X3 User-supplied text is HTML-escaped on the results page
+[13:18:31] PASS        X4 Formula-like text is neutralised in every CSV and XLSX download
+[13:18:31] PASS        X5 A '$' in a site name does not stop figures from being drawn
+[13:18:57] PASS        X6 Each analysis gets its own unguessable result identifier
+[13:18:59] PASS        X7 Workbook whose dimension tag claims the whole sheet is handled quickly
+[13:19:00] PASS        X8 Workbook with a huge shared-strings part is refused before it is expanded
+[13:19:01] PASS        X9 No credential pattern in tracked files; .env is ignored
+[13:19:01] PASS        X10 External HTTP calls keep TLS verification and timeouts
+[13:19:01] PASS        X11 Debug mode is off
+[13:19:23] PASS        P-trace Workload trace: peak 249.0 MB, 21.2 s
+[13:19:40] PASS        P-integrated_example Workload integrated_example: peak 239.8 MB, 15.25 s
+[13:20:10] PASS        P-longitudinal_example Workload longitudinal_example: peak 253.0 MB, 29.8 s
+[13:20:15] PASS        P-h5n1 Workload h5n1: peak 146.1 MB, 3.54 s
+[13:20:43] PASS        P-fontenele Workload fontenele: peak 345.4 MB, 26.39 s
+[13:21:13] PASS        P-fontenele_annotation Workload fontenele_annotation: peak 366.6 MB, 29.2 s
+[13:21:34] PASS        R1-samples Fontenele samples (historical 52)
+[13:21:34] PASS        R1-source_snvs Fontenele source snvs (historical 7973)
+[13:21:34] PASS        R1-qc_retained Fontenele qc retained (historical 7961)
+[13:21:34] PASS        R1-uncertainty_observations Fontenele uncertainty observations (historical 7970)
+[13:21:34] PASS        R1-distinct_annotated_snvs Fontenele distinct annotated snvs (historical 5677)
+[13:21:34] PASS        R1-mutation_site_series Fontenele mutation site series (historical 474)
+[13:21:34] PASS        R2 Reconstructed counts are never classed as measured read counts
+[13:21:34] PASS        R3 Fontenele PCoA without A/C/G/T counts is labelled exploratory
+[13:21:34] PASS        R4 Fontenele longitudinal eligibility and multiple-testing outcome recorded
+[13:21:34] PASS        R5 Detection-only workbook: unreported values stay unknown (never 0%)
+[13:21:34] PASS        X-paid No Anthropic client was constructed during the audit

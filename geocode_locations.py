@@ -27,6 +27,10 @@ US_STATES = {
 }
 
 
+ADMINISTRATIVE_WORDS = ("county", "province", "state", "region", "department", "district", "parish",
+                        "prefecture", "oblast", "governorate", "territory", "municipality")
+
+
 def is_state_only_location(location):
     """Recognize US country- or state-level labels that are not collection sites.
 
@@ -46,6 +50,27 @@ def is_state_only_location(location):
     if not separator or not area:
         return True  # the whole country
     return (len(area) == 2 and area.isalpha()) or area in US_STATES
+
+
+def too_broad_for_name_match(location):
+    """True when a place name alone cannot show that two samples were collected at the same place.
+
+    Used only for the same-location fallback of the strict screen (pairs without usable
+    coordinates). Besides US country/state labels it covers, for every country (final audit D3):
+    NCBI "Country: Region" labels with no locality part ('Canada: Ontario'), labels whose last
+    part is an administrative area ('USA: SD, Minnehaha County'), and bare US state names
+    ('Arizona'). With coordinates (provided, or from GeoNames) the kilometre test is used instead,
+    so a city written as 'Peru: Lima' still counts when GeoNames places it.
+    """
+
+    if pd.isna(location) or is_state_only_location(location):
+        return not pd.isna(location)
+    text = " ".join(str(location).split()).casefold()
+    country, separator, area = text.partition(":")
+    if not separator:
+        return country.strip() in US_STATES
+    parts = [part.strip() for part in area.split(",") if part.strip()]
+    return len(parts) <= 1 or parts[-1].endswith(ADMINISTRATIVE_WORDS)
 
 
 def fill_missing_coordinates(data):

@@ -14,6 +14,7 @@ call `run_integrated_analysis()`, which:
 Each analysis that lacks the information it needs is skipped with a message.
 """
 
+import logging
 import gc
 import platform
 from importlib.metadata import PackageNotFoundError, version
@@ -90,6 +91,8 @@ NO_DATES_MESSAGE = ("Temporal trends unavailable because collection dates were n
 MATRIX_VARIANTS = 40
 HEATMAP_VARIANTS = 40
 
+
+LOGGER = logging.getLogger(__name__)
 
 def package_version(name):
     try:
@@ -219,6 +222,31 @@ def gene_track(summary, annotation, reference_id):
                        "one uninterrupted run of annotated records (approximate extents, not verified gene "
                        "boundaries; labels that recur in separate places, such as UTR, are left unannotated).")
     return [], "No gene annotation is available, so no gene track is drawn."
+
+
+def run_optional_step(result, name, section, function, *args):
+    """Run one optional step; if it fails, remove its partial outputs, keep every other result,
+    and record the failure (final audit: an optional failure must not destroy valid results)."""
+
+    tables, figures = set(result["tables"]), set(result["figures"])
+    saved = {key: result.get(key) for key in ("annotation", "longitudinal", "depth_aware")}
+    try:
+        function(*args)
+        return True
+    except MemoryError:
+        reason = "the server ran out of memory"
+    except Exception as error:  # noqa: BLE001 - shown to the user; the other results are kept
+        reason = f"{type(error).__name__}: {error}"
+    LOGGER.exception("Optional analysis step failed: %s", name)
+    for key in set(result["tables"]) - tables:
+        del result["tables"][key]
+    for key in set(result["figures"]) - figures:
+        del result["figures"][key]
+    result.update(saved)
+    result.setdefault("failed_steps", []).append({"Analysis": name, "Status": "Failed", "Detail": reason})
+    result["notes"].setdefault(section, []).append(
+        f"{name} could not be completed ({reason}). Its partial outputs were removed; the other results are unaffected.")
+    return False
 
 
 def add_figure(result, name, title, caption, make):
@@ -479,7 +507,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                                                    population["method"], exploratory))
 
         # Sprint 5: depth-aware VAF, uncertainty, and mutation-frequency time series.
-        run_depth_aware_analysis(result, pooled, matrix, reference, settings, add_figure, note)
+        run_optional_step(result, "Allele frequency and uncertainty", "depth_aware", run_depth_aware_analysis,
+                          result, pooled, matrix, reference, settings, add_figure, note)
 
     # 5. Cross-source comparison.
     if individual is not None and pooled is not None:
@@ -540,8 +569,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
 
     # Sprint 5 Phase 4: predicted coding consequences of the observed SNVs (optional annotation file).
     if pooled is not None or individual is not None:
-        run_mutation_annotation(result, annotation_path, reference, pooled, individual, add_figure, note,
-                                labels.get("annotation"), annotation_model, settings.get("genetic_code"))
+        run_optional_step(result, "Mutation and protein annotation", "annotation", run_mutation_annotation,
+                          result, annotation_path, reference, pooled, individual, add_figure, note,
+                          labels.get("annotation"), annotation_model, settings.get("genetic_code"))
 
     if individual is not None and pooled is None and not individual["variants"].empty:
         summary = position_summary(None, individual["variants"], reference["Reference_ID"])
@@ -602,7 +632,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     # Longitudinal Monitoring: growth-curve models of repeated observations. It reads the outputs above
     # (observation matrix, VAF evidence, annotation, individual calls) and changes none of them.
     if pooled is not None or individual is not None:
-        run_longitudinal_analysis(result, add_figure, note)
+        run_optional_step(result, "Longitudinal monitoring", "longitudinal", run_longitudinal_analysis,
+                          result, add_figure, note)
 
     # Sprint 5 Phase 4A: canonical tables and the import record (selection only, no calculation).
     details = import_details or {}
@@ -614,14 +645,15 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     result["import_details"] = details
 
     result["summary"] = build_summary(result, individual_data)
-    result["analyses"] = analysis_status(result, individual_data, relationship)
+    result["analyses"] = analysis_status(result, individual_data, relationship) + result.get("failed_steps", [])
     result["integration"] = integration_summary(result, individual_data)
     result["tables"]["analysis_status.csv"] = pd.DataFrame(
         result["analyses"], columns=["Analysis", "Status", "Detail"])
     result["tables"]["provenance.csv"] = provenance(result, settings, labels, mafft_path)
     # Unified findings and the analysis plan read the finished outputs only.
-    add_surveillance_findings(result)
-    result["tables"]["analysis_plan.csv"] = build_analysis_plan(result)
+    run_optional_step(result, "Unified findings", "quality", add_surveillance_findings, result)
+    run_optional_step(result, "Analysis plan", "quality", lambda: result["tables"].__setitem__(
+        "analysis_plan.csv", build_analysis_plan(result)))
     return result
 
 

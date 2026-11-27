@@ -2097,7 +2097,10 @@ def literature_analyze():
         return redirect(url_for("literature_status", token=token))
     batch = chosen_batch(session, request.form.get("batch"))
     try:
-        provider, explanation, estimate = prepare(session, batch)
+        # Only a visitor allowed to start a paid run (the server computer or the access code) makes the
+        # server call the token-counting API with its key; others see an approximate estimate (final audit).
+        authorized = live_request_allowed(request.remote_addr, request.form.get("access_code"))
+        provider, explanation, estimate = prepare(session, batch, authorized=authorized)
     except ProviderError as problem:
         app.logger.warning("Preparing the literature analysis failed: %s", problem)
         return literature_page(token, session, f"The analysis could not be prepared: {problem} Nothing was "

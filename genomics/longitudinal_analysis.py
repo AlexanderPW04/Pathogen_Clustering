@@ -280,6 +280,18 @@ def pooled_eligibility(biological):
     return table
 
 
+def safely(function, *args):
+    """Run one model fit; an unexpected error becomes a 'not fitted' result with its reason (final audit),
+    so one mutation's failure never removes the other mutations' results."""
+
+    try:
+        return function(*args)
+    except MemoryError:
+        return L.not_fitted("Model estimation failed: the server ran out of memory")
+    except Exception as error:  # noqa: BLE001 - reported per mutation, never shown as a fitted trajectory
+        return L.not_fitted(f"Model estimation failed: {type(error).__name__}: {error}")
+
+
 def model_pooled(observations, annotation, budget=MODEL_BUDGET):
     """Fit every pooled mutation (up to the budget); returns results, diagnostics, trajectories, fits."""
 
@@ -317,10 +329,10 @@ def model_pooled(observations, annotation, budget=MODEL_BUDGET):
             fit = L.too_few_dates(int(check["Dates_Multi"]), observations=int(check["Rows_Multi"]),
                                   units=int(check["Sites_Multi"]), dropped_units=list(check["Single_Sites"]))
         else:
-            fit = L.fit_count_trend(frame, "Location_Name")
-        heterogeneity = (L.slope_heterogeneity(frame, "Location_Name") if check["Sites_Three"] >= 2
+            fit = safely(L.fit_count_trend, frame, "Location_Name")
+        heterogeneity = (safely(L.slope_heterogeneity, frame, "Location_Name") if check["Sites_Three"] >= 2
                          else L.heterogeneity_needs_sites(check["Sites_Three"]))
-        mixed = (L.fit_growth_curve(frame, "Location_Name") if check["Sites_Three"] >= L.MIN_SITES_MIXED
+        mixed = (safely(L.fit_growth_curve, frame, "Location_Name") if check["Sites_Three"] >= L.MIN_SITES_MIXED
                  else L.mixed_needs_sites(int(check["Sites_Three"]), int(check["Rows_Three"])))
         row = _result_row("Pooled samples", key, fit, L.COUNT_MODEL, POOLED_ESTIMAND, "Sampling site", frame,
                           missing, annotation)
@@ -404,7 +416,7 @@ def model_individual(counts, annotation, budget=MODEL_BUDGET):
                                observations=int(frame["Usable_Depth"].sum()),
                                dates=int(frame["Collection_Date"].nunique()), units=1)
         else:
-            fit = L.fit_count_trend(frame, unit_column=None)
+            fit = safely(L.fit_count_trend, frame, None)
             fit["observations"] = int(frame["Usable_Depth"].sum())  # sequences, not dates
         results.append(_result_row("Individual sequences", key, fit, L.COUNT_MODEL.replace(
             "site baselines, common slope", "carriers among callable sequences per date"),
@@ -499,8 +511,10 @@ def run_longitudinal_analysis(result, add_figure, note):
                     band = {"grid": grid, "low": low, "high": high, "failures": failures,
                             "rounds": L.BOOTSTRAP_ROUNDS}
                 row = results[results["Variant_Key"].eq(key)].iloc[0].to_dict()
-                label = key.split(":", 1)[1] + (f" ({row['Gene']} {row['Amino_Acid_Change']})".replace(" )", ")")
-                                                if row.get("Gene") else "")
+                # Amino_Acid_Changes already reads "gene:change" (for example S:D614G), so the gene is not repeated.
+                change = str(row.get("Amino_Acid_Change") or "")
+                detail = change or str(row.get("Gene") or "")
+                label = key.split(":", 1)[1] + (f" ({detail})" if detail else "")
                 add_figure(result, name, f"Changes over time: {label}",
                            figures.caption(row, band),
                            lambda key=key, entry=entry, band=band, label=label: figures.pooled_trajectory_figure(

@@ -89,12 +89,19 @@ def text(series):
     return series.fillna("").astype(str).str.strip()
 
 
-def measurement_class(reported, alt, depth):
-    """Which measurements a record carries; nothing missing is counted as present."""
+def measurement_class(reported, alt, depth, reconstructed=None):
+    """Which measurements a record carries; nothing missing is counted as present.
 
-    has_freq, has_alt, has_depth = np.isfinite(reported), np.isfinite(alt), np.isfinite(depth)
+    Counts reconstructed from a reported frequency and depth are not measurements, so such records
+    are never classed as having read counts (final audit R2).
+    """
+
+    reconstructed = np.zeros(len(reported), dtype=bool) if reconstructed is None else np.asarray(reconstructed, bool)
+    has_freq, has_depth = np.isfinite(reported), np.isfinite(depth)
+    has_alt = np.isfinite(alt) & ~reconstructed
     labels = np.full(len(reported), "Frequency only (no depth)", dtype=object)
     labels[has_freq & has_depth] = "Frequency and depth (counts not supplied)"
+    labels[reconstructed & has_freq & has_depth] = "Frequency and depth (counts reconstructed, not measured)"
     labels[has_alt & has_depth] = "Read counts and depth"
     labels[has_alt & has_depth & ~has_freq] = "Read counts and depth (no reported frequency)"
     return labels
@@ -138,7 +145,8 @@ def canonical_observations(result):
         "Ref_Count_Provenance": evidence["Ref_Count_Source"],
         "Depth_Provenance": evidence["Depth_Source"],
         "Frequency_Provenance": frequency_source,
-        "Measurement_Class": measurement_class(reported, alt, depth),
+        "Measurement_Class": measurement_class(
+            reported, alt, depth, text(evidence["Alt_Count_Source"]).str.startswith("Reconstructed").to_numpy()),
         "Frequency_Check": evidence["Frequency_Check"],
         "QC_Status": evidence["QC_Status"],
         "Analysis_Included": evidence["Analysis_Included"],

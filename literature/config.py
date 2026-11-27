@@ -36,9 +36,14 @@ SDK_MISSING = ("The Anthropic Python SDK (the 'anthropic' package listed in requ
                "and restart the server. Nothing was sent to Claude and nothing was billed.")
 
 
-def load_env_file(path=ENV_FILE):
-    """Read KEY=VALUE lines from a local .env file without overriding real settings."""
+def load_env_file(path=None):
+    """Read KEY=VALUE lines from a local .env file without overriding real settings.
 
+    The path is looked up when called (not when defined), so tests that patch ENV_FILE really
+    keep a developer's .env out of the test process (final audit).
+    """
+
+    path = Path(path) if path is not None else ENV_FILE
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():

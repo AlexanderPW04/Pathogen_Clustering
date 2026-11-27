@@ -23,7 +23,7 @@ STAGES = [
      "eligibility", False),
     (9, "variation", "Genetic Variation", "Pooled SNV table or individual sequences with a reference", "",
      "eligibility", False),
-    (10, "quality", "Sequencing Quality", "Pooled SNV table", "Per-position depth or base counts", "variation",
+    (10, "quality", "Sequencing Evidence", "Pooled SNV table", "Per-position depth or base counts", "variation",
      False),
     (11, "uncertainty", "Allele Frequency and Uncertainty", "Pooled read depth", "Technical replicates",
      "quality", False),

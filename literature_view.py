@@ -123,12 +123,13 @@ def chosen_batch(session, value):
     return number if number in batches(session) else next_batch(session)
 
 
-def prepare(session, batch=None):
+def prepare(session, batch=None, authorized=True):
     """Provider, explanation, and cost estimate of one batch, shown before any paid request."""
 
     settings = run_settings(session)
     provider, explanation = choose_provider(session, settings)
-    estimate = estimate_plan(session, provider, settings, batch) if provider and session["plan"] else None
+    estimate = (estimate_plan(session, provider, settings, batch, authorized=authorized)
+                if provider and session["plan"] else None)
     session["estimate"] = estimate
     return provider, explanation, estimate
 

@@ -10,6 +10,8 @@ from io import BytesIO
 import matplotlib
 
 matplotlib.use("Agg")
+# Sample IDs and site names are drawn as typed; a "$" must not start math formatting (final audit).
+matplotlib.rcParams["text.parse_math"] = False
 
 from matplotlib.cm import ScalarMappable  # noqa: E402
 from matplotlib.collections import PatchCollection  # noqa: E402

@@ -91,7 +91,9 @@ def compare_location(row, value, level):
     note = ""
     if original["state"] and not proposed["state"]:
         note = "The proposal does not name a state; GeoNames checks the state when it is applied."
-    rank = LEVEL_RANK.get(level, 0)
+    # The model's stated level can only lower the rank: a bare "Arizona" labelled "City or town" is
+    # still a state-level name (final audit L-P1), so the parsed level caps the claimed one.
+    rank = min(LEVEL_RANK.get(level, 0), proposed["level"]) if proposed["level"] else LEVEL_RANK.get(level, 0)
     if original["level"] == 0:
         return "Fills missing value", note
     if rank > original["level"]:

@@ -10,6 +10,7 @@ import time
 
 import pandas as pd
 
+from genomics.spreadsheet_safety import safe_csv
 from literature.apply import apply_approved, precision_counts, rescreen
 from literature.budget import RunBudget
 from literature.discovery import CATEGORY_RANK, discover_publications, no_evidence_summary
@@ -17,7 +18,7 @@ from literature.identifiers import column_key, linkable_columns, sample_identifi
 from literature.passages import select_passages
 from literature.prompts import (ASSOCIATION_SYSTEM, EXTRACTION_SYSTEM, association_message,
                                 extraction_message)
-from literature.providers import ProviderError
+from literature.providers import ProviderError, approximate_tokens
 from literature.schema import ASSOCIATION_SCHEMA, EXTRACTION_SCHEMA, PROMPT_VERSION
 from literature.verification import AMBIGUOUS, CONTRADICTORY, verify_fact
 
@@ -195,14 +196,22 @@ def next_batch(session):
     return batches(session)[0] if session["plan"] else 1
 
 
-def estimate_plan(session, provider, settings, batch=None):
-    """Token counts and the worst-case cost of one batch of extraction requests."""
+def estimate_plan(session, provider, settings, batch=None, authorized=True):
+    """Token counts and the worst-case cost of one batch of extraction requests.
+
+    For a visitor who is not yet authorized to start a paid run, the live token-counting API is not
+    called (it would use the server's key); the estimate is approximate until authorization (final audit).
+    """
 
     budget = RunBudget(settings, provider.is_live)
     total_tokens, method = 0, "none"
     items = batch_items(session, batch)
     for item in items:
-        tokens, method = provider.count_tokens(EXTRACTION_SYSTEM, item["User"], EXTRACTION_SCHEMA)
+        if provider.is_live and not authorized:
+            tokens = approximate_tokens(EXTRACTION_SYSTEM, item["User"])
+            method = "Approximate (characters / 3); counted exactly once the paid run is authorized"
+        else:
+            tokens, method = provider.count_tokens(EXTRACTION_SYSTEM, item["User"], EXTRACTION_SCHEMA)
         item["Estimated_Input_Tokens"] = tokens
         total_tokens += tokens
     worst = sum(budget.worst_case_cost(item["Estimated_Input_Tokens"]) for item in items)
@@ -387,7 +396,9 @@ def downloads(session):
     """CSV and JSON evidence files for the result store: {name: (bytes, mimetype)}."""
 
     def csv(frame):
-        return frame.to_csv(index=False).encode("utf-8"), "text/csv"
+        # Sample IDs, titles, and proposed values come from uploads, articles, or a model, so formula-like
+        # text is escaped as in every analysis download (final audit).
+        return safe_csv(frame), "text/csv"
 
     files = {}
     if session["publications"] is not None:

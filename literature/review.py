@@ -34,7 +34,8 @@ NOT_RETRIEVED = "Not retrieved (article limit for one search)"
 PENDING = "Eligible evidence; Claude extraction not run yet"
 NO_PUBLICATION = "No associated publication found"
 NOT_CHECKED = "Not checked"
-REVIEWED = {PROPOSED, REVIEWED_NONE, STUDY_ONLY, PREDATES, UNAVAILABLE}
+# An article whose text was unavailable was retrieved but not reviewed (final audit).
+REVIEWED = {PROPOSED, REVIEWED_NONE, STUDY_ONLY, PREDATES}
 NUMBER_WORDS = {1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight",
                 9: "Nine", 10: "Ten"}
 
@@ -240,6 +241,8 @@ def sample_statuses(session, cards, search_failed=False):
                 status = "Usable evidence found; Claude extraction not run yet"
             elif usable:
                 status = "Reviewed; no supported improvement"
+            elif all(outcome == UNAVAILABLE for outcome in outcomes):
+                status = "Not reviewed: the linked article's text was unavailable"
             elif all(outcome == PREDATES for outcome in outcomes):
                 status = "Linked publication predates this sample's collection"
             elif all(outcome in {STUDY_ONLY, PREDATES} for outcome in outcomes):
@@ -333,6 +336,7 @@ def stage_statuses(cards, samples, claude, search_failed):
     proposed = any(row["Status"].startswith("Improvements") for row in samples)
     undecided = any(card["outcome"] == PENDING for card in cards)
     incomplete = search_failed or len(retrieved) < len(cards)
+    unreadable = bool(cards) and all(card["outcome"] == UNAVAILABLE for card in retrieved)
     stages = [("Literature search completed" if not search_failed else "Literature search failed",
                "failed" if search_failed else "done")]
     if cards:
@@ -340,12 +344,14 @@ def stage_statuses(cards, samples, claude, search_failed):
                        "done" if len(retrieved) == len(cards) else "failed"))
     else:
         stages.append(("No article to retrieve", "skipped"))
-    stages.append(("Location evidence checked" if not incomplete and cards else "Location evidence not checked",
-                   "done" if not incomplete and cards else "skipped"))
+    checked = not incomplete and cards and not unreadable
+    stages.append(("Location evidence checked" if checked else
+                   "Location evidence not checked (article text unavailable)" if unreadable else
+                   "Location evidence not checked", "done" if checked else "skipped"))
     stages.append((claude["label"], claude["tone"]))
     if proposed:
         stages.append(("Metadata changes proposed", "done"))
-    elif undecided or incomplete:
+    elif undecided or incomplete or unreadable:
         stages.append(("No changes proposed yet", "skipped"))
     else:
         stages.append(("No changes supported", "done"))

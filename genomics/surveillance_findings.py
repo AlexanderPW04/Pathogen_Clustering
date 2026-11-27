@@ -42,7 +42,8 @@ def _date(value):
 
 def _periods(comparison_row, window):
     if pd.isna(comparison_row.get("First_Individual_Date")) or pd.isna(comparison_row.get("First_Pooled_Date")):
-        return "Not established: collection dates missing in one source"
+        # A mutation seen in one source only has no carrier/reporting date in the other (final audit wording).
+        return "Not established: no dated carrier or reporting sample in one source"
     pairs = comparison_row.get("Date_Pairs_Within_Window")
     if pd.notna(pairs) and pairs > 0:
         return f"Compatible: carrier and reporting samples within {window} days"
@@ -200,9 +201,13 @@ def build_findings(result, evidence):
                  "counts to confirm non-detections.")
     grouping = ((result.get("depth_aware") or {}).get("grouping") or {})
     if grouping.get("experimental"):
+        # Only say that groups were calculated when a method actually ran (final audit).
+        ran = any(method.get("ran") for method in grouping.get("methods", []))
         _finding(findings, "Experimental methods",
-                 "Mutation-frequency groups were calculated as an experimental option and are not used by any "
-                 "finding above.", "", "", "", "Pooled samples",
+                 ("Mutation-frequency groups were calculated as an experimental option and are not used by any "
+                  "finding above.") if ran else
+                 ("Mutation-frequency groups were requested as an experimental option but were not calculated "
+                  "for these data (see the grouping parameters table)."), "", "", "", "Pooled samples",
                  "The grouping method did not pass its predefined validation criteria.")
     return pd.DataFrame(findings, columns=FINDING_COLUMNS)
 

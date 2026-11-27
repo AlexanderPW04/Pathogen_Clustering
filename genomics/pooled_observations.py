@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from genomics.excel_tables import check_workbook_archive
 from genomics.unified_schema import (
     COVERAGE_UNKNOWN,
     FREQUENCY_CALL,
@@ -90,6 +91,7 @@ def read_any_table(path):
     if extension in {".tsv", ".txt"}:
         return pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
     if extension == ".xlsx":
+        check_workbook_archive(path)
         return pd.read_excel(path, dtype=str, keep_default_na=False)
     raise ValueError("Use a .csv, .tsv, or .xlsx table.")
 

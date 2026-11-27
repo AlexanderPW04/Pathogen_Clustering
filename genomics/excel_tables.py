@@ -12,6 +12,7 @@ review page asks which one to use.
 """
 
 import os
+import zipfile
 from datetime import date, datetime, time
 
 import openpyxl
@@ -76,8 +77,50 @@ def locate_header(head, chosen=None):
     return find_header_row([[cell.strip() for cell in row] for row in head])
 
 
+MAX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024  # a whole workbook, once unzipped
+MAX_SHARED_STRINGS_BYTES = 32 * 1024 * 1024  # loaded into memory in full when a workbook opens
+
+
+def check_workbook_archive(path):
+    """Refuse a workbook whose parts would expand beyond what this server can hold (final audit S2).
+
+    An XLSX file is a zip archive. openpyxl reads the whole shared-strings part into memory as soon
+    as the workbook opens, so a small upload can otherwise expand to hundreds of megabytes. Sizes are
+    read from the archive's directory, before anything is decompressed. A file that is not a zip
+    archive is left to openpyxl, which reports it as an invalid workbook.
+    """
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            parts = archive.infolist()
+    except (zipfile.BadZipFile, OSError):
+        return
+    total = sum(part.file_size for part in parts)
+    shared = sum(part.file_size for part in parts if part.filename.lower().endswith("sharedstrings.xml"))
+    if total > MAX_UNCOMPRESSED_BYTES or shared > MAX_SHARED_STRINGS_BYTES:
+        raise WorkbookTooLarge(
+            f"This workbook expands to {total / 1024 / 1024:,.0f} MB when opened (text part "
+            f"{shared / 1024 / 1024:,.0f} MB), more than this server can process safely. Save the table "
+            "as CSV, split it into smaller files, or run the analysis locally.")
+
+
 def open_workbook(path):
+    check_workbook_archive(path)
     return openpyxl.load_workbook(path, read_only=True, data_only=True)
+
+
+def stored_rows(worksheet, **options):
+    """Rows of a worksheet, padded to its stated width as before.
+
+    A worksheet states its own size (its dimension tag), and openpyxl pads every row to it. A
+    two-row sheet that claims all 17 billion cells would be padded cell by cell, so a claimed size
+    above the cell limit is ignored and the rows are read as stored (final audit S1).
+    """
+
+    rows, columns = worksheet.max_row or 0, worksheet.max_column or 0
+    if rows * columns > max_cells():
+        worksheet.reset_dimensions()
+    return worksheet.iter_rows(values_only=True, **options)
 
 
 def describe_sheets(path):
@@ -90,7 +133,7 @@ def describe_sheets(path):
             if sheet.sheet_state != "visible":
                 continue
             rows = []
-            for values in sheet.iter_rows(max_row=PREVIEW_SHEET_ROWS, values_only=True):
+            for values in stored_rows(sheet, max_row=PREVIEW_SHEET_ROWS):
                 rows.append([cell_text(value).strip() for value in values])
             header_row = find_header_row(rows)
             headers = [cell for cell in rows[header_row] if cell] if rows else []
@@ -145,7 +188,13 @@ def read_sheet(path, sheet=None, nrows=None, header_row=None):
         scan = HEADER_SCAN_ROWS if chosen is None else max(HEADER_SCAN_ROWS, chosen + 1)
         head, records, width = [], [], 0
         preamble = []
-        for values in workbook[sheet].iter_rows(values_only=True):
+        scanned = 0
+        for values in stored_rows(workbook[sheet]):
+            scanned += 1
+            if scanned > limit:  # blank rows cost time too, even though none is kept
+                raise WorkbookTooLarge(
+                    f"Worksheet '{sheet}' has more than {limit:,} rows, more than this server can process "
+                    "safely. Split it into smaller files, or run the analysis locally.")
             cells = [cell_text(value) for value in values]
             if header_row is None and len(head) < scan:
                 head.append(cells)

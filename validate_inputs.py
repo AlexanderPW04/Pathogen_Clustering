@@ -8,6 +8,7 @@ import pandas as pd
 from Bio import SeqIO
 
 from genomic_regions import fasta_region, metadata_region, regions_conflict
+from genomics.excel_tables import check_workbook_archive
 
 
 # Required metadata after NCBI column names are standardized. Sequence
@@ -172,6 +173,7 @@ def load_metadata(file_path):
     extension = file_path.suffix.lower()
 
     if extension == ".xlsx":
+        check_workbook_archive(file_path)
         return pd.read_excel(
             file_path, engine="openpyxl", dtype="string", keep_default_na=False
         )
@@ -193,7 +195,26 @@ def partial_date_mask(values):
     year_only = text.str.fullmatch(r"\d{4}")
     year_month = text.str.fullmatch(r"\d{4}[-/]\d{1,2}")
     month_year = text.str.fullmatch(r"[A-Za-z]{3,9}[- ]\d{4}")
-    return (year_only | year_month | month_year).fillna(False).astype(bool)
+    # "09/2026" is a month and year; pandas would silently make it 1 September (final audit D1).
+    numeric_month_year = text.str.fullmatch(r"\d{1,2}[-/.]\d{4}")
+    return (year_only | year_month | month_year | numeric_month_year).fillna(False).astype(bool)
+
+
+def month_first_guesses(values):
+    """Numeric a/b/yyyy or a/b/yy dates read month-first although either order is possible.
+
+    pandas reads 01/02/2026 as 2 January. When no value in the column shows the order (no part
+    above 12), the reading is a guess, so it is reported instead of applied silently (final audit D2).
+    Two-digit years are reported too, because their century is assumed.
+    """
+
+    text = values.astype("string").str.strip()
+    parts = text.str.extract(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$")
+    first = pd.to_numeric(parts[0], errors="coerce")
+    second = pd.to_numeric(parts[1], errors="coerce")
+    either_order = first.le(12) & second.le(12) & first.ne(second)
+    two_digit_year = parts[2].str.len().eq(2)
+    return (either_order.fillna(False) | two_digit_year.fillna(False)).astype(bool)
 
 
 def ambiguous_day_month(values):
@@ -366,6 +387,13 @@ def validate_metadata(data, warnings=None):
                 "03/04/2024 and 13/04/2024) at metadata row(s): "
                 f"{metadata_rows(ambiguous_dates)}. Use YYYY-MM-DD so days apart are not "
                 "calculated with the wrong convention."
+            )
+        guessed = ~missing_dates & ~partial_dates & ~ambiguous_dates & month_first_guesses(original_dates)
+        if guessed.any():
+            warnings.append(
+                f"Collection_Date at metadata row(s) {metadata_rows(guessed)} can be read day-first or month-first "
+                "(or has a two-digit year); it was read month-first (for example 01/02/2026 = 2 January 2026). "
+                "Use YYYY-MM-DD if that is not what the file means, because days apart depend on it."
             )
         converted_dates = pd.to_datetime(
             original_dates.where(~partial_dates),

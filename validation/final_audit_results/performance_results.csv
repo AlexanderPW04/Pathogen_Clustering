@@ -1,0 +1,7 @@
+workload,inspection_s,alignment_and_distances_s,longitudinal_s,integrated_analysis_s,export_s,total_s,peak_mb,figures,tables,table_rows,longitudinal_fitted,export_bytes,mafft
+trace,0.03,1.34,5.14,18.8,1.03,21.2,249.0,28,47,1897,3,582343,True
+integrated_example,0.01,1.34,1.43,12.75,1.14,15.25,239.8,26,43,1606,2,536794,True
+longitudinal_example,0.01,,23.42,28.65,1.14,29.8,253.0,25,38,4684,5,702411,True
+h5n1,0.01,2.72,,0.6,0.21,3.54,146.1,3,5,55,0,69700,True
+fontenele,0.46,,7.22,18.87,7.07,26.39,345.4,27,34,435488,40,3909332,True
+fontenele_annotation,0.47,,7.24,19.76,8.96,29.2,366.6,28,39,463017,40,4980769,True

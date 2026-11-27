@@ -118,6 +118,14 @@ def new_cds(reference_id, strand, parts, **values):
            "Status": SUPPORTED, "Status_Detail": "", "Verification": "", "Coding_Sequence": None,
            "Start_Codon_Verified": False, "Mature_Peptides": []}
     cds.update(values)
+    if not cds["CDS_ID"]:
+        # A CDS without protein_id (common in hand-made or non-NCBI files) still needs an identity:
+        # the consequence summary, the shared-codon check, and the gene labels key on it (final audit I8).
+        start = min(part[0] for part in parts) if parts else 0
+        end = max(part[1] for part in parts) if parts else 0
+        label = cds["Locus_Tag"] or cds["Gene"] or "CDS"
+        cds["CDS_ID"] = f"{label}:{start}-{end}({strand})"
+        cds["CDS_ID_Generated"] = True
     return cds
 
 
@@ -541,7 +549,8 @@ def map_peptides(annotation):
         for peptide in annotation["peptides"]:
             if peptide["Reference_ID"] != cds["Reference_ID"] or peptide["Strand"] != cds["Strand"]:
                 continue
-            if peptide["Parent"] and cds["CDS_ID"] and not peptide["Parent"].endswith(cds["CDS_ID"]):
+            if peptide["Parent"] and cds["CDS_ID"] and not cds.get("CDS_ID_Generated") \
+                    and not peptide["Parent"].endswith(cds["CDS_ID"]):
                 continue
             span = peptide_span(cds, peptide["Parts"])
             if span is None:
