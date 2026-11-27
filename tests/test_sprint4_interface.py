@@ -66,8 +66,8 @@ class AnswersTest(unittest.TestCase):
     def test_no_publication_found(self):
         session, summary = review_of(FakeSource({}, {}))
         self.assertEqual(summary["searched"], "1 accession record searched.")
-        self.assertEqual(summary["headline"], "No publication was found for the uploaded samples. No metadata was changed.")
-        self.assertEqual(summary["claude"]["why"], "Claude was not called because no publication was found.")
+        self.assertEqual(summary["headline"], "No associated publications found. Original metadata unchanged.")
+        self.assertEqual(summary["claude"]["why"], "AI review not performed: no publication was found.")
         self.assertEqual(summary["samples"][0]["Status"], "No associated publication found")
 
     def test_article_with_no_location_information(self):
@@ -82,7 +82,7 @@ class AnswersTest(unittest.TestCase):
         card = self.one(summary)
         self.assertEqual(card["location"], "Yes")
         self.assertEqual(card["places"], ["Maryland", "Arizona"])
-        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("No", "No", "No"))
+        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("No", "No", "Not performed"))
         self.assertIn("does not name your samples", card["plain"])
 
     def test_affiliations_do_not_count_as_location_information(self):
@@ -95,13 +95,13 @@ class AnswersTest(unittest.TestCase):
         _, summary = review_of(ten_record_source(), ten_records())
         card = self.one(summary)
         self.assertEqual(card["plain"], PREDATES_SENTENCE)
-        self.assertEqual((card["year"], card["applies"], card["improvement"], card["claude"]), ("2022", "No", "No", "No"))
+        self.assertEqual((card["year"], card["applies"], card["improvement"], card["claude"]), ("2022", "No", "No", "Not performed"))
         # The exact wording asked for: reviewed (retrieved with text and assessed), predates, nothing changed.
         self.assertEqual(summary["searched"], "10 accession records searched.")
-        self.assertEqual(summary["headline"], "One publication was found and reviewed. It predates the uploaded "
-                                              "samples and does not provide verifiable collection locations for "
-                                              "them. No metadata was changed.")
-        self.assertEqual(summary["claude_line"], "Claude was not called because no eligible sample-specific "
+        self.assertEqual(summary["headline"], "No supported location improvements. The article was published "
+                                              "before these samples were collected. Original metadata unchanged.")
+        self.assertEqual(summary["found"], "One publication found and reviewed.")
+        self.assertEqual(summary["claude_line"], "AI review not performed: no eligible sample-specific "
                                                  "evidence was found.")
         self.assertTrue(card["text_checked"])
         self.assertEqual(card["changes"], "No")
@@ -124,21 +124,20 @@ class AnswersTest(unittest.TestCase):
                          ("Not checked", "Uncertain", "Not checked"))
         self.assertFalse(card["text_checked"])
         self.assertNotIn("reviewed", summary["headline"])
-        self.assertIn("could not be retrieved", summary["headline"])
+        self.assertIn("Article text unavailable", summary["headline"])
         self.assertNotIn("No verified collection locations", summary["headline"])
         self.assertIn(("Article retrieval failed", "failed"), summary["stages"])
-        self.assertEqual(summary["claude"]["why"], "Claude was not called because the evidence check could not be completed.")
+        self.assertEqual(summary["claude"]["why"], "AI review not performed: the evidence check could not be completed.")
 
     def test_several_publications_get_one_row_each(self):
         first = article(9400005, "Samples came from Ohio.")
         second = article(9400006, "Samples came from Texas.")
         _, summary = review_of(FakeSource(dict([first, second]), {ACCESSION: [(first[0], "study"), (second[0], "study")]}))
         self.assertEqual([card["article"] for card in summary["cards"]], [first[0], second[0]])
-        self.assertEqual(summary["claude"]["why"], "Claude was not called because no eligible sample-specific "
+        self.assertEqual(summary["claude"]["why"], "AI review not performed: no eligible sample-specific "
                                                    "evidence was found.")
-        self.assertEqual(summary["headline"], "Two publications were found and reviewed. They do not provide "
-                                              "verifiable collection locations for the uploaded samples. No metadata "
-                                              "was changed.")
+        self.assertEqual(summary["headline"], "No supported metadata improvement. They do not give verifiable "
+                                              "collection locations for these samples. Original metadata unchanged.")
 
     def test_plain_sentences_avoid_technical_terms(self):
         sentence = plain_explanation(PREDATES, [], 0)
@@ -170,15 +169,15 @@ class ClaudeStateTest(unittest.TestCase):
             "Evidence_Type": "Directly stated", "Ambiguity": "", "Reasoning_Summary": "Named."}],
             "insufficient_evidence_samples": [], "notes": ""})
         card = summary["cards"][0]
-        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("Yes", "Yes", "Yes"))
+        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("Yes", "Yes", "Performed"))
         self.assertIn(("Claude analysis completed", "done"), summary["stages"])
         self.assertIn(("Metadata changes proposed", "done"), summary["stages"])
-        self.assertIn("Verified collection details were proposed for one sample", summary["headline"])
+        self.assertIn("Supported improvements proposed for one sample", summary["headline"])
 
     def test_claude_found_nothing(self):
         summary = self.analyzed({"facts": [], "insufficient_evidence_samples": [f"{ACCESSION}.1"], "notes": ""})
         card = summary["cards"][0]
-        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("No", "No", "Yes"))
+        self.assertEqual((card["applies"], card["improvement"], card["claude"]), ("No", "No", "Performed"))
         self.assertIn(("No changes supported", "done"), summary["stages"])
 
 
@@ -229,14 +228,15 @@ class WorkflowTest(unittest.TestCase):
             again = self.post("/enrich/start", {"token": staged, "enrich": "on", "enrich_shown": "1"})
         primary = text(primary_part(page))
         self.assertIn("10 accession records searched.", primary)
-        self.assertIn("One publication was found and reviewed. It predates the uploaded samples", primary)
-        self.assertIn("Claude was not called because no eligible sample-specific evidence was found.", primary)
+        self.assertIn("No supported location improvements. The article was published before these samples were collected", primary)
+        self.assertIn("AI review not performed: no eligible sample-specific evidence was found.", primary)
         self.assertIn(PREDATES_SENTENCE, primary)
-        for question in ["Geographic information found?", "Linked to uploaded samples?",
-                         "Metadata improvement supported?", "Claude analysis performed?", "Changes applied?"]:
+        for question in ["Collection information", "Linked to your samples", "Supported improvement",
+                         "AI review"]:
             self.assertIn(question, primary)
+        self.assertIn("Not performed", primary)
         self.assertIn("Claude not run", primary)
-        self.assertLess(primary.index("10 accession records searched"), primary.index("Geographic information found?"))
+        self.assertLess(primary.index("10 accession records searched"), primary.index("Collection information"))
         self.assertNotIn("bioproject_pubmed", primary_part(page))
         self.assertNotIn("Link provenance", primary_part(page))
         self.assertIn("Link provenance", page)  # kept, in the details
@@ -260,9 +260,9 @@ class WorkflowTest(unittest.TestCase):
             token = re.search(r'name="token" value="([^"]+)"', page[page.index('id="literature"'):]).group(1)
             result = self.post("/enrich/run", {"token": token, "skip": "1"})
         self.assertIn("Pairwise comparisons:</strong> 2", result)
-        self.assertIn("Sprint 4: 10 accession records searched. One publication was found and reviewed.",
+        self.assertIn("Sample information (publication review before the analysis): 10 accession records searched. No supported location improvements.",
                       text(result).replace("  ", " "))
-        self.assertIn("No metadata was changed.", text(result))
+        self.assertIn("Original metadata unchanged.", text(result))
 
     def proposals(self):
         _, staged = self.staged()

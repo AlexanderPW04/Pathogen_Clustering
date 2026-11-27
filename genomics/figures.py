@@ -18,6 +18,7 @@ from matplotlib.dates import AutoDateLocator, ConciseDateFormatter, date2num, nu
 from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
+from matplotlib.ticker import PercentFormatter  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -27,10 +28,11 @@ from genomics.unified_schema import EXCLUDED_BY_QC, VARIANT_OBSERVED  # noqa: E4
 CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
                "#6250d6", "#e34948"]
 OTHER_GRAY = "#8a8985"
-TEXT = "#0b0b0b"
-MUTED_TEXT = "#52514e"
-GRID = "#e4e3df"
-SURFACE = "#fcfcfb"
+TEXT = "#1b2430"        # the same ink, muted ink, and white surface as the website (templates/_styles.html)
+MUTED_TEXT = "#556270"
+GRID = "#e6eaee"
+SURFACE = "#ffffff"
+DPI = 120  # sharper than the earlier 110 dpi while keeping page size and memory close to before (Render Free)
 NOT_REPORTED_FILL = "#ffffff"
 LOW_COVERAGE_FILL = "#c9c8c3"
 UNKNOWN_FILL = "#ecebe8"
@@ -40,9 +42,24 @@ BLUE_RAMP = LinearSegmentedColormap.from_list(
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "<", ">", "p", "h", "*"]
 
 
+# One typographic style for every figure: titles left-aligned and bold, consistent label sizes,
+# frameless legends. Only the look changes; no plotted value does.
+STYLE = {"font.size": 9, "axes.titlesize": 10, "axes.titleweight": "bold", "axes.titlelocation": "left",
+         "axes.titlepad": 8, "axes.labelsize": 9, "axes.labelcolor": TEXT, "xtick.labelsize": 8,
+         "ytick.labelsize": 8, "legend.fontsize": 8, "legend.frameon": False, "figure.titlesize": 11,
+         "figure.titleweight": "bold"}
+matplotlib.rcParams.update(STYLE)
+
+
 def new_figure(width, height):
     figure = Figure(figsize=(width, height), layout="constrained", facecolor=SURFACE)
     return figure
+
+
+def percent_axis(axis, which="y"):
+    """Show a 0-1 frequency axis as percentages (the plotted values and downloads keep fractions)."""
+
+    (axis.yaxis if which == "y" else axis.xaxis).set_major_formatter(PercentFormatter(1.0, decimals=0))
 
 
 def style_axis(axis):
@@ -61,7 +78,7 @@ def style_axis(axis):
 
 def to_png(figure):
     image = BytesIO()
-    figure.savefig(image, format="png", dpi=110, facecolor=SURFACE)
+    figure.savefig(image, format="png", dpi=DPI, facecolor=SURFACE)
     figure.clear()  # figures hold reference cycles; empty this one before the next is drawn
     return image.getvalue()
 
@@ -280,7 +297,8 @@ def trajectory_figure(matrix, variant_keys):
     axis.text(1.0, -0.17, " low/zero/unknown coverage or QC-excluded", transform=axis.get_yaxis_transform(),
               va="center", fontsize=7, color=MUTED_TEXT)
     date_axis(axis)
-    axis.set_ylabel("Alternative-allele frequency")
+    percent_axis(axis)
+    axis.set_ylabel("Alternative-allele frequency (%)")
     axis.set_title("Known variant frequencies over time (gray strip: frequency not known)",
                    fontsize=10)
     handles = [Line2D([], [], color=CATEGORICAL[index % len(CATEGORICAL)], linewidth=2, label=key)
@@ -780,7 +798,8 @@ def frequency_change_figure(trends, limit=15):
     axis.set_yticks(range(len(data)))
     axis.set_yticklabels(labels, fontsize=7)
     axis.set_xlim(-0.02, 1.02)
-    axis.set_xlabel("Alternative-allele frequency (open = first known value, filled = last known value)")
+    percent_axis(axis, "x")
+    axis.set_xlabel("Alternative-allele frequency, % (open = first known value, filled = last known value)")
     axis.set_title("Change between the first and last known frequency at the same site", fontsize=9)
     axis.legend(handles=[Patch(color=CATEGORICAL[1], label="Higher at the last report"),
                          Patch(color=CATEGORICAL[0], label="Lower at the last report")],
@@ -1097,7 +1116,9 @@ def vaf_time_series_figure(points, unknown, chosen):
         axis.set_ylim(-0.14 * top, top)
         date_axis(axis)
         axis.set_title(f"{variant.split(':', 1)[1]} at {location or 'no site'}", fontsize=8)
-        axis.set_ylabel("VAF", fontsize=8)
+        if top <= 1.05:
+            percent_axis(axis)
+        axis.set_ylabel("VAF (%)" if top <= 1.05 else "VAF", fontsize=8)
     for axis in axes[len(chosen):]:
         axis.set_visible(False)
     figure.legend(handles=[

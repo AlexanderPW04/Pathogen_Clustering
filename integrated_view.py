@@ -20,7 +20,7 @@ from genomics.spreadsheet_safety import escape_csv_bytes, safe_csv
 
 MISSING = "—"  # an em dash marks a value that is not available
 NOT_AVAILABLE = "Not available"  # a statistic the inputs cannot provide (not zero)
-WIDE_FIGURE_PIXELS = 1400
+WIDE_FIGURE_PIXELS = 1530  # about 12.7 inches at the figures' 120 dpi
 TABLE_ROWS = 25  # rows shown at first; up to EXPANDED_ROWS more behind "Show all"; CSVs keep everything
 EXPANDED_ROWS = 200
 
@@ -262,6 +262,16 @@ def annotation_view(annotation, figures, tables, available, messages=()):
              f"{annotation['not_annotated']} not annotated, {annotation['partly']} partly annotated; reasons in the "
              "downloads"),
     ]
+    # One proportional bar of the predicted consequence categories (they add up to the distinct mutations).
+    unverified = annotation["evaluated"] - annotation["annotated"]
+    parts = [("Synonymous", annotation["synonymous"], "synonymous"), ("Missense", annotation["missense"], "missense"),
+             ("Other coding (stop or start)", annotation["other_coding"], "other-coding"),
+             ("Different in overlapping coding regions", annotation["overlap_differs"], "overlap"),
+             ("Noncoding", annotation["noncoding"], "noncoding"), ("Unverified or unannotatable", unverified,
+                                                                   "unverified")]
+    total = sum(count for _, count, _ in parts) or 1
+    view["consequences"] = [{"label": label, "count": count, "percent": round(100 * count / total, 1), "css": css}
+                            for label, count, css in parts if count]
     if annotation["overlap_differs"]:
         view["stats"].insert(5, stat("Different consequences in overlapping coding regions",
                                      annotation["overlap_differs"], "every consequence is kept"))
@@ -342,18 +352,19 @@ def major_findings(result):
         findings.append(f"Population structure: {summary['population_method']}.")
     aware = result.get("depth_aware")
     if aware is not None:
-        findings.append(f"Sprint 5: {aware['with_interval']} of {aware['observations_counted']} pooled "
-                        "observations have a read-sampling uncertainty interval; "
-                        f"{aware['eligible_series']} mutation-site series have known frequencies on two or "
+        findings.append(f"{aware['with_interval']:,} of {aware['observations_counted']:,} pooled observations have "
+                        "a read-sampling uncertainty interval; "
+                        f"{aware['eligible_series']:,} mutation-site series have known frequencies on two or "
                         "more dates.")
         phase2 = aware.get("uncertainty")
         if phase2:
-            findings.append("Sprint 5 Phase 2: " + (
-                f"overdispersion was estimated from technical replicates for {phase2['calibrated_specimens']} "
-                f"specimen(s) ({phase2['calibrated_observations']} calibrated intervals)."
+            findings.append(
+                f"Additional sequencing variation was estimated from repeated measurements (technical replicates) "
+                f"of {phase2['calibrated_specimens']} specimen(s), giving {phase2['calibrated_observations']} "
+                "calibrated intervals."
                 if phase2["calibrated_specimens"] else
-                "technical overdispersion could not be estimated (no usable technical replicates); "
-                "binomial intervals are the baseline."))
+                "Additional sequencing variation could not be estimated because repeated sequencing measurements "
+                "(technical replicates) were not provided; intervals reflect read sampling only.")
     if "date_start" in summary:
         findings.append(f"Collection dates run from {summary['date_start']} to {summary['date_end']}.")
     return findings

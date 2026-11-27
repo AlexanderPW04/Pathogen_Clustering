@@ -68,13 +68,13 @@ class UiNavigationTest(unittest.TestCase):
         for text in ["How this works", "Sprint 2 · Individual sequences", "Sprint 3 · Pooled sequencing",
                      "Shared reference genome = the connection", "Sprint 4 · Optional AI metadata enrichment",
                      "done before upload, offline", "Processed SNV table <em>(you upload this)</em>",
-                     "Detect from my files", "Individual Sequences", "Pooled Sequencing", "Combined Analysis",
-                     "What optional information unlocks", "Per-position A/C/G/T counts",
-                     "MAFFT is not used for pooled reads", "Genetic p-distance", "Unresolved evidence"]:
+                     "Detect my data automatically", "Individual pathogen sequences", "Pooled sequencing data",
+                     "Individual and pooled data", "What optional information adds", "Per-position depth or counts",
+                     "Raw FASTQ reads are not accepted", "Genetic p-distance", "Unresolved evidence"]:
             self.assertIn(text, page)
         self.assertRegex(page, r'value="auto" checked')
         # Example facts come from the bundled files, not from fixed text.
-        self.assertIn("5 individual sequence records, 9 pooled samples from 2 sites, and a 120-base", page)
+        self.assertIn("5 sequences, 9 pooled samples from 2 sites, and one shared 120-base", page)
         # Legacy pages stay reachable but are not prominent.
         self.assertIn("<summary>Legacy single-source pages</summary>", page)
 
@@ -89,18 +89,18 @@ class UiNavigationTest(unittest.TestCase):
     # Mode detection ------------------------------------------------------------
     def test_detected_mode_and_missing_files_for_the_chosen_mode(self):
         page, _ = self.review(INDIVIDUAL, "combined")
-        self.assertIn("Detected analysis:</strong> Individual sequences (Sprint 2)", page)
-        self.assertIn("You chose:</strong> Combined (Sprint 2 + 3 + 5)", page)
+        self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
+        self.assertIn("You chose individual and pooled data, but these files were not found", page)
         self.assertIn("reference genome FASTA, processed pooled SNV table", page)
         self.assertIn('name="intended_mode" value="combined"', page)  # kept for Update review / Run
 
     def test_combined_and_pooled_files_are_recognized_without_choosing_a_mode(self):
         page, _ = self.review(ALL_FILES)
-        self.assertIn("Detected analysis:</strong> Combined (Sprint 2 + 3 + 5)", page)
-        self.assertNotIn("You chose:", page)
+        self.assertIn("recognized as <strong>individual and pooled data</strong>", page)
+        self.assertNotIn("You chose", page)
         page, _ = self.review(["synthetic_pooled_snvs.csv"], "pooled")
-        self.assertIn("Detected analysis:</strong> Pooled sequencing results (Sprint 3 + 5)", page)
-        self.assertIn("the files support it", page)
+        self.assertIn("recognized as <strong>pooled sequencing data</strong>", page)
+        self.assertIn("Ready to analyze", page)
         page, _ = self.review(INDIVIDUAL + ["synthetic_pooled_snvs.csv"])
         self.assertIn("add a shared reference FASTA to connect them", page)
 
@@ -123,7 +123,7 @@ class UiNavigationTest(unittest.TestCase):
     def test_back_to_review_works_only_while_files_still_exist(self):
         page, token = self.review(INDIVIDUAL)
         back = self.client.post("/back", data={"target": "review", "token": token}).get_data(as_text=True)
-        self.assertIn("Step 2 · Review your dataset", back)
+        self.assertIn("Review your data</h2>", back)
         result = self.run_reviewed(token)
         self.assertIn('href="#overview">Results overview</a>', result)
         self.assertIn("← Back to file review", result)
@@ -133,7 +133,7 @@ class UiNavigationTest(unittest.TestCase):
         back = self.client.post("/back", data={"target": "review", "previous_file": names}).get_data(as_text=True)
         self.assertIn("Your uploaded files are no longer on the server", back)
         self.assertIn("Files you used before (select them again)", back)
-        self.assertNotIn("Step 2 · Review your dataset", back)
+        self.assertNotIn("Review your data</h2>", back)
         self.assertNotIn('role="alert"', back)
 
     def test_back_after_an_example_explains_there_is_nothing_to_review(self):
@@ -145,13 +145,13 @@ class UiNavigationTest(unittest.TestCase):
     # Results -------------------------------------------------------------------
     def test_integrated_example_overview_story_and_progressive_sections(self):
         page = self.integrated_example()
-        self.assertIn("Combined Analysis — Sprint 2 + 3 + 5", page)
+        self.assertIn("Individual and Pooled Data", page)
         for finding in ["5 individual sequences analyzed; 4 placed on the reference genome",
                         "9 pooled samples analyzed (8 kept after quality control)",
                         "2 variant(s) were observed in both sources",
                         "Population structure: Paper method: Yue-Clayton PCoA"]:
             self.assertIn(finding, page)
-        self.assertIn("The invented inputs:</strong> 5 individual sequence records (Sprint 2), 9 pooled sample records", page)
+        self.assertIn("The invented inputs:</strong> 5 individual sequence records, 9 pooled sample records", page)
         story = page[page.index('id="shared-variant-example"'):]
         story = story[:story.index("</div>")]
         for text in ["SYNREF.1:15:T&gt;C", "Position 15 of reference SYNREF.1 is <code>T</code>",
@@ -175,16 +175,16 @@ class UiNavigationTest(unittest.TestCase):
     def test_pooled_only_results_label_the_mode_and_exploratory_pcoa(self):
         page, token = self.review(["synthetic_pooled_snvs.csv"])
         result = self.run_reviewed(token)
-        self.assertIn("Pooled Pathogen Sequencing — Sprint 3 + 5", result)
+        self.assertIn("Pooled Pathogen Sequencing", result)
         self.assertNotIn('id="shared-variant-example"', result)
-        self.assertIn("Individual-sequence and cross-source analyses (Sprint 2)", result)
+        self.assertIn("Individual-sequence and cross-source analyses", result)
         self.assertIn("Exploratory alternative (not the paper", result)
 
     def test_individual_only_results_label_the_mode(self):
         page, token = self.review(INDIVIDUAL)
         result = self.run_reviewed(token)
-        self.assertIn("Individual Pathogen Sequences — Sprint 2", result)
-        self.assertIn("Sprint 2 screening:", result)
+        self.assertIn("Individual Pathogen Sequences", result)
+        self.assertIn("Sequence screening:", result)
 
     def test_missing_optional_metadata_is_not_shown_as_zero(self):
         metadata = b"Accession,Pathogen\nIND_A,V\nIND_B,V\nIND_C,V\nIND_D,V\nIND_E,V\n"
@@ -225,10 +225,10 @@ class UiNavigationTest(unittest.TestCase):
             page = self.client.post("/system-status").get_data(as_text=True)
         self.assertIn("Not checked yet", home)
         self.assertIn("MAFFT: Check failed", page)
-        self.assertIn("Pooled sequencing analysis (Sprint 3) still works", page)
+        self.assertIn("Pooled sequencing analysis still works", page)
         self.assertIn("every analysis that does not need geocoding still runs", page)
         self.assertIn("Claude API configuration: Disabled", page)
-        self.assertIn("every genomic analysis and the rest of Sprint 4 still work", page)
+        self.assertIn("every genomic analysis and the free publication search still work", page)
 
     def test_pooled_analysis_runs_when_mafft_is_missing(self):
         with patch("align_sequences.shutil.which", return_value=None):

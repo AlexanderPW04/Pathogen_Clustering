@@ -50,7 +50,7 @@ class PublicationAnswersTest(unittest.TestCase):
     def test_changes_applied_is_yes_only_after_a_value_was_applied(self):
         session = analyzed_session()
         card = review_summary(session)["cards"][0]
-        self.assertEqual((card["claude"], card["improvement"], card["changes"]), ("Yes", "Yes", "No"))
+        self.assertEqual((card["claude"], card["improvement"], card["changes"]), ("Performed", "Yes", "No"))
         approvable = [fact["Fact_ID"] for fact in session["facts"] if fact["Approvable"]]
         self.assertEqual(len(approvable), 1)
         session["applied_facts"] = approvable  # what enrich_run records after applying it
@@ -58,7 +58,7 @@ class PublicationAnswersTest(unittest.TestCase):
 
     def test_offline_demonstration_is_never_reported_as_a_claude_analysis(self):
         card = review_summary(analyzed_session(synthetic=True))["cards"][0]
-        self.assertEqual(card["claude"], "No (offline demonstration)")
+        self.assertEqual(card["claude"], "Offline demonstration (no AI call)")
 
     def test_reviewed_is_said_only_when_the_text_was_read(self):
         identifier = "PMID:9400012"
@@ -69,7 +69,7 @@ class PublicationAnswersTest(unittest.TestCase):
         self.assertFalse(summary["cards"][0]["text_checked"])
         self.assertEqual(summary["cards"][0]["location"], "Not checked")
         self.assertNotIn("reviewed", summary["headline"])
-        self.assertIn("One publication was found.", summary["headline"])
+        self.assertEqual(summary["found"], "One publication found.")
 
 
 class HomepageModesTest(unittest.TestCase):
@@ -94,9 +94,9 @@ class HomepageModesTest(unittest.TestCase):
 
     def test_every_upload_field_has_a_short_question_and_answer(self):
         page = self.client.get("/").get_data(as_text=True)
-        self.assertEqual(page.count('<details class="field-help">'), 9)
+        self.assertEqual(page.count("— what is this?</summary>"), 9)
         self.assertEqual(page.count("<summary>Technical details</summary>"), 9)
-        self.assertIn("A known genome used to verify positions and compare mutations.", page)
+        self.assertIn("Provides a common genome coordinate system for comparing mutations.", page)
 
 
 class LocalPreviewTest(unittest.TestCase):
@@ -122,7 +122,8 @@ class LocalPreviewTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         lines = [line.split() for line in result.stdout.splitlines()]
         self.assertEqual([line[0] for line in lines], ["before", "one-publication", "general-mention",
-                                                       "no-publication", "eligible", "retrieval-error"])
+                                                       "no-publication", "eligible", "retrieval-error",
+                                                       "conflicting"])
         for line in lines:
             # Every page carries the preview banner; every Sprint 4 page also the app's own SYNTHETIC label.
             expected = ["True", "False" if line[0] == "before" else "True", "True"]

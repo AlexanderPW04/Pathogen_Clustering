@@ -48,6 +48,8 @@ ANNOTATION = ROOT / "examples" / "annotation"
 FILES = ["ncbi_virus_structure_sequences.fasta", "ncbi_virus_structure_metadata.csv"]
 ACCESSIONS = [f"TST{number:06d}" for number in range(1, 11)]
 DIRECT_SENTENCE = "Sample TST000001 was collected at a farm in Kingsbury County, South Dakota."
+# Conflicting evidence: TST000002 is recorded in South Dakota (USA: SD), but this invented article says California.
+CONFLICT_SENTENCE = "Sample TST000002 was collected at a farm in Fresno County, California."
 
 
 def invented_article(number, sentence, date="2026 Dec"):
@@ -70,12 +72,15 @@ def study_links(article_id):
 def sources():
     general = invented_article(9400002, "Samples for this surveillance program came from Maryland and Arizona.")
     direct = invented_article(9400008, DIRECT_SENTENCE)
+    conflict = invented_article(9400009, CONFLICT_SENTENCE)
     return {
         "one-publication": FakeSource({"PMID:9000001": old_study_article()}, study_links("PMID:9000001")),
         "general-mention": FakeSource(dict([general]), study_links(general[0])),
         "no-publication": FakeSource({}, {}),
         "eligible": FakeSource(dict([direct]), {"TST000001": [(direct[0], "direct")]}),
         "retrieval-error": UnreachableText(dict([direct]), {"TST000001": [(direct[0], "direct")]}),
+        "conflicting": FakeSource(dict([direct, conflict]), {"TST000001": [(direct[0], "direct")],
+                                                             "TST000002": [(conflict[0], "direct")]}),
     }
 
 
@@ -87,13 +92,23 @@ STATES = [
     ("eligible", "Sample-specific evidence found: the Claude step is offered (offline mock; open it to see "
                  "the cost approval, then the proposals that need your approval)"),
     ("retrieval-error", "The article was found but its text could not be retrieved: an incomplete review"),
+    ("conflicting", "Two direct articles: one supports a county for TST000001, one contradicts TST000002's "
+                    "recorded state (the conflicting proposal cannot be approved)"),
 ]
+# States whose proposal screen can be opened directly (the mock answers are applied, no Claude call).
+PROPOSAL_STATES = ["eligible", "conflicting"]
 MOCK_FACTS = {"extraction": {"PMID:9400008": {"facts": [{
     "Sample_ID": "TST000001.1", "Field": "Location", "Value": "Kingsbury County, South Dakota, USA",
     "Location_Role": "Sample collection site", "Geographic_Level": "County", "Passage_ID": "PMID:9400008#p1",
     "Evidence_Quote": DIRECT_SENTENCE, "Evidence_Type": "Directly stated", "Ambiguity": "",
     "Reasoning_Summary": "The passage names the sample and its collection site."}],
-    "insufficient_evidence_samples": [], "notes": ""}}}
+    "insufficient_evidence_samples": [], "notes": ""},
+    "PMID:9400009": {"facts": [{
+        "Sample_ID": "TST000002.1", "Field": "Location", "Value": "Fresno County, California, USA",
+        "Location_Role": "Sample collection site", "Geographic_Level": "County", "Passage_ID": "PMID:9400009#p1",
+        "Evidence_Quote": CONFLICT_SENTENCE, "Evidence_Type": "Directly stated", "Ambiguity": "",
+        "Reasoning_Summary": "The passage names the sample and a collection site in another state."}],
+        "insufficient_evidence_samples": [], "notes": ""}}}
 MOCK_FILE = Path(tempfile.gettempdir()) / "genomic_surveillance_ui_preview_mock.json"
 PREVIEW_TOKENS = {}  # staged upload token -> preview state
 real_source = literature_view.literature_source
@@ -118,7 +133,8 @@ BANNER = ('<div style="background:#5b2a86;color:#fff;font-weight:bold;padding:0.
 
 @app.after_request
 def add_banner(response):
-    if response.mimetype == "text/html" and response.status_code == 200 and "LOCAL UI PREVIEW" not in             response.get_data(as_text=True):
+    page = response.get_data(as_text=True) if response.mimetype == "text/html" else ""
+    if response.status_code == 200 and page and "LOCAL UI PREVIEW" not in page:
         response.set_data(response.get_data(as_text=True).replace("<body>", "<body>" + BANNER, 1))
     return response
 
@@ -221,21 +237,105 @@ def preview_results(state):
     return RESULT_CACHE[state][1]
 
 
+def stage(names, folder, enrich):
+    handles = [(folder / name).open("rb") for name in names]
+    try:
+        return web.stage_uploads([(FileStorage(stream=handle, filename=name), None)
+                                  for handle, name in zip(handles, names)], enrich=enrich, synthetic=True)
+    finally:
+        for handle in handles:
+            handle.close()
+
+
+REVIEW_STATES = {
+    "individual": ("Individual pathogen sequences: the synthetic NCBI-shaped influenza records",
+                   FIXTURES, FILES, "individual"),
+    "pooled": ("Pooled sequencing data: synthetic SNV table, base counts, and reference genome",
+               INTEGRATED, ["synthetic_pooled_snvs.csv", "synthetic_pooled_base_counts.csv",
+                            "synthetic_reference.fasta"], "pooled"),
+    "combined": ("Individual and pooled data: the integrated example's files", INTEGRATED,
+                 ["synthetic_individual_sequences.fasta", "synthetic_individual_metadata.csv",
+                  "synthetic_reference.fasta", "synthetic_pooled_snvs.csv"], "combined"),
+    "auto": ("Detected automatically: the pooled files without choosing a data type", INTEGRATED,
+             ["synthetic_pooled_snvs.csv", "synthetic_reference.fasta"], "auto"),
+}
+
+
+@app.route("/preview/review/<state>")
+def preview_review(state):
+    """The real review page for staged synthetic files (no publication step)."""
+
+    if state not in REVIEW_STATES:
+        return "Unknown preview state.", 404
+    _, folder, names, mode = REVIEW_STATES[state]
+    token = stage(names, folder, enrich=False)
+    return (f"<!doctype html><meta charset='utf-8'><body><form method='post' action='/review'>"
+            f"<input type='hidden' name='token' value='{escape(token)}'>"
+            f"<input type='hidden' name='intended_mode' value='{mode}'>"
+            f"<noscript><button>Open the preview</button></noscript></form>"
+            f"<script>document.forms[0].submit()</script></body>")
+
+
+@app.route("/preview/sprint4/<state>/proposals")
+def preview_proposals(state):
+    """The proposal screen with evidence scores: search, then the offline mock review, in one step."""
+
+    if state not in PROPOSAL_STATES:
+        return "Unknown preview state.", 404
+    token = stage(FILES, FIXTURES, enrich=True)
+    PREVIEW_TOKENS[token] = state
+    with app.test_client() as client:
+        page = client.post("/enrich/start", data={"token": token, "enrich": "on", "enrich_shown": "1",
+                                                  "intended_mode": "individual"}).get_data(as_text=True)
+        literature_token = re.search(r'action="/literature/analyze"[^>]*>\s*<input type="hidden" name="token" '
+                                     r'value="([^"]+)"', page)
+        if literature_token is None:
+            return page
+        literature_token = literature_token.group(1)
+        page = client.post("/literature/analyze", data={"token": literature_token, "confirm": "1",
+                                                        "batch": "1"}, follow_redirects=True).get_data(as_text=True)
+        for _ in range(40):  # the mock run finishes within a few seconds
+            if 'http-equiv="refresh"' not in page:
+                break
+            time.sleep(0.25)
+            page = client.get(f"/literature/session/{literature_token}").get_data(as_text=True)
+    return page
+
+
+@app.route("/preview/loading")
+def preview_loading():
+    """The homepage with the waiting banner shown, as during a long analysis."""
+
+    with app.test_client() as client:
+        page = client.get("/").get_data(as_text=True)
+    script = ("<script>document.getElementById('working').hidden=false;"
+              "document.getElementById('working-text').textContent='Processing genomic data. Large sequencing "
+              "datasets may take several minutes.';document.getElementById('working-clock').textContent="
+              "'(elapsed 1:24)';</script>")
+    return page.replace("</body>", script + "</body>", 1)
+
+
 @app.route("/preview")
 def preview_index():
     items = "".join(f'<li><a href="/preview/sprint4/{key}">{escape(label)}</a></li>' for key, label in STATES)
     results = "".join(f'<li><a href="/preview/results/{key}">{escape(label)}</a></li>'
                       for key, (label, _) in RESULT_STATES.items())
+    reviews = "".join(f'<li><a href="/preview/review/{key}">{escape(item[0])}</a></li>'
+                      for key, item in REVIEW_STATES.items())
+    proposals = "".join(f'<li><a href="/preview/sprint4/{key}/proposals">Proposals with evidence scores: '
+                        f'{escape(dict(STATES)[key])}</a></li>' for key in PROPOSAL_STATES)
     modes = "".join(f'<li><a href="/preview/home/{key}">{label}</a></li>' for key, label in
                     [("individual", "Individual Sequences"), ("pooled", "Pooled Sequencing"),
                      ("combined", "Combined Analysis"), ("auto", "Detect from my files (the default)")])
     return (f"<!doctype html><meta charset='utf-8'><title>UI preview</title><body style='font-family:sans-serif;"
             f"max-width:52rem;margin:1rem auto;padding:0 1rem'><h1>Local UI preview (synthetic)</h1>"
             f"<p>Every Sprint 4 state uses ten invented NCBI-shaped influenza records and invented articles. "
-            f"Nothing is sent to NCBI, PubTator, or Claude.</p><h2>Homepage</h2><ul>{modes}</ul>"
+            f"Nothing is sent to NCBI, PubTator, or Claude.</p><h2>Homepage</h2><ul>{modes}"
+            f"<li><a href='/preview/loading'>Waiting banner during a long analysis</a></li></ul>"
+            f"<h2>Dataset review</h2><ul>{reviews}</ul>"
             f"<h2>Results dashboard</h2><p>Each link runs the real analysis (the Fontenele links take about a "
             f"minute). Results use synthetic example files unless marked real data.</p><ul>{results}</ul>"
-            f"<h2>Sprint 4 states</h2><ul>{items}</ul></body>")
+            f"<h2>Improve sample information (publication review)</h2><ul>{items}{proposals}</ul></body>")
 
 
 @app.route("/preview/home/<mode>")

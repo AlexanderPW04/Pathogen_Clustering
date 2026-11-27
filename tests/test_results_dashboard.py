@@ -121,33 +121,33 @@ class ResultsDashboardTest(unittest.TestCase):
 
     def test_pooled_only_shows_pooled_categories_and_the_proper_title(self):
         page = self.pages["pooled"]
-        self.assertIn("Pooled Pathogen Sequencing — Sprint 3 + 5", page)
+        self.assertIn("Pooled Pathogen Sequencing", page)
         self.assertNotIn("Sprint 2 + Sprint 3", page)
         self.assertEqual(category_ids(page)[0], "overview")
         self.assertNotIn("relationships", category_ids(page))
         self.assertNotIn("cross-source", category_ids(page))
         self.assertEqual(category_ids(page)[-1], "downloads")
-        self.assertNotIn("Individual Sequence Relationships", page)
+        self.assertNotIn("Sample Relationships", page)
         self.assertNotIn("Cross-Source Variant Evidence", page)
         self.assertNotIn("Variants carried by individual sequences", page)
         # One short line instead of empty Sprint 2 sections.
-        self.assertIn("Individual-sequence and cross-source analyses (Sprint 2)", text_of(page))
+        self.assertIn("Individual-sequence and cross-source analyses", text_of(page))
         self.assertIn("Not part of this analysis", page)
 
     def test_individual_only_hides_pooled_and_sprint5_panels(self):
         page = self.pages["individual"]
-        self.assertIn("Individual Pathogen Sequences — Sprint 2", page)
+        self.assertIn("Individual Pathogen Sequences", page)
         self.assertIn("relationships", category_ids(page))
         for absent in ["cross-source", "variation", "advanced"]:
             self.assertNotIn(absent, category_ids(page))
         for panel in ['id="sequencing-uncertainty"', 'id="mutation-annotation"', 'id="mutation-frequency-groups"']:
             self.assertNotIn(panel, page)
         self.assertIn("Potential clusters:</strong>", section(page, "relationships"))
-        self.assertIn("Pooled-sequencing and cross-source analyses (Sprint 3 + 5)", text_of(page))
+        self.assertIn("Pooled-sequencing and cross-source analyses", text_of(page))
 
     def test_combined_puts_cross_source_evidence_first_after_the_overview(self):
         page = self.pages["combined"]
-        self.assertIn("Combined Analysis — Sprint 2 + 3 + 5", page)
+        self.assertIn("Individual and Pooled Data", page)
         ids = category_ids(page)
         self.assertEqual(ids[:3], ["overview", "cross-source", "relationships"])
         self.assertIn('id="shared-variant-example"', section(page, "cross-source"))
@@ -282,7 +282,7 @@ class ResultsDashboardTest(unittest.TestCase):
         page = self.pages["pooled"]
         summary = json.loads(self.download_summary(page))
         availability = summary["availability"]
-        self.assertEqual(availability["title"], "Pooled Pathogen Sequencing — Sprint 3 + 5")
+        self.assertEqual(availability["title"], "Pooled Pathogen Sequencing")
         figures = report_figure_names(summary["figures"], summary)
         self.assertNotIn("quality", figures)
         self.assertNotIn("geography", figures)

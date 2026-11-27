@@ -1,4 +1,4 @@
-{# Step 1: choose an analysis (three cards, or automatic detection), then add only the files it needs. #}
+{# Upload: the visitor picks the kind of data they have (or automatic detection), then adds only the files it needs. #}
 {% if previous_files or info %}
   <section class="notice-box" role="status">
     {% if info %}<p>{{ info }}</p>{% endif %}
@@ -6,95 +6,105 @@
   </section>
 {% endif %}
 {% set mode = intended_mode or 'auto' %}
+{% set level_names = {'required': 'Required', 'recommended': 'Recommended', 'optional': 'Optional'} %}
+{% macro data_icon(key) %}
+  {% if key == 'individual' %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3c0 6 10 6 10 12s-10 6-10 6M17 3c0 6-10 6-10 12M8 6h8M8 18h8M9.5 9h5M9.5 15h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  {% elif key == 'pooled' %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  {% else %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>{% endif %}
+{% endmacro %}
 {% macro upload_field(field) %}
+  {% set level = field.modes.get(mode, 'optional') %}
   <div class="upload-field" data-modes="{{ field.modes|join(' ') }}" data-status="{{ field.modes|tojson|forceescape }}" {% if mode not in field.modes %}hidden{% endif %}>
-    <label for="file_{{ field.role }}"><span><strong>{{ field.label }}</strong>
-      <span class="badge {% if field.modes.get(mode) == 'required' %}needs{% else %}skipped{% endif %}" data-badge>{{ 'Required' if field.modes.get(mode) == 'required' else 'Optional' }}</span></span>
-      <span class="help">{{ field.summary }}</span></label>
-    <input id="file_{{ field.role }}" type="file" name="file_{{ field.role }}" accept="{{ field.accept }}" {% if field.multiple %}multiple{% endif %} {% if field.modes.get(mode) == 'required' %}required{% endif %}>
+    <div class="field-head">
+      <label for="file_{{ field.role }}">{{ field.label }}</label>
+      <span class="level {{ level }}" data-badge>{{ level_names[level] }}</span>
+    </div>
+    <input id="file_{{ field.role }}" type="file" name="file_{{ field.role }}" accept="{{ field.accept }}" {% if field.multiple %}multiple{% endif %} {% if level == 'required' %}required{% endif %}>
     <details class="field-help"><summary>{{ field.question }}</summary>
-      <p>{{ field.answer }}</p>
-      <details class="tech"><summary>Technical details</summary>
-        <p class="help">{{ field.help }}{% if field.example %} <a href="{{ url_for('example_file', name=field.example) }}">Example file</a>{% endif %}</p>
-      </details>
+      <p>{{ field.answer }}{% if field.example_name %} <span class="help inline-help">Typical file: <code>{{ field.example_name }}</code>.</span>{% endif %}{% if field.example %} <a href="{{ url_for('example_file', name=field.example) }}">Download an example</a>.{% endif %}</p>
+      <details class="tech"><summary>Technical details</summary><p class="help">{{ field.help }}</p></details>
     </details>
   </div>
 {% endmacro %}
-<section class="card" id="upload">
+<section class="panel" id="upload" aria-labelledby="data-question">
   <form id="upload-form" method="post" action="{{ url_for('review_upload') }}" enctype="multipart/form-data">
     <fieldset class="modes">
-      <legend class="step-title">1 · Choose an analysis</legend>
+      <legend id="data-question" class="question">What data would you like to analyze?</legend>
       <div class="mode-cards">
         {% for key in ['individual', 'pooled', 'combined'] %}{% set item = modes[key] %}
           <div class="mode-card m-{{ key }}">
             <label for="mode_{{ key }}"><input id="mode_{{ key }}" type="radio" name="intended_mode" value="{{ key }}" {% if mode == key %}checked{% endif %} aria-describedby="mode_{{ key }}_text">
-              <span>{{ item.title }}</span> <span class="sprint-chip">{{ item.sprint }}</span></label>
-            <p class="mode-summary" id="mode_{{ key }}_text">{{ item.summary }}</p>
+              {{ data_icon(key) }}<span>{{ item.title }}</span></label>
+            <p class="mode-summary" id="mode_{{ key }}_text">{{ item.summary }}{% if item.example %} <span class="mode-example">{{ item.example }}</span>{% endif %}</p>
+            <ul class="mode-inputs" aria-label="Files for {{ item.title|lower }}">{% for name, level in item.inputs %}<li><span class="level {{ level }}">{{ level_names[level] }}</span> {{ name }}</li>{% endfor %}</ul>
             <ol class="mini-flow" aria-label="{{ item.title }} workflow">{% for part in item.flow %}<li>{{ part }}</li>{% endfor %}</ol>
           </div>
         {% endfor %}
       </div>
       <label class="mode-auto"><input type="radio" name="intended_mode" value="auto" {% if mode == 'auto' %}checked{% endif %}>
-        <span>Not sure? <strong>Detect from my files</strong> — upload any mix; each file is recognized from its content.</span></label>
+        <span>Not sure? <strong>Detect my data automatically.</strong> <span class="help inline-help">Upload any mix of files; each one is recognized from its content.</span></span></label>
     </fieldset>
 
-    <h2 class="step-title" id="files-heading">2 · Add your files</h2>
-    <p class="mode-hint" data-modes="individual" {% if mode != 'individual' %}hidden{% endif %}>Needed: FASTA sequences and their sample metadata. Optional: a reference genome and gene annotation.</p>
-    <p class="mode-hint" data-modes="pooled" {% if mode != 'pooled' %}hidden{% endif %}>Needed: a processed SNV or nucleotide-count table. Optional: pooled-sample metadata, a reference genome, and gene annotation.</p>
-    <p class="mode-hint" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}>Needed: the files of both sources, plus one reference genome that both use.</p>
-    <div class="upload-fields">
-      <div class="upload-field" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>
-        <label for="files"><span><strong>Files</strong> <span class="badge needs" data-badge>Required</span></span></label>
-        <input id="files" type="file" name="files" multiple {% if mode == 'auto' %}required{% endif %} accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gz">
-        <p class="help">Select all files at once (up to 20 files, 10 MB in total). Each file's role is proposed from its content; you can correct it in the review.</p>
-      </div>
-      {% for key, title in upload_groups %}
-        {% set group_fields = upload_fields|selectattr('group', 'equalto', key)|list %}
-        {% set used = namespace(modes=[]) %}
-        {% for field in group_fields %}{% for name in field.modes %}{% if name not in used.modes %}{% set used.modes = used.modes + [name] %}{% endif %}{% endfor %}{% endfor %}
-        <div class="field-group g-{{ key }}" data-modes="{{ used.modes|join(' ') }}" {% if mode not in used.modes %}hidden{% endif %}>
-          <h3>{{ title }}</h3>
-          {% for field in group_fields if not field.advanced %}{{ upload_field(field) }}{% endfor %}
-          {% if group_fields|selectattr('advanced')|list %}
-            <details class="advanced-inputs">
-              <summary>Advanced inputs (optional)</summary>
-              {% for field in group_fields if field.advanced %}{{ upload_field(field) }}{% endfor %}
-            </details>
-          {% endif %}
-          {% if key == 'pooled' %}<p class="note">Pooled results are uploaded <em>after</em> sequencing reads were aligned to a reference and variants were called elsewhere. This website analyzes those processed results; it does not accept raw FASTQ reads or call variants.</p>{% endif %}
+    <div class="files-step">
+      <h2 class="step-title" id="files-heading">Add your files</h2>
+      <p class="mode-hint" data-modes="individual" {% if mode != 'individual' %}hidden{% endif %}>You need the sequences and their sample metadata. A reference genome adds genome positions.</p>
+      <p class="mode-hint" data-modes="pooled" {% if mode != 'pooled' %}hidden{% endif %}>You need a processed variant table. A reference genome and gene annotation are recommended: they verify positions and predict protein changes.</p>
+      <p class="mode-hint" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}>You need the files of both sources and the one reference genome both use.</p>
+      <div class="upload-fields">
+        <div class="upload-field" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>
+          <div class="field-head"><label for="files">Your files</label> <span class="level required" data-badge>Required</span></div>
+          <input id="files" type="file" name="files" multiple {% if mode == 'auto' %}required{% endif %} accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gz,.gb,.gbk,.gff,.gff3">
+          <p class="help">Select all files at once (up to 20 files, 10 MB in total). You can correct any detected role on the next page.</p>
         </div>
-      {% endfor %}
-      <p class="note" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}>Cross-source matching needs both sources on the <strong>same verified reference</strong>: the pooled table must name the uploaded reference (same ID and bases). Otherwise each source is still analyzed, but their variants are marked incomparable.</p>
-      <p class="warnings" id="other-mode-files" role="status" hidden></p>
+        {% for key, title in upload_groups %}
+          {% set group_fields = upload_fields|selectattr('group', 'equalto', key)|list %}
+          {% set used = namespace(modes=[]) %}
+          {% for field in group_fields %}{% for name in field.modes %}{% if name not in used.modes %}{% set used.modes = used.modes + [name] %}{% endif %}{% endfor %}{% endfor %}
+          <div class="field-group g-{{ key }}" data-modes="{{ used.modes|join(' ') }}" {% if mode not in used.modes %}hidden{% endif %}>
+            <h3>{{ title }}</h3>
+            <div class="field-grid">{% for field in group_fields if not field.advanced %}{{ upload_field(field) }}{% endfor %}</div>
+            {% if group_fields|selectattr('advanced')|list %}
+              <details class="advanced-inputs">
+                <summary>More optional files</summary>
+                <div class="field-grid">{% for field in group_fields if field.advanced %}{{ upload_field(field) }}{% endfor %}</div>
+              </details>
+            {% endif %}
+            {% if key == 'pooled' %}<p class="help">Upload results that were already called from sequencing reads (for example iVar or VCF output). Raw FASTQ reads are not accepted.</p>{% endif %}
+          </div>
+        {% endfor %}
+        <p class="warnings" id="other-mode-files" role="status" hidden></p>
+      </div>
+      <noscript><style>.upload-fields [hidden], .mode-hint[hidden] { display: block !important; }</style><p class="help">JavaScript is off, so every upload field is shown; leave the ones you do not need empty.</p></noscript>
     </div>
-    <noscript><style>.upload-fields [hidden], .mode-hint[hidden] { display: block !important; }</style><p class="help">JavaScript is off, so every upload field is shown; leave the ones you do not need empty.</p></noscript>
+
     <fieldset class="enrich-toggle">
-      <legend>3 · Optional: publication-based metadata (Sprint 4)</legend>
-      <label><span><input type="checkbox" name="enrich" id="enrich" {% if enrich %}checked{% endif %}> <strong>Use PubTator + Claude AI to find missing or more precise sample information</strong></span></label>
-      <p class="help">Searches publications linked to your records for documented collection locations and dates. It is offered after the file review, and the genomic analysis never depends on it.</p>
+      <legend>Optional: improve sample information</legend>
+      <label class="check"><input type="checkbox" name="enrich" id="enrich" {% if enrich %}checked{% endif %}> <span><strong>Search publications for missing or more precise collection dates and locations</strong> <span class="help inline-help">Free publication search; an AI review runs only if you approve its cost.</span></span></label>
       <div data-enrich {% if not enrich %}hidden{% endif %}>
-        <ul class="notes">
-          <li>Enrichment is offered after the file review; nothing is searched when this page opens.</li>
-          <li>Finding publications (NCBI, PubTator) sends sample or study identifiers to those external services.</li>
-          <li>Claude analyzes only selected supporting passages, never your sequences or the whole dataset.</li>
-          <li>Paid Claude analysis needs your explicit cost approval.</li>
-          <li>Every suggested value must be reviewed before it is applied.</li>
-          <li>If nothing is found, or you skip, the analysis runs with your original metadata.</li>
-        </ul>
         <label>Publication or study identifiers for the whole dataset (optional)
-          <input type="text" name="publication_ids" value="{{ publication_ids }}" maxlength="500" placeholder="a PMID, PMCID, DOI, or BioProject (PRJNA…)">
-          <span class="help">Only needed when your files do not already contain them. Accessions in FASTA names and metadata, and BioSample, BioProject, SRA, PMID, or DOI columns, are used automatically.</span></label>
+          <input type="text" name="publication_ids" value="{{ publication_ids }}" maxlength="500" placeholder="a PMID, PMCID, DOI, or BioProject (PRJNA…)"></label>
+        <details class="field-help"><summary>What happens to my data?</summary>
+          <ul class="notes">
+            <li>Sample or study identifiers are sent to NCBI and PubTator to find linked publications.</li>
+            <li>An AI model (Claude) reads only selected passages, and only after you approve the cost; it never receives your sequences.</li>
+            <li>Every suggested value needs your approval. If nothing is found, or you skip, your original metadata is used.</li>
+          </ul>
+        </details>
       </div>
     </fieldset>
-    <button type="submit" class="big">Review files</button>
+    <div class="form-actions">
+      <button type="submit" class="big">Review files</button>
+      <span class="help">Nothing is analyzed yet: the next page shows what was recognized.</span>
+    </div>
   </form>
   <script>
-    // Show the upload fields of the selected mode. Fields of other modes keep
+    // Show the upload fields of the selected data type. Fields of other types keep
     // their files but are disabled, so they are not uploaded.
     (function () {
       var form = document.getElementById("upload-form");
       if (!form) { return; }
       var note = document.getElementById("other-mode-files");
+      var names = {required: "Required", recommended: "Recommended", optional: "Optional"};
       function update() {
         var checked = form.querySelector("input[name=intended_mode]:checked");
         var mode = checked ? checked.value : "auto";
@@ -111,102 +121,70 @@
           });
           var badge = block.querySelector("[data-badge]");
           if (badge && badge.closest("[data-modes]") === block && status) {
-            badge.textContent = status === "required" ? "Required" : "Optional";
-            badge.className = "badge " + (status === "required" ? "needs" : "skipped");
+            badge.textContent = names[status] || "Optional";
+            badge.className = "level " + (names[status] ? status : "optional");
           }
         });
         var enrich = document.getElementById("enrich");
         form.querySelectorAll("[data-enrich]").forEach(function (block) { block.hidden = !enrich.checked; });
         note.hidden = kept.length === 0;
-        note.textContent = kept.length ? "Kept but not uploaded in this mode: " + kept.join(", ") +
-          ". Switch back to that mode to use them." : "";
+        note.textContent = kept.length ? "Kept but not uploaded for this data type: " + kept.join(", ") +
+          ". Switch back to use them." : "";
       }
       form.addEventListener("change", update);
       update();
     })();
   </script>
-
-  <details id="file-details" class="more-detail"><summary>More detail on file types, formats, and what optional files unlock</summary>
-    <details>
-      <summary><span class="dot s2"></span>Individual sequence analysis (Sprint 2)</summary>
-      <ul class="notes">
-        <li><strong>Required:</strong> a FASTA file of sequences (<a href="{{ url_for('example_file', name='synthetic_individual_sequences.fasta') }}">example</a>) and a metadata table with an <code>Accession</code> (matching the FASTA names) and the <code>Pathogen</code> (<a href="{{ url_for('example_file', name='synthetic_individual_metadata.csv') }}">example</a>).</li>
-        <li><strong>Optional:</strong> collection dates, locations or coordinates, and a reference genome FASTA (see "What optional information unlocks").</li>
-        <li>Result: MAFFT alignment, genetic p-distances, date and distance screening, and related-sample candidates.</li>
-      </ul>
-    </details>
-    <details>
-      <summary><span class="dot s3"></span>Pooled sequencing analysis (Sprint 3)</summary>
-      <p class="note">A processed SNV table is the <em>result</em> of sequencing a pooled sample; this website starts there.</p>
-      <ol class="pathway" aria-label="Where a processed SNV table comes from">
-        <li class="offline">Wastewater or other pooled sample</li>
-        <li class="offline">Sequencing reads (FASTQ)</li>
-        <li class="offline">Reference alignment and variant calling — done upstream, offline</li>
-        <li>Processed SNV table — upload this</li>
-        <li>Sprint 3 analysis</li>
-      </ol>
-      <p class="help">The site does not process raw reads or call variants, and MAFFT is not used for pooled reads. An optional offline template for read processing is in <code>offline_workflow/</code>.</p>
-      <ul class="notes">
-        <li><strong>Required:</strong> a processed SNV table with sample, reference position, reference and alternative base, frequency, and depth (<a href="{{ url_for('example_file', name='synthetic_pooled_snvs.csv') }}">example</a>). Also accepted: iVar tables, SNV VCF files, and the Fontenele et al. (2021) supplementary workbook.</li>
-        <li><strong>Optional:</strong> pooled-sample metadata (dates, sites, coverage), per-position depth or A/C/G/T counts (<a href="{{ url_for('example_file', name='synthetic_pooled_base_counts.csv') }}">example</a>), a reference FASTA, a masked-site list, documented variant profiles (<a href="{{ url_for('example_file', name='synthetic_variant_signatures.csv') }}">example</a>), and a genome annotation (GenBank or GFF3) of the same reference for predicted amino-acid changes (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">NCBI NC_045512.2</a>).</li>
-      </ul>
-    </details>
-    <details>
-      <summary><span class="dot s23"></span>Combined analysis (Sprint 2 + Sprint 3)</summary>
-      <ul class="notes">
-        <li>All files of both analyses above, plus <strong>one reference genome FASTA</strong> that both sources use (<a href="{{ url_for('example_file', name='synthetic_reference.fasta') }}">example</a>).</li>
-        <li>Result: every variant is compared across sources by reference position and nucleotide change — shared, one source only, unresolved, or incomparable.</li>
-        <li>The Integrated Example on the right uses exactly these files.</li>
-      </ul>
-    </details>
-    <details>
-      <summary>What optional information unlocks</summary>
-      <div class="scroll"><table>
-        <thead><tr><th>Add this</th><th>To unlock</th></tr></thead>
-        <tbody>
-          <tr><td>Collection dates</td><td>Temporal comparisons, date screening, frequency trends</td></tr>
-          <tr><td>Locations or coordinates</td><td>Geographic context and distance screening (GeoNames estimates coordinates for place names)</td></tr>
-          <tr><td>A verified shared reference genome</td><td>Reference positions for individual sequences and cross-source matching</td></tr>
-          <tr><td>Per-position A/C/G/T counts</td><td>The paper-style Yue–Clayton PCoA</td></tr>
-          <tr><td>Per-position depth or genome coverage</td><td>Coverage-aware results: "not detected at adequate depth" instead of "unknown"</td></tr>
-          <tr><td>Pooled mean depth</td><td>The depth-versus-SNV regression (paper Fig 2B)</td></tr>
-          <tr><td>Masked-site list</td><td>The paper's masked-site quality check</td></tr>
-          <tr><td>Variant profiles</td><td>Overlap with documented profiles (never a lineage assignment)</td></tr>
-        </tbody>
-      </table></div>
-    </details>
-    <details>
-      <summary>Accepted file formats</summary>
-      <ul class="notes">
-        <li><strong>Sequences:</strong> FASTA (.fasta, .fa, .fna), optionally gzip-compressed (.gz). One sequence = possible reference genome; several = individual sequences.</li>
-        <li><strong>Tables:</strong> CSV, TSV/TXT (tab-separated), XLSX (first sheet); CSV/TSV may be .gz. Column names are matched flexibly (for example Sample / Sample_ID / SampleName, Date / Collection_Date, Lat / Latitude, AF / Frequency, DP / Depth).</li>
-        <li><strong>Pooled variant calls:</strong> standardized SNV tables, combined iVar variant tables, the Fontenele et al. (2021) supplementary SNV workbook, and SNV VCF files (.vcf, .vcf.gz) with allele depths or frequencies.</li>
-        <li><strong>Genome annotation (optional):</strong> a GenBank flat file (.gb, .gbk) or GFF3 (.gff3) for the same reference accession.version, for example NCBI NC_045512.2 for SARS-CoV-2 (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">official NCBI file</a>). It adds predicted coding consequences; without it every other analysis still runs.</li>
-        <li><strong>Not accepted as results:</strong> raw reads (FASTQ) and read alignments (SAM/BAM/CRAM). Process them first with the optional offline workflow; then upload the variant table or VCF.</li>
-      </ul>
-    </details>
-  </details>
 </section>
 
-<section class="card example-card" id="examples">
-  <h2>No files yet? Try a synthetic example</h2>
-  <p class="help">Invented data with known answers. Nothing in the examples is real surveillance data, an NCBI record, or a real outbreak.</p>
+<section class="panel example-card" id="examples" aria-labelledby="examples-title">
+  <h2 id="examples-title">No data yet? Try an example</h2>
+  <p class="help">Invented data with known answers — not real surveillance data, NCBI records, or outbreaks.</p>
   <form method="post" action="{{ url_for('index') }}">
     <div class="example-choices">
       <div class="example-choice">
         <button type="submit" name="run_integrated_example" value="1" class="big" formnovalidate>Run Integrated Example</button>
-        {% if example_facts %}<p class="help"><strong>Recommended first</strong> (combined analysis): {{ example_facts.individual }} individual sequence records, {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites, and a {{ example_facts.reference_length }}-base reference genome that both sources share. The results page follows one shared variant step by step.</p>{% endif %}
-        <label><span><input type="checkbox" name="enrich_example"> Include Sprint 4 metadata enrichment before the analysis (offline synthetic demonstration; no AI call)</span></label>
+        {% if example_facts %}<p class="help"><strong>Recommended first.</strong> Individual and pooled data: {{ example_facts.individual }} sequences, {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites, and one shared {{ example_facts.reference_length }}-base reference genome.</p>{% endif %}
+        <label class="check"><input type="checkbox" name="enrich_example"> <span>Include the publication review (offline demonstration; no AI call)</span></label>
       </div>
       <div class="example-choice">
         <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Run Example Analysis (individual sequences only)</button>
-        <p class="help">Sprint 2 only: invented sequences and sample records (one has a real place name and no coordinates, so GeoNames can be demonstrated when configured).</p>
+        <p class="help">Individual pathogen sequences with sample records; one place name has no coordinates.</p>
       </div>
       <div class="example-choice">
         <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Run Literature Enrichment Example (offline, no AI call)</button>
-        <p class="help">Sprint 4: invented samples and articles with fixed answers; nothing is sent to Claude.</p>
+        <p class="help">The publication review on its own: invented articles and fixed answers; nothing is sent to Claude.</p>
       </div>
     </div>
     {{ settings_fields(values) }}
   </form>
 </section>
+
+<details id="file-details" class="panel more-detail"><summary>File formats, examples, and what optional files add</summary>
+  <div class="grid-2">
+    <div>
+      <h3>Accepted files</h3>
+      <ul class="notes">
+        <li><strong>Sequences:</strong> FASTA (.fasta, .fa, .fna), optionally gzip-compressed. One record per sample; names must match the metadata <code>Accession</code> (<a href="{{ url_for('example_file', name='synthetic_individual_sequences.fasta') }}">example</a>, <a href="{{ url_for('example_file', name='synthetic_individual_metadata.csv') }}">metadata example</a>).</li>
+        <li><strong>Tables:</strong> CSV, TSV/TXT, XLSX. Column names are matched flexibly (Sample / Sample_ID, Date / Collection_Date, AF / Frequency, DP / Depth).</li>
+        <li><strong>Variant results:</strong> standardized tables (<a href="{{ url_for('example_file', name='synthetic_pooled_snvs.csv') }}">example</a>), iVar tables, SNV VCF files, and the Fontenele et al. (2021) supplementary workbook.</li>
+        <li><strong>Gene annotation:</strong> GenBank (.gb) or GFF3 of the same reference accession.version (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">NCBI NC_045512.2</a>).</li>
+        <li><strong>Not accepted:</strong> raw reads (FASTQ) and alignments (SAM/BAM/CRAM). An optional offline template is in <code>offline_workflow/</code>.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What optional information adds</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Add this</th><th>To get</th></tr></thead>
+        <tbody>
+          <tr><td>Collection dates</td><td>Time comparisons and frequency trends</td></tr>
+          <tr><td>Locations or coordinates</td><td>Geographic context and distance screening</td></tr>
+          <tr><td>A shared reference genome</td><td>Genome positions and shared-variant comparison</td></tr>
+          <tr><td>Gene annotation</td><td>Predicted protein consequences</td></tr>
+          <tr><td>Per-position depth or counts</td><td>"Not detected" instead of "unknown"; the paper's PCoA</td></tr>
+          <tr><td>Pooled mean depth</td><td>The depth-versus-mutations regression</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</details>

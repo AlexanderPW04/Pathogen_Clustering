@@ -16,6 +16,7 @@ from time import monotonic
 import pandas as pd
 
 from geocode_locations import lookup_place
+from literature.evidence_score import evidence_score
 from literature.config import SDK_MISSING, ai_settings, ai_status, ncbi_settings
 from literature.providers import ClaudeProvider, ExtractionCache, LocalModelProvider, MockProvider
 from literature.sources import LiveSource, LocalCorpusSource
@@ -227,6 +228,9 @@ def view(token, session, provider=None, explanation="", confirm=False, download_
         "approvable": fact["Approvable"], "notes": fact.get("Check_Notes", ""),
         "second_stage": fact.get("Second_Stage", ""), "reasoning": fact.get("Reasoning_Summary", ""),
         "decision": session["decisions"].get(fact["Fact_ID"], "unresolved" if fact["Approvable"] else "reject"),
+        "title": short(fact.get("Article_Title", ""), 120),
+        # A documented evidence-support score for display only; approval rules are unchanged.
+        "score": evidence_score(fact, session["publications"], session["facts"]),
     } for fact in session["facts"]]
     applied = session.get("applied")
     applied_view = None

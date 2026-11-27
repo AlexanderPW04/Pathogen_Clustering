@@ -52,7 +52,7 @@ class OptionalRealNcbiDataIntegrationTest(unittest.TestCase):
 
         page = response.get_data(as_text=True)
         self.assertIn("Potential clusters:</strong> 0", page)
-        self.assertIn("their geographic evidence is insufficient", page)
+        self.assertIn("their locations are too broad to check", page)
         self.assertIn("Unique samples analyzed:</strong> 10", page)
         self.assertIn("Pairwise comparisons:</strong> 45", page)
         self.assertIn("Strict related pairs:</strong> 0", page)

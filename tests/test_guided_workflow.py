@@ -58,14 +58,14 @@ class GuidedWorkflowTest(unittest.TestCase):
 
     def test_review_detects_every_role_and_run_builds_the_integrated_dashboard(self):
         page, token = self.review([example(name) for name in ALL_FILES])
-        self.assertIn("Step 2 · Review your dataset", page)
+        self.assertIn("Review your data</h2>", page)
         self.assertEqual(page.count("badge completed\">Detected"), 6)
-        for text in ["Reference compatibility", "Analyses available with these files",
+        for text in ["Reference compatibility", "Analysis plan by input file",
                      "SYNREF_B.1 versus SYNREF.1", "Will run"]:
             self.assertIn(text, page)
         self.assertNotIn("disabled>Run analysis", page)
         result = self.run_reviewed(token)
-        self.assertIn("Cross-Source Variant Evidence</h2>", result)
+        self.assertIn("Shared Variants</h2>", result)
         self.assertIn("2 variants observed in both sources", result)
         self.assertIn("How the two sources were connected", result)
         self.assertIn("Variant-overlap matrix across both sources", result)
@@ -117,7 +117,7 @@ class GuidedWorkflowTest(unittest.TestCase):
         result = self.run_reviewed(token)
         self.assertIn("3 pooled samples analyzed", result)
         self.assertIn("VCF (single-nucleotide entries converted", result)
-        self.assertIn("Individual-sequence and cross-source analyses (Sprint 2)", result)
+        self.assertIn("Individual-sequence and cross-source analyses", result)
         self.assertNotIn('id="relationships"', result)  # no empty Sprint 2 section
 
     def test_different_reference_label_is_never_forced_together(self):

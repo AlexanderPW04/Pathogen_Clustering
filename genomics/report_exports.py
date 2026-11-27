@@ -238,6 +238,21 @@ def build_workbook(tables, summary_values):
 # ---------------------------------------------------------------------------
 
 PAGE = (8.27, 11.69)  # A4 portrait, inches
+ACCENT = "#0d6b75"     # the website's accent and ink colors (templates/_styles.html)
+HEADING = "#12293f"
+MUTED = "#556270"
+SURFACE_ALT = "#f1f5f8"
+
+
+def page_frame(figure, title, number):
+    """The thin header band, running title, and footer with the page number on every page."""
+
+    figure.patches.append(plt.Rectangle((0, 0.985), 1, 0.015, transform=figure.transFigure, color=ACCENT,
+                                        figure=figure))
+    figure.text(0.07, 0.955, title, fontsize=13, fontweight="bold", color=HEADING)
+    figure.text(0.07, 0.03, "Integrated Genomic Surveillance · prototype screening output; see limitations.",
+                fontsize=7, color=MUTED)
+    figure.text(0.93, 0.03, f"Page {number}", fontsize=7, color=MUTED, ha="right")
 
 
 class Page:
@@ -248,15 +263,48 @@ class Page:
         self.title = title
         self.figure = None
         self.y = 0
+        self.number = 0
         self.new()
 
     def new(self):
         if self.figure is not None:
             self.finish()
+        self.number += 1
         self.figure = plt.figure(figsize=PAGE)
-        self.figure.text(0.07, 0.955, self.title, fontsize=14, fontweight="bold", color="#173f5f")
-        self.figure.text(0.07, 0.03, "Prototype screening output; see limitations.", fontsize=7, color="#52606d")
+        page_frame(self.figure, self.title, self.number)
         self.y = 0.92
+
+    def heading(self, text):
+        """A section heading with a short rule, kept with at least two lines of what follows."""
+
+        if self.y < 0.14:
+            self.new()
+        self.y -= 0.006
+        self.write(text, size=11, bold=True, gap=0.002)
+        self.figure.add_artist(plt.Line2D([0.07, 0.17], [self.y + 0.002, self.y + 0.002], color=ACCENT,
+                                          linewidth=1.2, transform=self.figure.transFigure))
+        self.y -= 0.006
+
+    def metrics(self, cards):
+        """Up to four headline numbers per row in light boxes (the same values as the website)."""
+
+        for start in range(0, len(cards), 4):
+            row = cards[start:start + 4]
+            if self.y < 0.16:
+                self.new()
+            width = 0.86 / 4
+            for index, card in enumerate(row):
+                left = 0.07 + index * width
+                self.figure.patches.append(plt.Rectangle((left, self.y - 0.062), width - 0.012, 0.062,
+                                                         transform=self.figure.transFigure, color=SURFACE_ALT,
+                                                         figure=self.figure))
+                self.figure.text(left + 0.01, self.y - 0.012, card["value"], fontsize=15, fontweight="bold",
+                                 color=HEADING, va="top")
+                label = textwrap.wrap(card["label"], 26)[:2]
+                for line_number, line in enumerate(label):
+                    self.figure.text(left + 0.01, self.y - 0.036 - line_number * 0.012, line, fontsize=7.5,
+                                     color=MUTED, va="top")
+            self.y -= 0.075
 
     def write(self, text, size=9, bold=False, indent=0.0, gap=0.004, width=105):
         lines = textwrap.wrap(str(text), width=int(width - indent * 100)) or [""]
@@ -328,34 +376,41 @@ def build_pdf_report(tables, figures, summary):
     with PdfPages(buffer) as pdf:
         page = Page(pdf, "Genomic surveillance analysis report")
         if availability:
-            page.write(f"{availability['title']} · {availability['status']}", size=11, bold=True, gap=0.006)
-        page.write(f"Created {date.today().isoformat()}.", size=8)
+            page.write(f"{availability['title']} · {availability['status']}", size=12, bold=True, gap=0.004)
+            if availability.get("dataset"):
+                page.write("Dataset: " + ", ".join(availability["dataset"]), size=8.5)
+            page.write(f"Methods from project {availability.get('sprints', '')}. Created {date.today().isoformat()}.",
+                       size=8)
+        else:
+            page.write(f"Created {date.today().isoformat()}.", size=8)
         page.write(DISCLAIMER, size=8.5, gap=0.012)
         if availability:
-            page.write("Executive summary", size=11, bold=True)
+            if availability.get("metric_cards"):
+                page.metrics(availability["metric_cards"])
+            page.heading("Executive summary")
             for text in availability["key_metrics"]:
                 page.write("• " + text, indent=0.02)
             page.y -= 0.01
-        page.write("Main findings", size=11, bold=True)
+        page.heading("Main findings")
         for text in (distinct_findings(summary["findings"]) if availability else summary["findings"]):
             page.write("• " + text, indent=0.02)
         page.y -= 0.01
         if availability:
-            page.write("Important limitations", size=11, bold=True)
+            page.heading("Important limitations")
             for text in availability["limitations"]:
                 page.write("• " + text, indent=0.02, size=8.5)
             page.y -= 0.01
             if availability["unavailable"]:
-                page.write("Unavailable or limited analyses", size=11, bold=True)
+                page.heading("Unavailable or limited analyses")
                 for row in availability["unavailable"]:
                     page.write(f"{row['Analysis']} ({row['Status']}): {row['Reason']}", indent=0.02, size=8)
                 page.y -= 0.01
             if availability["denominators"]:
-                page.write("What each count means", size=11, bold=True)
+                page.heading("What each count means")
                 for row in availability["denominators"]:
                     page.write(f"{row['label']}: {row['value']:,}. {row['definition']}", indent=0.02, size=8)
                 page.y -= 0.01
-        page.write("Dataset", size=11, bold=True)
+        page.heading("Dataset")
         for line in dataset_lines(tables, summary):
             page.write(line, indent=0.02)
         page.y -= 0.01
@@ -365,7 +420,7 @@ def build_pdf_report(tables, figures, summary):
             for row in rows:
                 page.write(f"{row['Status']} — {row['Analysis']}: {row['Reason']}", indent=0.02, size=8.5)
             page.y -= 0.01
-        page.write("What ran (methods and results)", size=11, bold=True)
+        page.heading("What ran (methods and results)")
         for line in methods_lines(summary):
             page.write(line, indent=0.02, size=8.5)
         page.y -= 0.01
@@ -374,14 +429,14 @@ def build_pdf_report(tables, figures, summary):
             changes = provenance[provenance["Decided_By"].isin(["User", "User confirmed",
                                                                  "Importer (user-confirmed minimum)"])]
             if len(changes):
-                page.write("Import choices confirmed by the user", size=11, bold=True)
+                page.heading("Import choices confirmed by the user")
                 for row in changes.drop_duplicates(["File", "Item", "Transformation"]).head(30).to_dict("records"):
                     page.write(f"{row['File']}: {row['Item']} — {row['Source']}"
                                + (f" ({row['Transformation']})" if isinstance(row["Transformation"], str)
                                   and row["Transformation"] else ""),
                                indent=0.02, size=8)
                 page.y -= 0.01
-        page.write("Detailed limitations by analysis", size=11, bold=True)
+        page.heading("Detailed limitations by analysis")
         for section in NOTE_SECTIONS:
             for text in summary["notes"].get(section, [])[:4 if availability else 6]:
                 page.write("• " + text, indent=0.02, size=8)
@@ -401,7 +456,8 @@ def build_pdf_report(tables, figures, summary):
             height, width = image.shape[:2]
             size = PAGE if width / height < 1.5 else (PAGE[1], PAGE[0])  # wide figures get a landscape page
             canvas = plt.figure(figsize=size)
-            canvas.text(0.07, 0.955, figure["title"], fontsize=13, fontweight="bold", color="#173f5f")
+            page.number += 1
+            page_frame(canvas, figure["title"], page.number)
             box_width = 0.86
             box_height = min(0.72, box_width * height / width * size[0] / size[1])
             axis = canvas.add_axes([0.07, 0.93 - box_height, box_width, box_height])

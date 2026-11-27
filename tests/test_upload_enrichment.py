@@ -97,7 +97,7 @@ class UploadEnrichmentTest(unittest.TestCase):
     # Toggle OFF ---------------------------------------------------------------------------
     def test_toggle_off_keeps_the_normal_workflow(self):
         home = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Use PubTator + Claude AI to find missing or more precise sample information", home)
+        self.assertIn("Search publications for missing or more precise collection dates and locations", home)
         self.assertRegex(home, r'name="enrich" id="enrich" >')  # unchecked by default
         page, token = self.review([upload(INTEGRATED, name) for name in ALL_INTEGRATED])
         self.assertIn(">Run analysis</button>", page)
@@ -115,15 +115,15 @@ class UploadEnrichmentTest(unittest.TestCase):
         live.assert_not_called()
         self.assertTrue(staged_item(token)["enrich"])
         self.assertIn("10 of 14 samples</strong> have collection details", page)
-        self.assertIn("State-only location: 1", page)
+        self.assertIn("state-only location (1)", page)
         self.assertIn("Find and Check Publications", page)
         self.assertIn("Skip enrichment and run analysis", page)
-        self.assertIn("Nothing has been sent anywhere yet", page)
+        self.assertIn("Nothing has been sent yet", page)
 
     # Combined (the synthetic integrated example) ---------------------------------------
     def test_integrated_example_with_enrichment_end_to_end(self):
         page, token = self.enrichment_example()
-        self.assertIn("SYNTHETIC offline demonstration", page)
+        self.assertIn("SYNTHETIC demonstration", page)
         self.assertIn("Metadata that could be improved", page)
         found = self.client.post("/literature/find", data={"token": token}).get_data(as_text=True)
         self.assertIn("Direct sample links:</strong> 1", found)
@@ -135,7 +135,7 @@ class UploadEnrichmentTest(unittest.TestCase):
         result = self.post("/enrich/run", {"token": token, **{f"review_{fact}": "approve" for fact in approvable}})
         self.assertIn('id="enrichment-report"', result)
         self.assertIn("Approved:</strong> 9", result)
-        self.assertIn("Sprint 4 metadata enrichment was enabled: 9 of 9 proposed improvement(s) approved", result)
+        self.assertIn("Sample information improved from publications: 9 of 9 proposed improvement(s) approved", result)
         self.assertIn("Newly meets all screening criteria", result)
         comparison = self.download(result, "cross_source_comparison.csv").set_index("Variant_Key")
         self.assertAlmostEqual(comparison.loc["SYNREF.1:15:T>C", "Nearest_Km_Between_Carriers"], 2.495, places=2)
@@ -249,7 +249,7 @@ class UploadEnrichmentTest(unittest.TestCase):
             page = self.post("/enrich/start", {"token": staged})
             token = token_of(page, 'id="literature"')
             found = self.client.post("/literature/find", data={"token": token}).get_data(as_text=True)
-        self.assertIn("No publication was found", found)
+        self.assertIn("No associated publications found", found)
         self.assertIn("Continue to Genomic Analysis", found)
         result = self.post("/enrich/run", {"token": token, "skip": "1"})
         self.assertIn("Pairwise comparisons:", result)
@@ -292,12 +292,12 @@ class UploadEnrichmentTest(unittest.TestCase):
 
     def test_enrichment_page_navigation_returns_to_the_review(self):
         page, token = self.enrichment_example()
-        # Phase 4A renumbered the steps (3 is now "Review available analyses").
-        self.assertIn("4 · Run · Metadata enrichment (Sprint 4, optional)", page)
+        # The publication review is shown as part of the Review stage.
+        self.assertIn('<span class="step-sub"> · sample information</span>', page)
         staged = literature_view.get_session(token)["staged_token"]
         names = re.findall(r'name="previous_file" value="([^"]+)"', page)
         back = self.client.post("/back", data={"target": "review", "token": staged, "previous_file": names})
-        self.assertIn("Step 2 · Review your dataset", back.get_data(as_text=True))
+        self.assertIn("Review your data</h2>", back.get_data(as_text=True))
 
 
 if __name__ == "__main__":

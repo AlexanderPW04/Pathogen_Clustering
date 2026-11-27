@@ -72,16 +72,16 @@ class ModeUploadTest(unittest.TestCase):
         fasta_block = page[page.index('data-modes="individual combined"'):]
         self.assertIn("hidden", fasta_block[:fasta_block.index(">")])
         self.assertNotIn('name="file_fasta" accept=".fasta,.fa,.fna,.gz" multiple required', page)
-        self.assertIn("<summary>Advanced inputs (optional)</summary>", page)
-        self.assertIn("it does not accept raw FASTQ reads or call variants", page)
+        self.assertIn("<summary>More optional files</summary>", page)
+        self.assertIn("Raw FASTQ reads are not accepted", page)
         self.assertIn("same verified reference", page)
-        self.assertIn("Kept but not uploaded in this mode", page)  # the switching script
+        self.assertIn("Kept but not uploaded for this data type", page)  # the switching script
 
     def test_required_and_optional_status_per_mode(self):
         status = {field["role"]: field["modes"] for field in UPLOAD_FIELDS}
         self.assertEqual(status["fasta"], {"individual": "required", "combined": "required"})
         self.assertEqual(status["metadata"], {"individual": "required", "combined": "required"})
-        self.assertEqual(status["reference"], {"individual": "optional", "pooled": "optional", "combined": "required"})
+        self.assertEqual(status["reference"], {"individual": "optional", "pooled": "recommended", "combined": "required"})
         self.assertEqual(status["snv"], {"pooled": "required", "combined": "required"})
         for role in ["pooled_metadata", "positions", "masked_sites", "signatures"]:
             self.assertEqual(status[role], {"pooled": "optional", "combined": "optional"})
@@ -107,13 +107,13 @@ class ModeUploadTest(unittest.TestCase):
                                   file_metadata=example("synthetic_individual_metadata.csv"))
         self.assertEqual(page.count("Your choice"), 2)
         self.assertIn("uploaded as: Individual sequences (FASTA)", page)
-        self.assertIn("Detected analysis:</strong> Individual sequences (Sprint 2)", page)
-        self.assertIn("the files support it", page)
+        self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
+        self.assertIn("Ready to analyze", page)
         self.assertIn("5 sample IDs", page)
         self.assertNotIn("disabled>Run analysis", page)
         result = self.run_reviewed(token)
         self.assertIn("Pairwise comparisons:</strong> 6", result)
-        self.assertIn("Individual Pathogen Sequences — Sprint 2", result)
+        self.assertIn("Individual Pathogen Sequences", result)
 
     def test_individual_with_the_optional_reference(self):
         page, token = self.review("individual", file_fasta=example("synthetic_individual_sequences.fasta"),
@@ -126,7 +126,7 @@ class ModeUploadTest(unittest.TestCase):
     # Pooled (Sprint 3) ---------------------------------------------------------------
     def test_pooled_required_only_and_with_optional_files(self):
         page, token = self.review("pooled", file_snv=example("synthetic_pooled_snvs.csv"))
-        self.assertIn("Detected analysis:</strong> Pooled sequencing results (Sprint 3 + 5)", page)
+        self.assertIn("recognized as <strong>pooled sequencing data</strong>", page)
         result = self.run_reviewed(token)
         self.assertIn("9 pooled samples analyzed", result)
         self.assertIn("Exploratory alternative", result)  # no A/C/G/T counts: not the paper's PCoA
@@ -150,7 +150,7 @@ class ModeUploadTest(unittest.TestCase):
                                   file_reference=example("synthetic_reference.fasta"),
                                   file_snv=example("synthetic_pooled_snvs.csv"),
                                   file_positions=example("synthetic_pooled_base_counts.csv"))
-        self.assertIn("Detected analysis:</strong> Combined (Sprint 2 + 3 + 5)", page)
+        self.assertIn("recognized as <strong>individual and pooled data</strong>", page)
         result = self.run_reviewed(token)
         self.assertIn("2 variants observed in both sources", result)
         self.assertIn('id="shared-variant-example"', result)
@@ -190,7 +190,7 @@ class ModeUploadTest(unittest.TestCase):
                                   file_metadata=example("synthetic_individual_metadata.csv"))
         self.assertIn("Detected</span>", page)
         self.assertIn("Your choice", page)
-        self.assertIn("Detected analysis:</strong> Individual sequences (Sprint 2)", page)
+        self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
 
 
 if __name__ == "__main__":

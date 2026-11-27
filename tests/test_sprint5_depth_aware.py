@@ -204,7 +204,7 @@ class WebWorkflowTest(unittest.TestCase):
         _, page, download_id = self.upload([self.example("synthetic_pooled_snvs.csv"),
                                             self.example("synthetic_pooled_base_counts.csv"),
                                             self.example("synthetic_reference.fasta")])
-        self.assertIn("Sequencing Quality and Uncertainty", page)
+        self.assertIn("Sequencing Quality</h2>", page)
         self.assertIn("Observations with calculated uncertainty", page)
         self.assertNotIn("could not be drawn", page)
         evidence = self.download(download_id, "sprint5_vaf_observations.csv")
@@ -228,7 +228,7 @@ class WebWorkflowTest(unittest.TestCase):
              self.example("synthetic_reference.fasta"), self.example("synthetic_pooled_snvs.csv"),
              self.example("synthetic_pooled_base_counts.csv")], mode="combined")
         self.assertIn("Sequencing Uncertainty and Variant Frequency", page)
-        self.assertIn("Individual Sequence Relationships", page)
+        self.assertIn("Sample Relationships", page)
         self.download(download_id, "cross_source_comparison.csv")
         self.download(download_id, "pairwise_distances.csv")
         self.download(download_id, "sprint5_vaf_observations.csv")
@@ -301,7 +301,7 @@ class WebWorkflowTest(unittest.TestCase):
     def test_published_workbook(self):
         path = Path(os.environ["FONTENELE_MMC2"])
         _, page, download_id = self.upload([(path.name, path.read_bytes())])
-        self.assertIn("Sprint 5 — Depth-Aware Variant Analysis", page)
+        self.assertIn("Sequencing Quality</h2>", page)
         self.assertIn("reconstructed for 7973 observation(s)", page)
         self.assertNotIn("could not be drawn", page)
         evidence = self.download(download_id, "sprint5_vaf_observations.csv")

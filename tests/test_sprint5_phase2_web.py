@@ -113,7 +113,7 @@ class Phase2WebTest(unittest.TestCase):
         self.assertTrue(evidence.loc[evidence["Sample_ID"].eq("WW_SINGLE"), "Rho"].isna().all())
         self.download(download_id, "replicate_concordance.png")
         self.download(download_id, "uncertainty_models.png")
-        self.assertIn("Overdispersion calibration (Sprint 5 Phase 2)", text)
+        self.assertIn("Overdispersion calibration", text)
 
     def test_no_replicates_shows_the_required_statement(self):
         _, page, download_id = self.upload([self.example("synthetic_pooled_snvs.csv"),
@@ -174,7 +174,7 @@ class Phase2WebTest(unittest.TestCase):
              self.example("synthetic_reference.fasta"), self.example("synthetic_pooled_snvs.csv"),
              self.example("synthetic_pooled_base_counts.csv")], mode="combined")
         self.assertIn("Sequencing Uncertainty and Variant Frequency", page)
-        self.assertIn("Individual Sequence Relationships", page)
+        self.assertIn("Sample Relationships", page)
         self.download(download_id, "cross_source_comparison.csv")
         self.download(download_id, "sprint5_uncertainty_models.csv")
 

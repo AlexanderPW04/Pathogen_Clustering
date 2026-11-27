@@ -5,317 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Integrated Genomic Surveillance</title>
   {% if refresh_url %}<meta http-equiv="refresh" content="3;url={{ refresh_url }}">{% endif %}
-  <style>
-    :root {
-      --page: #f3f5f7;
-      --surface: #ffffff;
-      --surface-alt: #edf4f8;
-      --border: #d8dee6;
-      --ink: #1f2937;
-      --ink-muted: #52606d;
-      --heading: #173f5f;
-      --accent: #1f5f8b;
-      --accent-soft: #e3eef6;
-      --individual: #1baf7a;
-      --pooled: #2a78d6;
-      --warn-bg: #fff8e6;
-      --warn-border: #e6c77a;
-      --error-bg: #fff1f1;
-      --error-border: #cf5b5b;
-      --error-ink: #7f1d1d;
-      --good-ink: #0f5d3a;
-      --good-bg: #e7f6ee;
-      --sprint4: #8a4fbf;
-    }
-    * { box-sizing: border-box; }
-    body { background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.5; margin: 0; }
-    main { margin: 1.25rem auto 2rem; max-width: 1120px; padding: 0 1rem; }
-    header.page { margin-bottom: 1rem; }
-    h1, h2, h3 { color: var(--heading); line-height: 1.25; }
-    h1 { margin: 0 0 0.25rem; font-size: 1.7rem; }
-    h2 { margin-top: 0; font-size: 1.3rem; }
-    h3 { font-size: 1.02rem; margin: 1.25rem 0 0.4rem; }
-    section, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 1rem; padding: 1.15rem 1.25rem; overflow-wrap: anywhere; }
-    .lead { color: var(--ink-muted); margin: 0.2rem 0 0.75rem; max-width: 70rem; }
-    .steps { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0.75rem 0 0; padding: 0; }
-    .steps li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--ink-muted); font-size: 0.8rem; padding: 0.15rem 0.7rem; }
-    @media (max-width: 600px) { .steps li:not([aria-current]) { display: none; } }  /* phones: only the current step */
-    .steps li[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: bold; }
-    .grid-2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-    form { display: grid; gap: 0.9rem; }
-    fieldset { border: 1px solid #c6d2dc; border-radius: 8px; display: grid; gap: 0.5rem; margin: 0; padding: 0.9rem 1rem; }
-    legend { color: var(--heading); font-weight: bold; padding: 0 0.35rem; }
-    label { display: grid; font-weight: bold; gap: 0.3rem; }
-    input, button, select { font: inherit; padding: 0.55rem 0.65rem; }
-    input[type="number"], input[type="text"], select { border: 1px solid #b8c4cf; border-radius: 6px; width: 100%; }
-    td select { min-width: 15rem; }
-    input[type="checkbox"], input[type="radio"] { width: auto; }
-    input[type="file"] { background: var(--surface-alt); border: 2px dashed #9fb3c4; border-radius: 8px; padding: 1.1rem; width: 100%; }
-    button { background: var(--accent); border: 0; border-radius: 6px; color: white; cursor: pointer; font-weight: bold; }
-    button.secondary { background: var(--surface); border: 1px solid var(--accent); color: var(--accent); }
-    button.big { font-size: 1.05rem; padding: 0.8rem 1rem; }
-    button:disabled { background: #9aa8b4; cursor: not-allowed; }
-    .button-row { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); white-space: pre-wrap; }
-    .synthetic-note, .warn { background: var(--warn-bg); border-color: var(--warn-border); }
-    .note, .help { color: var(--ink-muted); }
-    .help { display: block; font-size: 0.88rem; font-weight: normal; }
-    .purpose { color: var(--ink-muted); margin-top: -0.25rem; }
-    .cluster { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 0.75rem; }
-    .summary-grid { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 0.5rem 0 0.75rem; }
-    .summary-grid p { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; margin: 0; padding: 0.6rem 0.75rem; }
-    .summary-grid p.stat { font-size: 1.15rem; font-weight: 600; }
-    .summary-grid p.stat strong { color: var(--ink-muted); display: block; font-size: 0.8rem; font-weight: 600; }
-    .summary-grid p.stat .detail { color: var(--ink-muted); display: block; font-size: 0.82rem; font-weight: normal; }
-    .summary-grid p.na { background: var(--surface); border-style: dashed; color: var(--ink-muted); font-size: 0.95rem; font-style: italic; }
-    details summary { cursor: pointer; font-weight: bold; }
-    details.about { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 1rem; padding: 0.75rem 1.25rem; }
-    nav.sections { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 1rem; padding: 0.6rem 1rem; position: sticky; top: 0; z-index: 2; }
-    nav.sections a { color: var(--accent); font-weight: bold; text-decoration: none; }
-    nav.sections a.sub { font-weight: normal; }
-    nav.sections a.sub::before { color: var(--ink-muted); content: "› "; }
-    nav.sections a.na { color: var(--ink-muted); font-weight: normal; }
-    .review-status { border-left: 6px solid var(--good-ink); border-radius: 8px; margin: 0.5rem 0 1rem; padding: 0.5rem 0.9rem; }
-    .review-status.ready { background: var(--good-bg); }
-    .review-status.needs { background: var(--error-bg); border-left-color: var(--error-border); }
-    .review-status p, .review-status h3 { margin: 0.25rem 0; }
-    figure { margin: 1rem 0; }
-    figure img { border: 1px solid var(--border); border-radius: 8px; height: auto; max-width: 100%; }
-    .wide-figure img { max-width: none; }
-    figcaption { color: var(--ink-muted); font-size: 0.9rem; max-width: 62rem; }
-    .scroll { overflow-x: auto; overflow-wrap: normal; }
-    .scroll th, .scroll td { min-width: 5.5rem; }
-    table { border-collapse: collapse; font-size: 0.85rem; width: 100%; }
-    th, td { border-bottom: 1px solid var(--border); padding: 0.35rem 0.4rem; text-align: left; vertical-align: top; }
-    th { background: var(--surface-alt); }
-    .notes li { color: var(--ink-muted); }
-    .unavailable { background: var(--surface-alt); border-left: 4px solid var(--ink-muted); padding: 0.5rem 0.75rem; }
-    .uncertainty-panel { border: 1px solid var(--surface-alt); border-left: 4px solid var(--ink-muted); padding: 0.5rem 0.9rem; margin: 0.75rem 0; }
-    .uncertainty-panel h3 { margin-top: 0.25rem; }
-    .downloads { columns: 2 260px; }
-    .section-downloads { font-size: 0.9rem; }
-    .steps3 { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0.6rem 0 1rem; padding: 0; }
-    .steps3 li { background: var(--surface-alt); border-radius: 999px; color: var(--ink-muted); font-size: 0.9rem; padding: 0.25rem 0.8rem; }
-    .steps3 li b { margin-right: 0.25rem; }
-    .steps3 li[aria-current] { background: var(--heading); color: #fff; font-weight: 600; }
-    .conclusion { background: var(--surface-alt); border-left: 5px solid var(--heading); border-radius: 8px; margin: 0.5rem 0 0.8rem; padding: 0.7rem 1rem; }
-    .conclusion p { font-size: 1.08rem; margin: 0 0 0.3rem; }
-    .why { margin: 0.3rem 0 0; padding-left: 1.1rem; }
-    .why li { margin: 0.1rem 0; }
-    .conclusion .scope { color: var(--ink-muted); font-size: 0.9rem; margin: 0 0 0.2rem; }
-    .conclusion .claude-line { font-size: 1rem; }
-    .conclusion:focus { outline: none; }
-    .pub-heading { margin: 0.6rem 0 0.4rem; }
-    .pub-card { border: 1px solid var(--border); border-left: 5px solid var(--sprint4); border-radius: 8px; margin: 0 0 0.6rem; padding: 0.55rem 0.8rem; }
-    .pub-title { font-weight: bold; margin: 0 0 0.4rem; }
-    .pub-title .help { display: inline; font-weight: normal; margin-left: 0.35rem; }
-    .pub-status { display: grid; gap: 0.4rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0 0 0.35rem; }
-    .pub-status div { background: var(--surface-alt); border-radius: 6px; padding: 0.3rem 0.5rem; }
-    .pub-status dt { color: var(--ink-muted); font-size: 0.8rem; }
-    .pub-status dd { font-weight: bold; margin: 0; }
-    .pub-status dd .help { display: inline; font-weight: normal; }
-    .pub-status dd.yes { color: var(--good-ink); }
-    .pub-status dd.open { font-style: italic; }
-    .pub-details p { margin: 0.3rem 0; }
-    .stage-strip { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 0.4rem 0 0.8rem; padding: 0; }
-    .stage-strip li { border-radius: 6px; font-size: 0.82rem; padding: 0.15rem 0.55rem; }
-    .stage-strip li.done { background: var(--good-bg); color: var(--good-ink); }
-    .stage-strip li.failed { background: var(--error-bg); color: var(--error-ink); }
-    .stage-strip li.skipped, .stage-strip li.running { background: #eef0f2; color: var(--ink-muted); }
-    .action-bar { align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; bottom: 0.5rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; padding: 0.55rem 0.8rem; position: sticky; z-index: 5; }
-    #working { align-items: flex-start; background: var(--heading); border-radius: 8px; bottom: 1rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); color: #fff; display: flex; gap: 0.75rem; left: 50%; max-width: min(40rem, 92vw); padding: 0.75rem 1rem; position: fixed; transform: translateX(-50%); z-index: 20; }
-    #working[hidden] { display: none; }
-    #working p { margin: 0.1rem 0; }
-    #working .working-help { font-size: 0.85rem; opacity: 0.9; }
-    .spinner { animation: spin 1s linear infinite; border: 3px solid rgba(255, 255, 255, 0.35); border-radius: 50%; border-top-color: #fff; flex: 0 0 auto; height: 1.3rem; margin-top: 0.15rem; width: 1.3rem; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: rgba(255, 255, 255, 0.35); } }
-    .is-busy { cursor: progress; opacity: 0.55; }
-    .report-status { display: block; font-size: 0.9rem; margin-top: 0.3rem; }
-    .report-status.failed { color: var(--error-ink); }
-    .action-bar .help { flex: 1 1 14rem; margin: 0; }
-    .action-bar form { margin: 0; }
-    @media (max-width: 640px) { .action-bar .help { display: none; } .action-bar button { padding: 0.4rem 0.6rem; } }
-    .badge { border-radius: 999px; display: inline-block; font-size: 0.8rem; font-weight: bold; padding: 0.05rem 0.55rem; white-space: nowrap; }
-    .badge.run, .badge.will-run, .badge.completed { background: var(--good-bg); color: var(--good-ink); }
-    .badge.limited, .badge.not-evaluable, .badge.partly-completed { background: var(--warn-bg); color: #6b4a00; }
-    .badge.skipped, .badge.unavailable, .badge.refused { background: #eef0f2; color: var(--ink-muted); }
-    .badge.unavailable { border-left: 0; padding: 0.05rem 0.55rem; }
-    .badge.level { background: transparent; border: 1px solid currentColor; color: var(--ink-muted); font-weight: normal; }
-    .badge.level.required { color: var(--error-ink); }
-    .badge.needs { background: var(--error-bg); color: var(--error-ink); }
-    .badge.available { background: var(--good-bg); color: var(--good-ink); }
-    .downloads-bar { border-left: 6px solid var(--accent); }
-    .downloads-bar p { margin: 0.2rem 0; }
-    .badge.partially-available { background: var(--warn-bg); color: #6b4a00; }
-    .badge.experimental { background: var(--accent-soft); color: var(--accent); border: 1px dashed currentColor; }
-    details.read-file { border: 1px solid var(--border); border-radius: 8px; margin: 0.5rem 0; padding: 0.4rem 0.8rem; }
-    details.read-file fieldset { border: 0; padding: 0.4rem 0 0.2rem; }
-    .option-row { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; }
-    .option-label { font-weight: bold; min-width: 10rem; }
-    label.inline { display: inline-flex; gap: 0.3rem; align-items: baseline; font-weight: normal; }
-    .swatch { border-radius: 3px; display: inline-block; height: 0.8rem; margin-right: 0.3rem; vertical-align: -0.05rem; width: 0.8rem; }
-    .problems li { color: var(--error-ink); }
-    .warnings li { color: #6b4a00; }
-    .facts dt { font-weight: bold; }
-    .facts dd { margin: 0 0 0.5rem; }
-    .example-card { border: 2px solid var(--accent); }
-    code { background: var(--surface-alt); border-radius: 4px; padding: 0 0.25rem; }
-    .sample-choices { columns: 3 12rem; margin: 0.5rem 0; }
-    .sample-choices label { font-weight: normal; }
-    .review-table td label { font-weight: normal; white-space: nowrap; }
-    .review-table tr.not-approvable td { color: var(--ink-muted); }
-    /* Navigation, how-it-works diagram, upload modes, and progressive results */
-    .toolbar { align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; padding: 0.5rem 0.75rem; }
-    .toolbar form { display: inline-flex; gap: 0; margin: 0; }
-    button.small, a.button-link { font-size: 0.9rem; padding: 0.4rem 0.7rem; }
-    a.button-link { background: var(--surface); border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); display: inline-block; font-weight: bold; text-decoration: none; }
-    a.button-link:hover, button.secondary:hover { background: var(--accent-soft); }
-    .how > details > summary { list-style-position: outside; }
-    .how > details > summary h2 { display: inline; }
-    .flow { display: grid; gap: 0.6rem; margin: 0.75rem 0; }
-    .lane { align-items: stretch; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.6rem; }
-    .lane.s2 { border-left: 6px solid var(--individual); }
-    .lane.s3 { border-left: 6px solid var(--pooled); }
-    .lane.s4 { border-left: 6px dashed var(--sprint4); border-style: dashed; }
-    .lane-title { color: var(--heading); flex-basis: 100%; font-weight: bold; }
-    .box { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; font-size: 0.88rem; padding: 0.35rem 0.55rem; }
-    .box.offline { background: var(--surface); border-style: dashed; color: var(--ink-muted); }
-    .arrow { align-self: center; color: var(--ink-muted); font-weight: bold; }
-    .meet { background: var(--accent-soft); border: 2px solid var(--accent); border-radius: 10px; display: grid; gap: 0.25rem; padding: 0.6rem 0.8rem; }
-    .glossary dt { font-weight: bold; }
-    .glossary dd { color: var(--ink-muted); margin: 0 0 0.4rem; }
-    /* Homepage: three analysis cards, each with a small workflow strip, then the files of the chosen one. */
-    .lead-note { color: var(--ink-muted); font-size: 0.9rem; margin: 0.25rem 0 0; }
-    .step-title { color: var(--heading); font-size: 1.25rem; font-weight: bold; margin: 0 0 0.5rem; padding: 0; }
-    fieldset.modes { border: 0; margin: 0 0 1rem; min-width: 0; padding: 0; }
-    .mode-cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .mode-card { background: var(--surface); border: 2px solid var(--border); border-radius: 10px; border-top-width: 6px; display: grid; gap: 0.35rem; align-content: start; padding: 0.65rem 0.8rem; position: relative; }
-    .mode-card.m-individual { border-top-color: var(--individual); }
-    .mode-card.m-pooled { border-top-color: var(--pooled); }
-    .mode-card.m-combined { border-top-color: var(--accent); }
-    .mode-card label { align-items: center; cursor: pointer; display: flex; flex-wrap: wrap; font-size: 1.05rem; font-weight: bold; gap: 0.25rem 0.45rem; margin: 0; }
-    .mode-card label::after { border-radius: 8px; content: ""; inset: 0; position: absolute; }  /* the whole card selects it */
-    .mode-card input { margin: 0; }
-    .mode-card:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); }
-    .mode-card:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
-    .sprint-chip { border: 1px solid var(--border); border-radius: 999px; color: var(--ink-muted); font-size: 0.75rem; font-weight: normal; padding: 0 0.5rem; white-space: nowrap; }
-    .mode-summary { color: var(--ink-muted); font-size: 0.9rem; margin: 0; }
-    .mini-flow { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.78rem; gap: 0.3rem 0; list-style: none; margin: 0.15rem 0 0; padding: 0; }
-    .mini-flow li { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 5px; padding: 0.05rem 0.4rem; }
-    .mini-flow li + li { margin-left: 1.1rem; position: relative; }
-    .mini-flow li + li::before { color: var(--ink-muted); content: "→"; left: -0.95rem; position: absolute; }
-    .mode-auto { align-items: baseline; display: flex; font-weight: normal; gap: 0.45rem; margin: 0.6rem 0 0; }
-    .mode-hint { background: var(--accent-soft); border-radius: 8px; margin: 0 0 0.5rem; padding: 0.4rem 0.7rem; }
-    .mode-hint[hidden] { display: none; }
-    .field-group { display: grid; gap: 0.5rem; }
-    .field-group > h3 { font-size: 1rem; margin: 0.25rem 0 0; }
-    .field-group.g-individual > h3 { border-left: 5px solid var(--individual); padding-left: 0.45rem; }
-    .field-group.g-pooled > h3 { border-left: 5px solid var(--pooled); padding-left: 0.45rem; }
-    .field-group.g-shared > h3 { border-left: 5px solid var(--accent); padding-left: 0.45rem; }
-    .field-help p { margin: 0.3rem 0; }
-    .field-help details.tech { margin-left: 0.75rem; }
-    .field-help details.tech summary { font-size: 0.85rem; }
-    details.more-detail { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 0.6rem; }
-    details.more-detail > details { margin: 0.4rem 0 0 0.75rem; }
-    .example-choices { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-    .example-choice { display: grid; gap: 0.3rem; align-content: start; }
-    .example-choice p { margin: 0; }
-    @media (max-width: 760px) { .mode-cards { grid-template-columns: 1fr; } }
-    .pathway { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 0.5rem 0; padding: 0; }
-    .pathway li { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 8px; font-size: 0.88rem; padding: 0.3rem 0.55rem; }
-    .pathway li.offline { background: var(--surface); border-style: dashed; border-color: var(--border); color: var(--ink-muted); }
-    .pathway li:not(:last-child)::after { color: var(--ink-muted); content: " →"; }
-    .dot { border-radius: 50%; display: inline-block; height: 0.7rem; margin-right: 0.35rem; width: 0.7rem; }
-    .dot.s2 { background: var(--individual); } .dot.s3 { background: var(--pooled); }
-    .dot.s23 { background: linear-gradient(90deg, var(--individual) 50%, var(--pooled) 50%); }
-    .notice-box { background: var(--accent-soft); border-color: var(--accent); }
-    .mode-banner { background: var(--good-bg); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; }
-    .mode-banner.warn { background: var(--warn-bg); border-color: var(--warn-border); }
-    .mode-banner p { margin: 0.2rem 0; }
-    .sprint-tag { color: var(--ink-muted); font-size: 0.78rem; font-weight: bold; letter-spacing: 0.03em; margin: 0 0 0.2rem; text-transform: uppercase; }
-    .sprint-tag.sprint4 { color: var(--sprint4); }
-    .mini-steps { color: var(--ink-muted); display: flex; flex-wrap: wrap; font-size: 0.88rem; gap: 0.25rem 1.25rem; margin: 0 0 0.75rem; padding-left: 1.2rem; }
-    .figure-title { margin: 0 0 0.4rem; }
-    .badge.origin { background: var(--accent-soft); color: var(--accent); font-weight: normal; white-space: normal; }
-    .finding { color: var(--ink); margin: 0.3rem 0; }
-    details.guide { margin: 0.3rem 0; }
-    details.more { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.5rem; }
-    .findings li { margin-bottom: 0.25rem; }
-    .story { border-left: 6px solid var(--accent); }
-    .story ol li { margin-bottom: 0.4rem; }
-    .back-top { font-size: 0.9rem; margin-bottom: 0; }
-    .nav-label { color: var(--ink-muted); font-weight: bold; }
-    .status-table td { min-width: 9rem; }
-    .enrich-toggle { border-color: var(--sprint4); }
-    .enrich-toggle legend { color: var(--sprint4); }
-    .inline-form { display: inline-block; margin: 0.25rem 0; }
-    .card.pre-analysis { border-left: 6px solid var(--sprint4); }
-    .revisit { align-items: center; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; }
-    .revisit p { margin: 0; }
-    .upload-fields { display: grid; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
-    .upload-fields [hidden] { display: none !important; }  /* the grid style must not reveal hidden fields */
-    .upload-field { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 8px; display: grid; gap: 0.35rem; padding: 0.6rem 0.7rem; }
-    .upload-field input[type="file"] { padding: 0.6rem; }
-    .advanced-inputs { border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.7rem; }
-    .advanced-inputs[open] { display: grid; gap: 0.6rem; }
-    .field-help summary { color: var(--ink-muted); font-size: 0.88rem; font-weight: normal; }
-    section[id], .story, .uncertainty-panel[id] { scroll-margin-top: calc(var(--jump-bar-height, 6rem) + 0.5rem); }
-    @media (max-width: 600px) { main { padding: 0 0.75rem; } section, .card { padding: 0.9rem; } nav.sections { flex-wrap: nowrap; overflow-x: auto; padding: 0.45rem 0.75rem; white-space: nowrap; } .box { font-size: 0.82rem; } }
-    /* Results dashboard: categories that fit what ran, one downloads area, and a print layout. */
-    .overview h2 .badge { font-size: 0.8rem; vertical-align: middle; }
-    .key-metrics { display: grid; gap: 0.3rem 1.75rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); margin: 0.6rem 0 0.5rem; padding-left: 1.1rem; }
-    .key-metrics li { font-weight: 600; }
-    .limits { background: var(--surface-alt); border-left: 4px solid var(--warn-border); border-radius: 8px; margin: 0.75rem 0; padding: 0.1rem 0.9rem 0.2rem; }
-    .limits h3 { margin-top: 0.5rem; }
-    .limits ul { margin: 0.3rem 0 0.4rem; }
-    .unavailable-list { margin: 0.4rem 0; padding-left: 1.1rem; }
-    .unavailable-list li { margin: 0.25rem 0; }
-    .statement { background: var(--surface-alt); border-left: 4px solid var(--ink-muted); border-radius: 6px; margin: 0.5rem 0 0.75rem; padding: 0.5rem 0.75rem; }
-    .where { line-height: 1.9; }
-    .where a { white-space: nowrap; }
-    details.experimental-panel { background: var(--surface); border: 1px dashed var(--border); border-radius: 8px; margin: 1rem 0; padding: 0.5rem 0.9rem; }
-    details.experimental-panel > summary { color: var(--ink-muted); }
-    .download-actions .button-link { font-size: 1rem; margin: 0.2rem 0.3rem 0.2rem 0; }
-    .inline-help { display: inline; }
-    .print-only { display: none; }
-    .badge.not-part-of-this-analysis, .badge.chart-not-shown { background: #eef0f2; color: var(--ink-muted); }
-    @media print {
-      body { background: #fff; color: #000; font-size: 10pt; }
-      main { margin: 0; max-width: none; padding: 0; }
-      .steps, .lead-note, .toolbar, nav.sections, .action-bar, #working, #status, details.legacy, .how, .no-print, details.guide, button, form { display: none !important; }
-      section, .card { border: 0; border-radius: 0; margin: 0 0 0.8rem; padding: 0; }
-      .result-section { border-top: 1px solid #888; padding-top: 0.4rem; }
-      h2 { break-after: avoid; font-size: 14pt; }
-      h3, .figure-title { break-after: avoid; font-size: 11pt; }
-      figure, .summary-grid p, tr, .story, .conclusion, .limits, .statement { break-inside: avoid; }
-      figure img { max-height: 14cm; max-width: 100%; object-fit: contain; }
-      .scroll, .wide-figure { overflow: visible; }
-      .wide-figure img { max-width: 100%; }
-      details:not([open]) { display: none; }
-      details > summary { list-style: none; }
-      details > summary::-webkit-details-marker { display: none; }
-      table { font-size: 8pt; }
-      a { color: inherit; text-decoration: none; }
-      .summary-grid { grid-template-columns: repeat(3, 1fr); }
-      .print-only { display: block; }
-    }
-  </style>
+  {% include "_styles.html" %}
 </head>
 <body>
-  <main>
-    <header class="page">
-      <h1>Integrated Genomic Surveillance</h1>
-      <p class="lead">Analyze individual pathogen sequences, pooled sequencing data, and optional publication-based metadata.</p>
-      <p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} No files yet? <a href="#examples">Try a synthetic example</a>.{% endif %}</p>
-      <ol class="steps" aria-label="Workflow steps">
-        <li {% if step == 1 %}aria-current="step"{% endif %}>1 · Upload files</li>
-        <li {% if step == 2 %}aria-current="step"{% endif %}>2 · Review detected data</li>
-        <li>3 · Review available analyses</li>
-        <li {% if step == 4 %}aria-current="step"{% endif %}>4 · Run · Metadata enrichment (Sprint 4, optional)</li>
-        <li {% if step == 3 %}aria-current="step"{% endif %}>5 · View and download results</li>
+  <header class="page app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M10 6c0 7 12 7 12 13s-12 6-12 7M22 6c0 7-12 7-12 13s12 6 12 7M11.5 10h9M11.5 22h9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <div>
+          <h1>Integrated Genomic Surveillance</h1>
+          <p class="lead">Analyze pathogen sequences, genetic variation, and sequencing evidence to support public health surveillance.</p>
+        </div>
+      </div>
+      {# Four stages; the optional publication review belongs to Review. step: 1 upload, 2 review, 4 publication review, 3 results. #}
+      {% set stage = {1: 1, 2: 2, 4: 2, 3: 4}.get(step, 1) %}
+      <ol class="steps progress" aria-label="Progress">
+        {% for number, label in [(1, 'Upload'), (2, 'Review'), (3, 'Analyze'), (4, 'Results')] %}
+          <li class="{{ 'done' if number < stage else '' }}" {% if number == stage %}aria-current="step"{% endif %}><span class="step-number">{{ number }}</span> {{ label }}{% if number == 2 and step == 4 %}<span class="step-sub"> · sample information</span>{% endif %}</li>
+        {% endfor %}
       </ol>
-    </header>
+      <p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} No data yet? <a href="#examples">Try an example</a>.{% endif %}</p>
+    </div>
+  </header>
+  <main>
 
     {% if step >= 2 %}{% include "_toolbar.html" %}{% endif %}
 
@@ -398,43 +110,69 @@
       </section>
     {% endif %}
 
-    {% if step not in [1, 3] %}{% include "_how_it_works.html" %}{% endif %}
 
-    {% if step == 1 %}{% include "_upload.html" %}{% include "_how_it_works.html" %}{% endif %}
+    {% if step == 1 %}{% include "_upload.html" %}{% endif %}
 
+    {% macro review_actions(r, place) %}
+        <div class="button-row action-bar {{ place }}">
+          <button type="submit" class="secondary">Update review</button>
+          {% if enrich %}
+            <button type="submit" class="secondary" formaction="{{ url_for('run_reviewed') }}" {% if not r.ready %}disabled{% endif %}>Skip enrichment and run analysis</button>
+            <button type="submit" class="big" formaction="{{ url_for('enrich_start') }}" {% if not r.ready %}disabled{% endif %}>Find and Check Publications</button>
+          {% else %}
+            <button type="submit" class="big" formaction="{{ url_for('run_reviewed') }}" {% if not r.ready %}disabled{% endif %}>Run analysis</button>
+          {% endif %}
+        </div>
+      {% endmacro %}
     {% if review %}
       {% set r = review %}
-      <section class="card" id="review">
-        <h2>Step 2 · Review your dataset</h2>
-        {% if mode_check %}
-          <div class="mode-banner {% if mode_check.missing %}warn{% endif %}">
-            <p><strong>Detected analysis:</strong> {{ mode_check.detected }}</p>
-            {% if mode_check.intended %}<p><strong>You chose:</strong> {{ mode_check.intended }}{% if not mode_check.missing %} — the files support it.{% endif %}</p>{% endif %}
-            {% if mode_check.missing %}<p>For that choice these files were not found: {{ mode_check.missing|join(', ') }}. The analyses below will run with the files that were found; add the missing files with <em>Back to upload</em> if you need them.</p>{% endif %}
-          </div>
-        {% endif %}
-        <div class="review-status {{ 'ready' if r.ready else 'needs' }}" id="review-status">
-          {% if r.problems %}
-            <h3>Required information to fix before running</h3>
-            <ul class="problems">{% for item in r.problems %}<li>{{ item }}</li>{% endfor %}</ul>
-            <p class="help">Change the roles or choices below and press <em>Update review</em>, or go <em>Back to upload</em> to add or replace files.</p>
-          {% elif r.ready %}
-            <p><strong>Ready to run.</strong> {{ r.files|length }} file{{ 's' if r.files|length != 1 }} recognized.{% if r.warnings %} {{ r.warnings|length }} note{{ 's' if r.warnings|length != 1 }} about optional information {{ 'is' if r.warnings|length == 1 else 'are' }} <a href="#review-notes">listed below</a>; each limits only the analyses it names.{% endif %} <a href="#run-analysis">Go to Run analysis ↓</a></p>
-          {% endif %}
-          <p class="help">On this page: 1. Files recognized · 2. Fields and sample metadata · 3. <a href="#analysis-readiness">Analyses these data support</a> · 4. <a href="#run-analysis">Run analysis</a></p>
-        </div>
-        <p class="note">Check what each file was recognized as. Change a role or choose a column wherever the evidence was not decisive; nothing is guessed silently. Press <em>Update review</em> after changes, check <a href="#analysis-readiness">Step 3</a>, then <em>Run analysis</em>.</p>
+      <section class="panel" id="review" aria-labelledby="review-title">
         <form method="post" action="{{ url_for('review_upload') }}" enctype="multipart/form-data">
           <input type="hidden" name="token" value="{{ token }}">
           <input type="hidden" name="intended_mode" value="{{ intended_mode }}">
-          <h3>1. Files recognized</h3>
-          <div class="scroll"><table>
-            <thead><tr><th>File</th><th>Detected content</th><th>Records</th><th>Role</th><th>Evidence and notes</th></tr></thead>
+          <h2 id="review-title">Review your data</h2>
+          <div class="review-status {{ 'ready' if r.ready else 'needs' }}" id="review-status">
+            {% if r.problems %}
+              <h3>Some information needs your attention</h3>
+              <ul class="problems">{% for item in r.problems %}<li>{{ item }}</li>{% endfor %}</ul>
+              <p class="help">Fix the items below and press <em>Update review</em>, or go <em>Back to upload</em> to add or replace files.</p>
+            {% elif r.ready %}
+              <h3>Ready to analyze</h3>
+              <p>{{ r.files|length }} file{{ 's' if r.files|length != 1 }} recognized{% if mode_check %} as <strong>{{ (mode_check.detected|plain)[:1]|lower }}{{ (mode_check.detected|plain)[1:] }}</strong>{% endif %}.{% if r.warnings %} {{ r.warnings|length }} note{{ 's' if r.warnings|length != 1 }} about optional information {{ 'is' if r.warnings|length == 1 else 'are' }} <a href="#review-notes">listed below</a>.{% endif %}</p>
+            {% endif %}
+            {% if mode_check and mode_check.missing %}<p class="warnings">You chose {{ (mode_check.intended|plain)[:1]|lower }}{{ (mode_check.intended|plain)[1:] }}, but these files were not found: {{ mode_check.missing|join(', ') }}. The analysis will use the files that were found.</p>{% endif %}
+          </div>
+          {% if r.pathogen_needed is defined and r.pathogen_needed %}
+            <label class="field-callout">Pathogen of all individual sequences
+              <input type="text" name="declared_pathogen" value="{{ declared_pathogen }}" maxlength="120" placeholder="for example SARS-CoV-2">
+              <span class="help">The files do not state the pathogen, and sequences are aligned only within one pathogen.</span>
+            </label>
+          {% endif %}
+          {% set snv_records = namespace(total=0) %}
+          {% for entry in r.files %}{% if entry.role == 'snv' and entry.info.records %}{% set snv_records.total = snv_records.total + entry.info.records|int %}{% endif %}{% endfor %}
+          <div class="metric-row recognition" aria-label="What was recognized">
+            <div class="metric"><span class="metric-value">{{ r.files|length }}</span><span class="metric-label">files recognized</span></div>
+            {% if r.individual_ids %}<div class="metric"><span class="metric-value">{{ r.individual_ids|length }}</span><span class="metric-label">individual sequences</span></div>{% endif %}
+            {% if r.pooled_ids %}<div class="metric"><span class="metric-value">{{ r.pooled_ids|length }}</span><span class="metric-label">pooled samples</span></div>{% endif %}
+            {% if snv_records.total %}<div class="metric"><span class="metric-value">{{ '{:,}'.format(snv_records.total) }}</span><span class="metric-label">variant records</span></div>{% endif %}
+            <div class="metric"><span class="metric-value small">{{ r.reference.id if r.reference else 'None' }}</span><span class="metric-label">{% if r.reference %}reference genome ({{ '{:,}'.format(r.reference.length) }} bases){% else %}reference genome uploaded{% endif %}</span></div>
+            {% for row in r.completeness or [] %}<div class="metric"><span class="metric-value small">{{ row.With_Collection_Date }} of {{ row.Samples }}</span><span class="metric-label">{{ row.Source|lower }} with a collection date</span></div>{% endfor %}
+          </div>
+          {{ review_actions(r, 'top-actions') }}
+
+          <h3>Files recognized</h3>
+          <div class="scroll"><table class="files-table">
+            <thead><tr><th>File</th><th>Recognized as</th><th>Records</th><th>Role</th></tr></thead>
             <tbody>
             {% for entry in r.files %}{% set info = entry.info %}
               <tr>
                 <td><strong>{{ info.name }}</strong>{% if info.declared_role %}<br><span class="help">uploaded as: {{ role_labels[info.declared_role] }}</span>{% endif %}{% if info.compressed %}<br><span class="help">gzip-compressed</span>{% endif %}</td>
-                <td>{{ info.format or info.kind }}</td>
+                <td>{{ info.format or info.kind }}
+                  <details class="cell-details"><summary>Why</summary><p class="help">{{ info.role_evidence }}</p>
+                    {% if info.ids %}<p class="help">IDs: {{ info.ids[:8]|join(', ') }}{% if info.ids|length > 8 %}, … ({{ info.ids|length }} in total){% endif %}</p>{% endif %}
+                    {% if info.reference_ids %}<p class="help">Reference: {{ info.reference_ids|join(', ') }}</p>{% endif %}
+                    {% if info.notes %}<ul class="notes">{% for item in info.notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</details>
+                  {% if info.problems %}<ul class="problems">{% for item in info.problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
                 <td>{{ info.records }}{% if info.ids %}<br><span class="help">{{ info.ids|length }} sample ID{{ 's' if info.ids|length != 1 }}</span>{% endif %}</td>
                 <td>
                   {% if info.refused %}<span class="badge refused">Not accepted</span>
@@ -446,20 +184,25 @@
                     {% if info.role_status == 'clear' %}<span class="badge completed">Detected</span>{% elif info.role_status == 'declared' %}<span class="badge completed">Your choice</span>{% elif info.role_status == 'conflict' %}<span class="badge needs">Conflict — please choose</span>{% else %}<span class="badge needs">Please choose</span>{% endif %}
                   {% endif %}
                 </td>
-                <td>{{ info.role_evidence }}
-                  {% if info.ids %}<br><span class="help">IDs: {{ info.ids[:8]|join(', ') }}{% if info.ids|length > 8 %}, … ({{ info.ids|length }} in total){% endif %}</span>{% endif %}
-                  {% if info.reference_ids %}<br><span class="help">Reference: {{ info.reference_ids|join(', ') }}</span>{% endif %}
-                  {% if info.notes %}<ul class="notes">{% for item in info.notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-                  {% if info.problems %}<ul class="problems">{% for item in info.problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-                </td>
               </tr>
             {% endfor %}
             </tbody>
           </table></div>
 
+          {% for entry in r.files %}{% if entry.info.sheets|length > 1 %}
+            <label>Worksheet to use from {{ entry.info.name }}
+              <select name="sheet_{{ entry.index }}">{% for name in entry.info.sheets %}<option value="{{ name }}" {% if name == entry.info.sheet %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+              <span class="help">Press <em>Update review</em> after changing it.</span></label>
+          {% endif %}{% endfor %}
+
+          {% include "_readiness_step.html" %}
+
+          {% include "_review_import.html" %}
+
           {% for entry in r.files %}{% if entry.matches %}
-            <details {% if entry.problems %}open{% endif %}>
-              <summary>Detected columns in {{ entry.info.name }} ({{ entry.info.columns|length }} columns)</summary>
+            {% set ambiguous = entry.matches|selectattr('status', 'equalto', 'ambiguous')|list %}
+            <details class="more" {% if entry.problems or ambiguous %}open{% endif %}>
+              <summary>Columns used from {{ entry.info.name }}{% if ambiguous %} — {{ ambiguous|length }} to confirm{% endif %}</summary>
               <div class="scroll"><table>
                 <thead><tr><th>Standard field</th><th>Needed for</th><th>Column used</th><th>Evidence</th></tr></thead>
                 <tbody>{% for match in entry.matches %}
@@ -482,119 +225,93 @@
             </details>
           {% endif %}{% endfor %}
 
-          {% for entry in r.files %}{% if entry.info.sheets|length > 1 %}
-            <label>Worksheet to use from {{ entry.info.name }}
-              <select name="sheet_{{ entry.index }}">{% for name in entry.info.sheets %}<option value="{{ name }}" {% if name == entry.info.sheet %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-              <span class="help">Press <em>Update review</em> after changing it.</span></label>
-          {% endif %}{% if entry.info.preview %}
-            {% set source_columns = entry.info.source_columns or entry.info.columns|length %}
-            <details><summary>Preview of {{ entry.info.name }} ({{ entry.info.source_records or entry.info.records }} rows as uploaded{% if source_columns > 10 %}; first 10 of {{ source_columns }} columns{% endif %}{% if entry.info.source_records and entry.info.source_records != entry.info.records %}; {{ entry.info.records }} records after reading the layout{% endif %})</summary>
-              <div class="scroll"><table><thead><tr>{% for name in entry.info.preview[0].keys() %}<th>{{ name }}</th>{% endfor %}</tr></thead>
-                <tbody>{% for row in entry.info.preview %}<tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
-          {% endif %}{% endfor %}
-
-          {% include "_review_import.html" %}
-
-          {% if r.pathogen_needed is defined and r.pathogen_needed %}
-            <label>Pathogen of all individual sequences
-              <input type="text" name="declared_pathogen" value="{{ declared_pathogen }}" maxlength="120" placeholder="for example SARS-CoV-2">
-              <span class="help">The metadata and FASTA descriptions do not state the pathogen. Sequences are aligned only within one pathogen, so state it explicitly; it is recorded as user-stated.</span>
-            </label>
+          {% if r.warnings %}
+            <div id="review-notes" class="notes-box">
+              <h3>Notes about optional information</h3>
+              <ul class="warnings">{% for item in r.warnings %}<li>{{ item }}</li>{% endfor %}</ul>
+            </div>
           {% endif %}
-
-          <h3>Dataset summary</h3>
-          <div class="summary-grid">
-            <p class="stat"><strong>Individual sequences:</strong> {{ r.individual_ids|length if r.individual_ids else 'None uploaded' }}</p>
-            <p class="stat"><strong>Pooled samples:</strong> {{ r.pooled_ids|length if r.pooled_ids else 'None uploaded' }}</p>
-            <p class="stat"><strong>Reference genome:</strong> {{ r.reference.id ~ ' (' ~ r.reference.length ~ ' bases)' if r.reference else 'None uploaded' }}</p>
-          </div>
-          {% if r.individual_ids %}<p class="help"><strong>Individual sample IDs:</strong> {{ r.individual_ids[:15]|join(', ') }}{% if r.individual_ids|length > 15 %}, …{% endif %}</p>{% endif %}
-          {% if r.pooled_ids %}<p class="help"><strong>Pooled sample IDs:</strong> {{ r.pooled_ids[:15]|join(', ') }}{% if r.pooled_ids|length > 15 %}, …{% endif %}</p>{% endif %}
-
-          <details class="more" {% if r.warnings %}open{% endif %}><summary>Reference and metadata details</summary>
-          {% if r.compatibility %}
-            <h3>Reference compatibility</h3>
-            <div class="scroll"><table><thead><tr><th>Source</th><th>Reference</th><th>How it is checked</th></tr></thead>
-              <tbody>{% for row in r.compatibility %}<tr><td>{{ row.Source }}</td><td>{{ row.Reference }}</td><td>{{ row.Status }}</td></tr>{% endfor %}</tbody></table></div>
-          {% endif %}
-
-          {% if r.completeness %}
-            <h3>Metadata available</h3>
-            <div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>With date</th><th>With location</th><th>With coordinates</th><th>Genome coverage</th></tr></thead>
-              <tbody>{% for row in r.completeness %}<tr><td>{{ row.Source }}</td><td>{{ row.Samples }}</td><td>{{ row.With_Collection_Date }}</td><td>{{ row.With_Location }}</td><td>{{ row.With_Coordinates }}</td><td>{{ row.With_Genome_Coverage }}</td></tr>{% endfor %}</tbody></table></div>
-          {% endif %}
-          {% if r.annotation_notes %}<ul class="notes">{% for item in r.annotation_notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-          </details>
           {% if r.location_conflicts %}<h3>Location values to review</h3><ul class="warnings">{% for item in r.location_conflicts[:20] %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
 
-          {% if r.readiness %}{% set rd = r.readiness %}
-            <h3 id="readiness">Metadata readiness for: {{ rd.mode_label }}</h3>
-            <p class="purpose">Fields are checked against what <em>this</em> analysis needs. <strong>Required</strong>: the analysis cannot run without it. <strong>Recommended</strong>: one named step is limited or unavailable without it. <strong>Optional</strong>: context or extra precision. Missing values are never filled in, set to zero, or given coordinates.</p>
-            {% if rd.blocking %}<p class="problems"><strong>Required information missing:</strong> {{ rd.blocking|join('; ') }}. The analysis cannot start without it; the fix is listed under "Required information to fix before running".</p>{% endif %}
-            {% if rd.partial %}<p class="warnings"><strong>Required for one analysis:</strong> {{ rd.partial|join('; ') }}. Everything else can still run.</p>{% endif %}
-            {% if not rd.blocking and not rd.partial %}<p class="stat"><strong>All required fields were found.</strong> You can run the analysis{% if rd.counts.Recommended or rd.counts.Optional %}; the gaps below limit only the calculations they name{% endif %}.</p>{% endif %}
-            <details class="more" {% if rd.blocking %}open{% endif %}><summary>Field-by-field check ({{ rd.rows|length }} fields)</summary>
-            <div class="scroll"><table><thead><tr><th>Level</th><th>Field</th><th>Status</th><th>What was found</th><th>Used for</th>{% if enrich %}<th>Could Sprint 4 help?</th>{% endif %}</tr></thead>
-              <tbody>{% for row in rd.rows %}<tr><td><span class="badge level {{ row.Level|lower }}">{{ row.Level }}</span></td><td>{{ row.Field }}{% if rd.mode == 'combined' %}<br><span class="help">{{ row.Source }}</span>{% endif %}</td><td><span class="badge {{ row.Tone }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td><td>{{ row.Used_For }}</td>{% if enrich %}<td>{% if row.Sprint4 %}{{ 'Possibly. ' if row.Sprint4_Possible }}{{ row.Sprint4 }}{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
-            </details>
-            {% if rd.kept_columns %}<p class="help"><strong>Other columns kept unchanged</strong> (carried along, not used in calculations): {{ rd.kept_columns[:20]|join(', ') }}{% if rd.kept_columns|length > 20 %}, …{% endif %}</p>{% endif %}
-            {% if rd.consequences %}<h3>What the missing or imprecise information affects</h3><ul class="warnings">{% for item in rd.consequences %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-            {% if rd.enrichable and not enrich %}<p class="help">Optional Sprint 4 enrichment (below) could look in linked publications for: {{ rd.enrichable|join(', ') }}.</p>{% endif %}
-          {% endif %}
-
-          {% if r.warnings %}<h3 id="review-notes">Missing optional information</h3><ul class="warnings">{% for item in r.warnings %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-          {% if r.problems %}<p class="problems"><strong>{{ r.problems|length }} item{{ 's' if r.problems|length != 1 }} must be fixed before running</strong> (listed at the <a href="#review-status">top of this step</a>).</p>{% endif %}
-
-          {% include "_readiness_step.html" %}
-          <details class="more" {% if not r.analysis_readiness %}open{% endif %}><summary>Analyses available with these files (step-by-step plan by input file)</summary>
-          <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Needs</th><th>With these files</th></tr></thead>
-            <tbody>{% for row in (r.readiness.analyses if r.readiness else r.analyses) %}<tr><td>{{ row.Analysis }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Needs }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
-          </details>
-          {% if r.readiness %}<p class="help">Shown for: {{ r.readiness.mode_label|lower }}. Analyses of other modes are left out when their files are absent. "Unavailable" stops only that analysis.</p>{% endif %}
-
-          <h3>Sprint 4 · Metadata enrichment (optional)</h3>
-          <input type="hidden" name="enrich_shown" value="1">
-          <label><span><input type="checkbox" name="enrich" {% if enrich %}checked{% endif %}> Use PubTator + Claude AI to find missing or more precise sample information</span></label>
-          {% if enrich %}
-            <label>Publication or study identifiers for the whole dataset (optional)
-              <input type="text" name="publication_ids" value="{{ publication_ids }}" maxlength="500" placeholder="a PMID, PMCID, DOI, or BioProject (PRJNA…)"></label>
-            {% if enrichment_preview %}
-              {% set p = enrichment_preview %}
-              {% if p.error %}<p class="warnings">{{ p.error }}</p>
-              {% else %}
-                <p><strong>{{ p.eligible }} of {{ p.samples }} samples</strong> have collection details that publications might improve:{% if not p.counts %} none.{% endif %}</p>
-                {% if p.counts %}<ul class="notes">{% for gap, count in p.counts.items() %}<li>{{ gap }}: {{ count }}</li>{% endfor %}</ul>{% endif %}
-                {% if p.rows %}<details><summary>Samples with gaps (first {{ p.rows|length }})</summary>
-                  <div class="scroll"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>Gaps</th></tr></thead>
-                    <tbody>{% for row in p.rows %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Sample_Source }}</td><td>{{ row.Location or '—' }}</td><td>{{ row.Collection_Date or '—' }}</td><td>{{ row.Gaps|join('; ') }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
-                <p class="note">Nothing has been sent anywhere yet. <em>Find and check publications</em> searches linked publications (sample or study identifiers go to NCBI and PubTator; free, no AI). Claude is used only if evidence is found and you approve the cost. You can skip at any point.</p>
+          <div class="detail-stack">
+            {% if r.readiness %}{% set rd = r.readiness %}
+              <details class="more" id="readiness" {% if rd.blocking or rd.partial %}open{% endif %}>
+                <summary>Sample metadata check ({{ rd.rows|length }} fields{% if not rd.blocking and not rd.partial %}, all required fields found{% endif %})</summary>
+                <p><strong>Metadata readiness for: {{ rd.mode_label }}</strong></p>
+                {% if rd.blocking %}<p class="problems"><strong>Required information missing:</strong> {{ rd.blocking|join('; ') }}.</p>{% endif %}
+                {% if rd.partial %}<p class="warnings"><strong>Required for one analysis:</strong> {{ rd.partial|join('; ') }}. Everything else can still run.</p>{% endif %}
+                {% if not rd.blocking and not rd.partial %}<p>All required fields were found.</p>{% endif %}
+                <p class="help"><strong>Required</strong>: the analysis cannot run without it. <strong>Recommended</strong>: one step is limited without it. <strong>Optional</strong>: context or extra precision. Missing values are never filled in or set to zero.</p>
+                <div class="scroll"><table><thead><tr><th>Level</th><th>Field</th><th>Status</th><th>What was found</th><th>Used for</th>{% if enrich %}<th>Could publications help?</th>{% endif %}</tr></thead>
+                  <tbody>{% for row in rd.rows %}<tr><td><span class="badge level {{ row.Level|lower }}">{{ row.Level }}</span></td><td>{{ row.Field }}{% if rd.mode == 'combined' %}<br><span class="help">{{ row.Source }}</span>{% endif %}</td><td><span class="badge {{ row.Tone }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td><td>{{ row.Used_For }}</td>{% if enrich %}<td>{% if row.Sprint4 %}{{ 'Possibly. ' if row.Sprint4_Possible }}{{ row.Sprint4 }}{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+                {% if rd.consequences %}<h4>What the missing or imprecise information affects</h4><ul class="warnings">{% for item in rd.consequences %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+                {% if rd.enrichable %}<p class="help">The optional publication review could look in linked publications for: {{ rd.enrichable|join(', ') }}.</p>{% endif %}
+                {% if rd.kept_columns %}<p class="help"><strong>Other columns kept unchanged</strong> (not used in calculations): {{ rd.kept_columns[:20]|join(', ') }}{% if rd.kept_columns|length > 20 %}, …{% endif %}</p>{% endif %}
+              </details>
+            {% endif %}
+            <details class="more"><summary>Reference and metadata details</summary>
+              {% if r.individual_ids %}<p class="help"><strong>Individual sample IDs:</strong> {{ r.individual_ids[:15]|join(', ') }}{% if r.individual_ids|length > 15 %}, …{% endif %}</p>{% endif %}
+              {% if r.pooled_ids %}<p class="help"><strong>Pooled sample IDs:</strong> {{ r.pooled_ids[:15]|join(', ') }}{% if r.pooled_ids|length > 15 %}, …{% endif %}</p>{% endif %}
+              {% if r.compatibility %}
+                <h4>Reference compatibility</h4>
+                <div class="scroll"><table><thead><tr><th>Source</th><th>Reference</th><th>How it is checked</th></tr></thead>
+                  <tbody>{% for row in r.compatibility %}<tr><td>{{ row.Source }}</td><td>{{ row.Reference }}</td><td>{{ row.Status }}</td></tr>{% endfor %}</tbody></table></div>
               {% endif %}
-            {% elif not r.ready %}<p class="note">Fix the problems above to see which metadata could be improved.</p>
-            {% endif %}
-          {% else %}<p class="help">Off: the analysis runs with your metadata as uploaded. Tick the box and press <em>Update review</em> to add the enrichment step.</p>{% endif %}
-
-          <h3 id="run-analysis">Step 4 · Run analysis</h3>
-          {{ settings_fields(values) }}
-          <div class="button-row action-bar">
-            <button type="submit" class="secondary">Update review</button>
-            {% if enrich %}
-              <button type="submit" class="secondary" formaction="{{ url_for('run_reviewed') }}" {% if not r.ready %}disabled{% endif %}>Skip enrichment and run analysis</button>
-              <button type="submit" class="big" formaction="{{ url_for('enrich_start') }}" {% if not r.ready %}disabled{% endif %}>Find and Check Publications</button>
-            {% else %}
-              <button type="submit" class="big" formaction="{{ url_for('run_reviewed') }}" {% if not r.ready %}disabled{% endif %}>Run analysis</button>
-            {% endif %}
+              {% if r.completeness %}
+                <h4>Metadata available</h4>
+                <div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>With date</th><th>With location</th><th>With coordinates</th><th>Genome coverage</th></tr></thead>
+                  <tbody>{% for row in r.completeness %}<tr><td>{{ row.Source }}</td><td>{{ row.Samples }}</td><td>{{ row.With_Collection_Date }}</td><td>{{ row.With_Location }}</td><td>{{ row.With_Coordinates }}</td><td>{{ row.With_Genome_Coverage }}</td></tr>{% endfor %}</tbody></table></div>
+              {% endif %}
+              {% if r.annotation_notes %}<ul class="notes">{% for item in r.annotation_notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+            </details>
+            {% for entry in r.files %}{% if entry.info.preview %}
+              {% set source_columns = entry.info.source_columns or entry.info.columns|length %}
+              <details class="more"><summary>Preview of {{ entry.info.name }} ({{ entry.info.source_records or entry.info.records }} rows as uploaded{% if source_columns > 10 %}; first 10 of {{ source_columns }} columns{% endif %}{% if entry.info.source_records and entry.info.source_records != entry.info.records %}; {{ entry.info.records }} records after reading the layout{% endif %})</summary>
+                <div class="scroll"><table><thead><tr>{% for name in entry.info.preview[0].keys() %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+                  <tbody>{% for row in entry.info.preview %}<tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+            {% endif %}{% endfor %}
+            <details class="more" {% if not r.analysis_readiness %}open{% endif %}><summary>Analysis plan by input file</summary>
+              <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Needs</th><th>With these files</th></tr></thead>
+                <tbody>{% for row in (r.readiness.analyses if r.readiness else r.analyses) %}<tr><td>{{ row.Analysis|plain }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Needs }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
+            </details>
           </div>
-          {% if not r.ready %}<p class="note">Run analysis is available once the problems above are fixed.</p>{% endif %}
+
+          <div class="enrich-block" id="improve-sample-information">
+            <h3>Improve sample information (optional)</h3>
+            <input type="hidden" name="enrich_shown" value="1">
+            <label class="check"><input type="checkbox" name="enrich" {% if enrich %}checked{% endif %}> <span>Search publications for missing or more precise collection dates and locations</span></label>
+            {% if enrich %}
+              <label>Publication or study identifiers for the whole dataset (optional)
+                <input type="text" name="publication_ids" value="{{ publication_ids }}" maxlength="500" placeholder="a PMID, PMCID, DOI, or BioProject (PRJNA…)"></label>
+              {% if enrichment_preview %}
+                {% set p = enrichment_preview %}
+                {% if p.error %}<p class="warnings">{{ p.error }}</p>
+                {% else %}
+                  <p><strong>{{ p.eligible }} of {{ p.samples }} samples</strong> have collection details that publications might improve{% if p.counts %}: {% for gap, count in p.counts.items() %}{{ gap|lower }} ({{ count }}){% if not loop.last %}; {% endif %}{% endfor %}{% else %}: none{% endif %}.</p>
+                  {% if p.rows %}<details class="more"><summary>Samples with gaps (first {{ p.rows|length }})</summary>
+                    <div class="scroll"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>Gaps</th></tr></thead>
+                      <tbody>{% for row in p.rows %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Sample_Source }}</td><td>{{ row.Location or '—' }}</td><td>{{ row.Collection_Date or '—' }}</td><td>{{ row.Gaps|join('; ') }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
+                  <p class="help">Nothing has been sent yet. <em>Find and Check Publications</em> is a free search (NCBI and PubTator; no AI). Claude is offered only if usable evidence is found, after you approve its cost.</p>
+                {% endif %}
+              {% elif not r.ready %}<p class="note">Fix the items above to see which sample information could be improved.</p>
+              {% endif %}
+            {% else %}<p class="help">Off: the analysis uses your metadata as uploaded. Tick the box and press <em>Update review</em> to add this step.</p>{% endif %}
+          </div>
+
+          <h3 id="run-analysis">Run the analysis</h3>
+          {{ settings_fields(values) }}
+          {{ review_actions(r, 'sticky') }}
+          {% if not r.ready %}<p class="note">Run analysis is available once the items above are fixed.</p>{% endif %}
         </form>
         <p class="note">Uploaded files wait on the server for at most 30 minutes and are deleted as soon as the analysis runs.</p>
       </section>
     {% endif %}
 
     {% if notice %}
-      <section>
-        <h3 style="margin-top:0">Notes from the sequence comparison</h3>
+      <details class="panel notice-panel">
+        <summary>Notes from the sequence comparison</summary>
         <p class="note" style="white-space:pre-wrap">{{ notice }}</p>
-      </section>
+      </details>
     {% endif %}
 
     {% if integrated_error %}
@@ -606,7 +323,7 @@
 
     {% macro show_figure(item) %}
       <figure>
-        <p class="figure-title"><strong>{{ item.title }}</strong>{% if item.guide %} <span class="badge origin">{{ item.guide.origin }}</span>{% endif %}</p>
+        <p class="figure-title"><strong>{{ item.title }}</strong>{% if item.guide %} <span class="badge origin">{{ item.guide.origin|plain }}</span>{% endif %}</p>
         {% if item.wide %}<div class="scroll wide-figure"><img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}"></div>
         <p class="help no-print">Wide figure: scroll sideways, or download the PNG.</p>
         {% else %}<img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}">{% endif %}
@@ -653,7 +370,8 @@
     {% endmacro %}
 
     {% macro sprint2_results() %}
-      <h3>Sequence-comparison summary</h3>
+      <details class="more">
+      <summary>Screening counts and files</summary>
       <p><strong>FASTA file:</strong> {{ input_names.fasta }}<br><strong>Metadata file:</strong> {{ input_names.metadata }}</p>
       <div class="summary-grid">
         <p><strong>Unique samples analyzed:</strong> {{ summary.unique_samples }}</p>
@@ -664,8 +382,7 @@
         <p><strong>Unique samples represented in candidate pairs:</strong> {{ summary.candidate_unique_samples }}</p>
       </div>
       <p class="note">Candidate pairs are relationships among {{ summary.candidate_unique_samples }} of the {{ summary.unique_samples }} original samples, not additional samples.</p>
-      <details class="more">
-        <summary>Alignment and geography details</summary>
+      <h4>Alignment and geography details</h4>
         <p><strong>Sequences aligned by MAFFT:</strong> {{ summary.aligned_sequences }}<br>
           <strong>Distinct locations resolved by GeoNames:</strong> {{ summary.geonames_resolved }}<br>
           <strong>Distinct locations too coarse for distance comparison:</strong> {{ summary.coarse_locations }}<br>
@@ -673,8 +390,8 @@
           <strong>Valid geographic-distance comparisons:</strong> {{ summary.valid_geographic_comparisons }}</p>
       </details>
 
-      <h3>Potential clusters meeting all three screening criteria</h3>
-      <p class="note">A related pair meets the genetic, date, and distance cutoffs (and shares at least 20 comparable positions); clusters are connected groups of related pairs.</p>
+      <h3>Potential clusters</h3>
+      <p class="note">Pairs that meet the genetic, date, and distance criteria (and share at least 20 comparable positions), joined into connected groups.</p>
       {% if clusters %}
         {% for cluster in clusters %}
           <div class="cluster">
@@ -687,14 +404,14 @@
         {% endfor %}
       {% else %}
         {% if candidates %}
-          <p>No pairs met all three screening criteria. Some pairs passed the genetic and date limits, but their geographic evidence is insufficient; see the separate candidate section below.</p>
+          <p>No pairs met all three criteria. Some pairs are genetically similar and close in time, but their locations are too broad to check (below).</p>
         {% else %}
           <p>No potential clusters were detected with these threshold settings.</p>
         {% endif %}
       {% endif %}
 
-      <h3>Genomic-temporal candidates: geography unresolved</h3>
-      <p class="note">These pairs pass the genetic and date thresholds, but the available location data cannot establish whether they pass the geographic cutoff. They are not included in the strict potential clusters and are not confirmed outbreaks.</p>
+      <h3>Similar and close in time, but location too broad</h3>
+      <p class="note">These samples are genetically similar and close in time, but their locations are too broad to confirm geographic proximity. They are not part of the potential clusters and are not confirmed outbreaks.</p>
       <details class="candidate-details">
         <summary>Show candidate pairs ({{ candidates|length }})</summary>
         {% if candidates %}
@@ -734,7 +451,9 @@
       <div class="uncertainty-panel" id="sequencing-uncertainty">
         <h3>Sequencing Uncertainty and Variant Frequency</h3>
         <p>{{ u.explanation }}</p>
-        <p class="conclusion"><span class="badge {{ 'completed' if u.calibrated else 'limited' }}">{{ 'Empirically calibrated' if u.calibrated else 'Not calibrated' }}</span> {{ u.headline }}</p>
+        <p class="conclusion"><span class="badge {{ 'completed' if u.calibrated else 'limited' }}">{{ 'Empirically calibrated' if u.calibrated else 'Not calibrated' }}</span>
+          {% if u.calibrated %}{{ u.headline }}{% else %}Additional sequencing uncertainty could not be estimated because repeated sequencing measurements were not provided. The intervals shown reflect read sampling only.
+          <span class="help">Technical detail: {{ u.headline }}</span>{% endif %}</p>
         <details class="more">
           <summary>Model comparison and {{ 'calibrated and hypothetical' if u.calibrated else 'hypothetical' }} overdispersion scenarios</summary>
           <p class="help">Rows marked "Not calibrated (sensitivity scenario)" use an assumed rho to show how the interval would widen; they are not estimates from this upload.{% if u.calibrated %} Calibrated rows use rho estimated from technical replicates.{% endif %}</p>
@@ -790,7 +509,14 @@
           <p class="conclusion"><span class="badge skipped">Annotation not supplied</span> {{ a.message }}</p>
         {% else %}
           <p class="conclusion"><span class="badge completed">Predicted from the reference annotation</span> {{ a.source }}</p>
-          {{ stat_grid(a.stats) }}
+          {% if a.consequences %}
+            <div class="consequence-summary" aria-label="Predicted consequences of the distinct mutations">
+              <p class="help">Predicted consequence of each distinct mutation (a sequence prediction, not an effect on the pathogen):</p>
+              <div class="consequence-bar" role="img" aria-label="{% for item in a.consequences %}{{ item.label }} {{ item.count }}{% if not loop.last %}, {% endif %}{% endfor %}">{% for item in a.consequences %}<span class="seg {{ item.css }}" style="width: {{ item.percent }}%" title="{{ item.label }}: {{ item.count }}"></span>{% endfor %}</div>
+              <ul class="consequence-legend">{% for item in a.consequences %}<li><span class="swatch {{ item.css }}" aria-hidden="true"></span>{{ item.label }} <strong>{{ '{:,}'.format(item.count) }}</strong> <span class="help inline-help">({{ item.percent }}%)</span></li>{% endfor %}</ul>
+            </div>
+          {% endif %}
+          <details class="more"><summary>All annotation counts</summary>{{ stat_grid(a.stats) }}</details>
           <p class="help"><strong>Reading these results:</strong> a predicted amino-acid change describes the sequence only. It does not show an effect on transmissibility, severity, immune escape, drug resistance, or outbreak risk. Each mutation is predicted on its own; pooled reads do not show which mutations share a viral genome.</p>
           {% if a.figures %}{{ show_figure(a.figures[0]) }}{% endif %}
           {% if a.table %}
@@ -827,16 +553,31 @@
 
     {% macro overview_category(c, av) %}
       <section id="overview" class="result-section overview" aria-labelledby="overview-title">
-        <p class="sprint-tag">Results overview</p>
-        <h2 id="overview-title">{{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span></h2>
-        <ul class="key-metrics">{% for text in av.key_metrics %}<li>{{ text }}</li>{% endfor %}</ul>
+        <div class="overview-head">
+          <div>
+            <p class="sprint-tag">Results</p>
+            <h2 id="overview-title">{{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span></h2>
+            <p class="dataset-line">{% if av.dataset %}{{ av.dataset|join(' · ') }} · {% endif %}<span>Methods from project {{ av.sprints }}</span></p>
+          </div>
+          {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
+        </div>
+        <div class="metric-row" aria-label="Key numbers">
+          {% if analysis_complete and summary %}
+            <div class="metric"><span class="metric-value">{{ summary.unique_samples }}</span><span class="metric-label">sequences analyzed</span></div>
+            {% if not dashboard.availability.available.pooled %}<div class="metric"><span class="metric-value">{{ summary.pairwise_comparisons }}</span><span class="metric-label">comparable sequence pairs</span></div>{% endif %}
+            <div class="metric"><span class="metric-value">{{ related_pair_count }}</span><span class="metric-label">related pairs meeting all criteria</span></div>
+            <div class="metric"><span class="metric-value">{{ clusters|length }}</span><span class="metric-label">potential clusters</span></div>
+          {% endif %}
+          {% for card in av.metric_cards %}<div class="metric"><span class="metric-value">{{ card.value }}</span><span class="metric-label">{{ card.label }}</span>{% if card.detail %}<span class="metric-detail">{{ card.detail }}</span>{% endif %}</div>{% endfor %}
+        </div>
+        <ul class="key-facts">{% for text in av.key_metrics if text.startswith('Reference genome') or text.startswith('Collection dates') %}<li>{{ text }}</li>{% endfor %}</ul>
         {% set s = dashboard.overview %}
         <h3>Main findings</h3>
         <ul class="findings">
           {% for item in s.findings %}<li>{{ item }}</li>{% endfor %}
-          {% if analysis_complete and summary %}<li>Sprint 2 screening: {{ related_pair_count }} related pair(s) meet all three cutoffs, forming {{ clusters|length }} potential cluster(s); {{ candidates|length }} more pair(s) pass the genetic and date cutoffs but have unresolved geography.</li>{% endif %}
-          {% if enrichment_note %}<li>Sprint 4: {{ enrichment_note }}</li>{% endif %}
-          {% if enrichment_report %}<li>Sprint 4 metadata enrichment was enabled: {{ enrichment_report.summary['Approved'] }} of {{ enrichment_report.summary['Proposed metadata improvements'] }} proposed improvement(s) approved; {{ enrichment_report.summary['Values changed'] }} value(s) used in this analysis (<a href="#enrichment-report">report</a>).</li>{% endif %}
+          {% if analysis_complete and summary %}<li>Sequence screening: {{ related_pair_count }} related pair(s) meet the genetic, date, and distance criteria, forming {{ clusters|length }} potential cluster(s).{% if candidates %} {{ candidates|length }} more pair(s) are genetically similar and close in time, but their locations are too broad to confirm geographic proximity.{% endif %}</li>{% endif %}
+          {% if enrichment_note %}<li>Sample information (publication review before the analysis): {{ enrichment_note }}</li>{% endif %}
+          {% if enrichment_report %}<li>Sample information improved from publications: {{ enrichment_report.summary['Approved'] }} of {{ enrichment_report.summary['Proposed metadata improvements'] }} proposed improvement(s) approved; {{ enrichment_report.summary['Values changed'] }} value(s) used in this analysis (<a href="#enrichment-report">report</a>).</li>{% endif %}
         </ul>
         {% if dashboard.cross_source.story %}<p><a href="#shared-variant-example">Follow one shared variant step by step →</a></p>{% endif %}
         <div class="limits">
@@ -844,14 +585,11 @@
           <ul class="notes">{% for text in av.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
         </div>
         {% if av.unavailable %}
-          <details class="more" open id="unavailable-analyses">
-            <summary>Unavailable or limited analyses ({{ av.unavailable|length }})</summary>
-            <ul class="unavailable-list">{% for row in av.unavailable %}<li><strong>{{ row.Analysis }}</strong> <span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span> {{ row.Reason }}</li>{% endfor %}</ul>
+          <details class="more" id="unavailable-analyses">
+            <summary>Analyses not available for this dataset ({{ av.unavailable|length }})</summary>
+            <ul class="unavailable-list">{% for row in av.unavailable %}<li><strong>{{ row.Analysis|plain }}</strong> <span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span> {{ row.Reason }}</li>{% endfor %}</ul>
           </details>
         {% endif %}
-        <p class="where no-print"><strong>Details:</strong>
-          {% for item in dashboard.categories if item.id not in ['overview', 'downloads'] %}<a href="#{{ item.id }}">{{ item.title }}</a> · {% endfor %}
-          <a class="button-link" href="#downloads">Download results</a></p>
         {% if av.denominators %}
           <details class="more">
             <summary>What each count means</summary>
@@ -862,6 +600,8 @@
         {% endif %}
         <details class="more">
           <summary>Files, connection details, and analyses that ran</summary>
+          <h3>The results in words</h3>
+          <ul class="key-metrics">{% for text in av.key_metrics %}<li>{{ text }}</li>{% endfor %}</ul>
           {% if input_names %}
             <h3>Files analyzed</h3>
             <p>{% for key, name in input_names.items() %}<strong>{{ input_labels.get(key, key) }}:</strong> {{ name }}<br>{% endfor %}</p>
@@ -873,7 +613,7 @@
           {% if s.analyses %}
             <h3>Analyses in this run</h3>
             <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Detail</th></tr></thead>
-              <tbody>{% for row in s.analyses %}<tr><td>{{ row.Analysis }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td></tr>{% endfor %}</tbody></table></div>
+              <tbody>{% for row in s.analyses %}<tr><td>{{ row.Analysis|plain }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td></tr>{% endfor %}</tbody></table></div>
           {% endif %}
         </details>
         {% if c.secondary or c.tables %}
@@ -888,7 +628,7 @@
 
     {% macro downloads_category(c) %}
       <section id="downloads" class="result-section downloads-bar" aria-labelledby="downloads-title">
-        <h2 id="downloads-title">Downloads and Provenance</h2>
+        <h2 id="downloads-title">Downloads</h2>
         <span id="provenance"></span>
         {% if dashboard.report_downloads %}
           <p class="download-actions no-print"><strong>Download Results:</strong>
@@ -985,30 +725,34 @@
         </section>
       {% endif %}
       {% if is_integrated_example %}
-        <section class="synthetic-note">
+        <section class="synthetic-note compact-note">
           <h2>SYNTHETIC integrated example</h2>
           <p>Every reference base, sequence, pooled sample, site, date, read count, and frequency below is invented to demonstrate the integrated workflow. None of it is real surveillance data.</p>
           {% if dashboard %}
-            <p><strong>The invented inputs:</strong> {{ dashboard.summary.individual_samples }} individual sequence records (Sprint 2), {{ dashboard.summary.pooled_samples }} pooled sample records (Sprint 3), and reference {{ dashboard.summary.reference }}, which both sources share.</p>
-            <p><strong>Read the results in this order:</strong> the <a href="#overview">overview</a> (what was found), the <a href="#cross-source">cross-source variant evidence</a> with its step-by-step <a href="#shared-variant-example">shared-variant example</a> (how Sprint 2 and Sprint 3 connect), then the population structure of the pooled samples under <a href="#advanced">Advanced Analysis</a>.</p>
+            <details><summary>The invented inputs and a suggested reading order</summary>
+            <p><strong>The invented inputs:</strong> {{ dashboard.summary.individual_samples }} individual sequence records, {{ dashboard.summary.pooled_samples }} pooled sample records, and reference {{ dashboard.summary.reference }}, which both sources share.</p>
+            <p><strong>Read the results in this order:</strong> the <a href="#overview">overview</a> (what was found), the <a href="#cross-source">shared variants</a> with the step-by-step <a href="#shared-variant-example">shared-variant example</a> (how the individual and pooled data connect), then the population structure of the pooled samples under <a href="#advanced">Advanced Analysis</a>.</p>
+            </details>
           {% endif %}
         </section>
       {% endif %}
       {% if is_literature_example %}
         <section class="synthetic-note">
           <h2>SYNTHETIC literature-enrichment example</h2>
-          <p>The samples, sequences, articles, and model responses are invented to demonstrate Sprint 4. Use the Sprint 4 section below; nothing is sent to Claude.</p>
+          <p>The samples, sequences, articles, and model responses are invented to demonstrate the publication review (Improve Sample Information, below); nothing is sent to Claude.</p>
         </section>
       {% endif %}
 
       {% if dashboard %}
+        <div class="results-layout">
         <nav class="sections" aria-label="Result categories">
-          <span class="nav-label">Results:</span>
+          <span class="nav-label">On this page</span>
           {% for c in dashboard.categories %}
             {% if c.id == 'downloads' and (enrichment_report or (enrichment and is_literature_example)) %}<a href="#{{ 'enrichment-report' if enrichment_report else 'literature' }}">Metadata Enrichment (Sprint 4)</a>{% endif %}
             <a href="#{{ c.id }}">{{ c.nav }}</a>
           {% endfor %}
         </nav>
+        <div class="results-main">
         {% for c in dashboard.categories %}
           {% if c.id == 'overview' %}{{ overview_category(c, dashboard.availability) }}
           {% elif c.id == 'downloads' %}
@@ -1017,6 +761,8 @@
             {{ downloads_category(c) }}
           {% else %}{{ render_category(c) }}{% endif %}
         {% endfor %}
+        </div>
+        </div>
       {% else %}
         <section id="relationships">
           <h2>Individual Sequence Relationships</h2>
@@ -1042,17 +788,11 @@
     {% endif %}
 
     {% if enrichment and not (analysis_complete or dashboard) %}
-      {% if is_synthetic_example %}
-        <section class="synthetic-note">
-          <h2>SYNTHETIC offline demonstration</h2>
-          <p>The samples, sequences, articles, and model responses are invented to demonstrate Sprint 4. Nothing is sent to Claude or any external service, and nothing is billed.</p>
-        </section>
-      {% endif %}
-      {% if not enrichment.pre_analysis %}<p class="note">The earlier results page is not stored; run the analysis again to see it. Sprint 4 keeps its own session for 30 minutes.</p>{% endif %}
+      {% if not enrichment.pre_analysis %}<p class="note">The earlier results page is not stored; run the analysis again to see it. The publication review keeps its own session for 30 minutes.</p>{% endif %}
       {% include "_literature.html" %}
     {% endif %}
 
-    {% if step == 3 %}{% include "_how_it_works.html" %}{% endif %}{# on results pages the explanation follows the results #}
+    {% include "_how_it_works.html" %}{# the explanation follows the main content on every page #}
     {% include "_status.html" %}
   </main>
   <div id="working" role="status" aria-live="polite" hidden>
@@ -1113,11 +853,27 @@
       var jumpBar = document.querySelector("nav.sections");
       function measureJumpBar() {
         if (jumpBar) {
-          document.documentElement.style.setProperty("--jump-bar-height", jumpBar.offsetHeight + "px");
+          // A sidebar (wide screens) covers nothing; the horizontal bar (narrow screens) does.
+          var horizontal = window.getComputedStyle(jumpBar).flexDirection === "row";
+          document.documentElement.style.setProperty("--jump-bar-height", (horizontal ? jumpBar.offsetHeight : 0) + "px");
         }
       }
       measureJumpBar();
       window.addEventListener("resize", measureJumpBar);
+      // Highlight the section being read in the results navigation.
+      if (jumpBar && window.IntersectionObserver) {
+        var links = {};
+        jumpBar.querySelectorAll("a[href^='#']").forEach(function (link) { links[link.getAttribute("href").slice(1)] = link; });
+        var observer = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && links[entry.target.id]) {
+              Object.keys(links).forEach(function (key) { links[key].classList.remove("active"); });
+              links[entry.target.id].classList.add("active");
+            }
+          });
+        }, {rootMargin: "-15% 0px -75% 0px"});
+        Object.keys(links).forEach(function (key) { var target = document.getElementById(key); if (target) { observer.observe(target); } });
+      }
       var outcome = document.getElementById("review-outcome");
       if (outcome && !window.location.hash) {
         if (outcome.getBoundingClientRect().top > window.innerHeight * 0.6) { outcome.scrollIntoView({block: "start"}); }

@@ -64,15 +64,15 @@ class LiteratureWebTest(unittest.TestCase):
     def test_example_button_and_section_appear_without_any_model_call(self):
         home = self.client.get("/").get_data(as_text=True)
         self.assertIn("Run Literature Enrichment Example", home)
-        # Phase 4A renumbered the steps (3 is now "Review available analyses").
-        self.assertIn("4 · Run · Metadata enrichment (Sprint 4, optional)", home)
+        # Four stages (Upload, Review, Analyze, Results); the publication review is part of Review.
+        self.assertIn('<span class="step-number">4</span> Results', home)
         with patch("literature.providers.MockProvider.run") as mock_run, \
                 patch("literature.providers.ClaudeProvider.run") as claude_run:
             page, token = self.run_example()
         mock_run.assert_not_called()
         claude_run.assert_not_called()
         self.assertIsNotNone(token)
-        self.assertIn("Sprint 4 — AI Metadata Enrichment", page)
+        self.assertIn("Improve Sample Information", page)
         self.assertIn("Pairwise comparisons:", page)  # the Sprint 2 analysis still ran
         self.assertIn("SYNTHETIC demonstration", page)
 

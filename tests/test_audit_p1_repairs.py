@@ -185,7 +185,7 @@ class FailedRunKeepsUploadsTest(unittest.TestCase):
             page = self.client.post("/run", data=form).get_data(as_text=True)
         words = page_text(page)
         self.assertIn("The analysis could not be completed: Synthetic failure.", words)
-        self.assertIn("Step 3 · Analyses these data support", words)
+        self.assertIn("What can be analyzed", words)
         self.assertIn(token, STAGED)
         with redirect_stdout(io.StringIO()):
             page = self.client.post("/run", data=form).get_data(as_text=True)

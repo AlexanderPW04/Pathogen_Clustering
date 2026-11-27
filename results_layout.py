@@ -15,24 +15,24 @@ No values are calculated here.
 
 CATEGORIES = {
     "overview": ("Overview", ""),
-    "cross-source": ("Cross-Source Variant Evidence",
+    "cross-source": ("Shared Variants",
                      "Variants compared between individual sequences and pooled samples on one verified reference "
                      "genome: seen in both, in one source only, or unresolved because coverage is missing."),
-    "relationships": ("Individual Sequence Relationships",
+    "relationships": ("Sample Relationships",
                       "MAFFT-aligned genetic distances among individual sequences, combined with collection dates "
                       "and locations to screen for related pairs and potential clusters."),
-    "variation": ("Genomic Variation",
+    "variation": ("Genetic Variation",
                   "Observed SNVs, where they fall on the reference genome, and their predicted gene and protein "
                   "consequences."),
-    "temporal": ("Temporal and Geographic Patterns",
+    "temporal": ("Trends and Geography",
                  "When and where samples were collected, and how known mutation frequencies change over time."),
-    "quality": ("Sequencing Quality and Uncertainty",
+    "quality": ("Sequencing Quality",
                 "Read depth, quality control, variant allele frequency (VAF), and how precisely each frequency is "
                 "known."),
     "advanced": ("Advanced Analysis",
                  "Population structure, experimental mutation-frequency profiles, and detailed statistical methods. "
                  "These results are more method-dependent; read their labels and limitations."),
-    "downloads": ("Downloads and Provenance", ""),
+    "downloads": ("Downloads", ""),
 }
 ORDER = {
     "pooled": ["overview", "variation", "temporal", "quality", "advanced", "downloads"],
@@ -54,9 +54,9 @@ DOWNLOAD_OVERRIDES = {"sprint5_temporal_summary.csv": "temporal", "sprint5_uncer
 GROUP_TITLES = {"downloads": "Analysis record, input mapping, and provenance"}
 
 
-NAV_LABELS = {"overview": "Overview", "cross-source": "Cross-source evidence", "relationships": "Sequence relationships",
-              "variation": "Genomic variation", "temporal": "Time and place", "quality": "Quality and uncertainty",
-              "advanced": "Advanced", "downloads": "Downloads"}
+NAV_LABELS = {"overview": "Overview", "cross-source": "Shared variants", "relationships": "Sample relationships",
+              "variation": "Genetic variation", "temporal": "Trends and geography", "quality": "Sequencing quality",
+              "advanced": "Advanced analysis", "downloads": "Downloads"}
 
 
 def category(identifier, **content):

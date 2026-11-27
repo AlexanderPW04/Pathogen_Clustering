@@ -13,6 +13,7 @@ from it changes an analysis until a person approves each proposal.
 """
 
 import ctypes
+import re
 import gc
 import zlib
 from base64 import b64encode
@@ -128,27 +129,36 @@ INPUT_LABELS = {
 # are still detected automatically; the choice only lets the review step say
 # which files that analysis would need.
 MODES = {
-    "auto": {"label": "Detect from my files", "files": "Upload any mix; the next step recognizes each file."},
-    "individual": {"label": "Individual sequences (Sprint 2)",
+    # Labels name the data, not the project sprint (professional UI overhaul); the sprint
+    # behind each analysis is kept in "sprint" for the methods and provenance details.
+    "auto": {"label": "Detected automatically from your files",
+             "files": "Upload any mix; the next step recognizes each file."},
+    "individual": {"label": "Individual pathogen sequences",
                    "files": "FASTA sequences + sample metadata.",
-                   "title": "Individual Sequences", "sprint": "Sprint 2",
-                   "summary": "Compare pathogen sequences using genetic similarity, collection dates, and geography.",
-                   "flow": ["Upload", "Align", "Compare", "Results"]},
-    "pooled": {"label": "Pooled sequencing results (Sprint 3 + 5)",
-               "files": "A processed SNV table (results of upstream variant calling).",
-               "title": "Pooled Sequencing", "sprint": "Sprint 3 + 5",
-               "summary": ("Analyze pathogen mutations, sequencing depth, allele frequencies, uncertainty, and "
-                           "temporal patterns."),
-               "flow": ["Upload", "Validate", "Analyze mutations", "Results"]},
-    "combined": {"label": "Combined (Sprint 2 + 3 + 5)",
+                   "title": "Individual pathogen sequences", "sprint": "Sprint 2",
+                   "summary": "Compare pathogen genomes and examine genetic relationships between samples.",
+                   "inputs": [("FASTA sequences", "required"), ("Matching sample metadata", "required"),
+                              ("Compatible reference genome", "optional")],
+                   "flow": ["Upload", "Align sequences", "Compare samples", "Results"]},
+    "pooled": {"label": "Pooled sequencing data",
+               "files": "A processed variant table (results of upstream variant calling).",
+               "title": "Pooled sequencing data", "sprint": "Sprint 3 + 5",
+               "summary": "Analyze mutations, allele frequencies, sequencing support, and changes over time.",
+               "example": "For example wastewater or other pooled pathogen samples.",
+               "inputs": [("Processed variant table", "required"), ("Nucleotide counts, if available", "optional"),
+                          ("Sample metadata", "optional"), ("Reference genome and annotation", "recommended")],
+               "flow": ["Upload", "Check data", "Analyze mutations", "Results"]},
+    "combined": {"label": "Individual and pooled data",
                  "files": "Both of the above + one shared reference genome FASTA.",
-                 "title": "Combined Analysis", "sprint": "Sprint 2 + 3 + 5",
-                 "summary": ("Analyze individual and pooled pathogen evidence together using compatible "
-                             "reference genomes."),
-                 "flow": ["Process both sources", "Compare compatible variants", "Results"]},
+                 "title": "Individual and pooled data", "sprint": "Sprint 2 + 3 + 5",
+                 "summary": "Compare genetic observations from individual and pooled sequencing sources.",
+                 "example": "Shared-variant comparison needs both sources on the same reference genome.",
+                 "inputs": [("FASTA sequences + metadata", "required"), ("Processed variant table", "required"),
+                            ("Shared reference genome", "required")],
+                 "flow": ["Upload both sources", "Verify compatibility", "Compare evidence", "Results"]},
 }
 # Upload-field groups, in display order. A group is shown when the chosen mode uses any of its fields.
-UPLOAD_GROUPS = [("individual", "Individual sequences"), ("pooled", "Pooled sequencing results"),
+UPLOAD_GROUPS = [("individual", "Individual pathogen sequences"), ("pooled", "Pooled sequencing data"),
                  ("shared", "Reference genome and gene annotation")]
 MODE_NEEDS = {
     "individual": [("fasta", "individual sequences (FASTA)"), ("metadata", "sample metadata")],
@@ -156,25 +166,26 @@ MODE_NEEDS = {
     "combined": [("fasta", "individual sequences (FASTA)"), ("metadata", "sample metadata"),
                  ("reference", "reference genome FASTA"), ("snv", "processed pooled SNV table")],
 }
-# Upload fields shown for each chosen mode: "required" or "optional" per mode.
+# Upload fields shown for each chosen mode: "required", "recommended", or "optional" per mode.
+# The level only labels the field; the backend rules (MODE_NEEDS, the review) decide what can run.
 # They follow the backend rules: individual metadata needs only Accession and
 # Pathogen; a reference is required only to connect the two sources.
 FASTA_ACCEPT = ".fasta,.fa,.fna,.gz"
 TABLE_ACCEPT = ".csv,.tsv,.txt,.xlsx,.gz"
 UPLOAD_FIELDS = [
     {"role": "fasta", "group": "individual",
-     "question": "What is a FASTA file?",
-     "answer": "Contains pathogen nucleotide sequences used for genetic comparisons.",
-     "label": "Individual sequences (FASTA)", "accept": FASTA_ACCEPT, "multiple": True,
+     "question": "FASTA — what is this?",
+     "answer": "Contains the nucleotide sequences of pathogen samples.", "example_name": "sequences.fasta",
+     "label": "Pathogen sequences (FASTA)", "accept": FASTA_ACCEPT, "multiple": True,
      "modes": {"individual": "required", "combined": "required"},
      "summary": "One record per sample",
      "help": "One FASTA record per sample; record names must match the Accession column of the metadata. "
              "Several FASTA files are combined. MAFFT aligns them on the server.",
      "example": "synthetic_individual_sequences.fasta"},
     {"role": "metadata", "group": "individual",
-     "question": "What is sample metadata?",
-     "answer": "Information about samples, such as identifiers, collection dates, and locations.",
-     "label": "Individual sample metadata (CSV, TSV, or XLSX)", "accept": TABLE_ACCEPT,
+     "question": "Sample metadata — what is this?",
+     "answer": "Contains sample identifiers, collection dates, and locations.", "example_name": "metadata.csv",
+     "label": "Sample metadata (CSV, TSV, or XLSX)", "accept": TABLE_ACCEPT,
      "multiple": False, "modes": {"individual": "required", "combined": "required"},
      "summary": "Required columns: Accession and Pathogen",
      "help": "Required columns: Accession (matching the FASTA names) and Pathogen. Optional: Collection_Date "
@@ -183,30 +194,33 @@ UPLOAD_FIELDS = [
              "off the analyses that need them.",
      "example": "synthetic_individual_metadata.csv"},
     {"role": "reference", "group": "shared",
-     "question": "What is a reference genome?",
-     "answer": "A known genome used to verify positions and compare mutations.",
+     "question": "Reference genome — what is this?",
+     "answer": "Provides a common genome coordinate system for comparing mutations.",
+     "example_name": "NC_045512.2.fasta",
      "label": "Reference genome (one-sequence FASTA)", "accept": FASTA_ACCEPT,
-     "multiple": False, "modes": {"individual": "optional", "pooled": "optional", "combined": "required"},
+     "multiple": False, "modes": {"individual": "optional", "pooled": "recommended", "combined": "required"},
      "summary": "Shared genome coordinates",
      "help": "Individual sequences: places them on numbered reference positions (reference-based variants). "
              "Pooled results: checks the reported reference bases and genome coverage. Combined: required, "
              "because both sources must use this same verified reference to be compared.",
      "example": "synthetic_reference.fasta"},
     {"role": "annotation", "group": "shared",
-     "question": "What is a gene annotation?",
-     "answer": "Identifies genes and coding regions so mutations can be associated with proteins.",
-     "label": "Genome annotation (GenBank or GFF3, optional)",
+     "question": "Gene annotation — what is this?",
+     "answer": "Identifies genes and coding regions so protein consequences can be predicted.",
+     "example_name": "NC_045512.2.gb",
+     "label": "Gene annotation (GenBank or GFF3)",
      "accept": ".gb,.gbk,.genbank,.gff,.gff3,.gz", "multiple": False,
-     "modes": {"individual": "optional", "pooled": "optional", "combined": "optional"},
+     "modes": {"individual": "optional", "pooled": "recommended", "combined": "recommended"},
      "summary": "Genes and predicted amino-acid changes",
      "help": "The annotation of the same reference used for variant calling (for SARS-CoV-2, NCBI NC_045512.2 as "
              "GenBank or GFF3). It must name the same accession.version; a GenBank file also carries the sequence "
              "used to verify each reference base. Without it, every other analysis still runs.",
      "example": "NC_045512.2.gb"},
     {"role": "snv", "group": "pooled",
-     "question": "What is a processed SNV table?",
-     "answer": "Contains detected nucleotide changes and, when available, sequencing depth and allele frequencies.",
-     "label": "Processed pooled SNV results (table or VCF)",
+     "question": "Variant table — what is this?",
+     "answer": "Contains reported mutations, their positions, frequencies, and sequencing information.",
+     "example_name": "variants.csv, ivar_variants.tsv, or calls.vcf",
+     "label": "Variant table (CSV, TSV, XLSX, or VCF)",
      "accept": ".csv,.tsv,.txt,.xlsx,.vcf,.gz", "multiple": True,
      "modes": {"pooled": "required", "combined": "required"},
      "summary": "Variant calls already made from sequencing reads",
@@ -215,8 +229,9 @@ UPLOAD_FIELDS = [
              "supplementary workbook; several iVar or VCF files are combined. Raw FASTQ reads are not accepted.",
      "example": "synthetic_pooled_snvs.csv"},
     {"role": "pooled_metadata", "group": "pooled",
-     "question": "What is pooled-sample metadata?",
-     "answer": "Information about each pooled sample, such as its collection date, site, and genome coverage.",
+     "question": "Pooled-sample metadata — what is this?",
+     "answer": "Contains each pooled sample's collection date, site, and genome coverage.",
+     "example_name": "pooled_metadata.csv",
      "label": "Pooled-sample metadata", "accept": TABLE_ACCEPT, "multiple": False,
      "modes": {"pooled": "optional", "combined": "optional"},
      "summary": "Dates, sites, coverage, mean depth",
@@ -224,10 +239,11 @@ UPLOAD_FIELDS = [
              "paper's genome-coverage filter, the depth-versus-SNV regression, and dates or sites missing "
              "from the SNV table."},
     {"role": "positions", "group": "pooled",
-     "question": "What are per-position counts?",
-     "answer": ("Read depth (and optionally A/C/G/T counts) at every genome position, so a variant that "
-                "is absent can be called \"not detected\" instead of \"unknown\"."),
-     "label": "Per-position depth or A/C/G/T counts", "accept": TABLE_ACCEPT,
+     "question": "Nucleotide counts — what is this?",
+     "answer": ("Read depth, and optionally A/C/G/T counts, at every genome position, so an absent mutation "
+                "can be called \"not detected\" instead of \"unknown\"."),
+     "example_name": "base_counts.csv",
+     "label": "Read depth or nucleotide counts per position", "accept": TABLE_ACCEPT,
      "multiple": False, "modes": {"pooled": "optional", "combined": "optional"},
      "summary": "Coverage-aware results and the paper's PCoA",
      "help": "Depth at every listed position lets unreported variants be called 'not detected at adequate "
@@ -235,14 +251,14 @@ UPLOAD_FIELDS = [
              "(population structure).",
      "example": "synthetic_pooled_base_counts.csv"},
     {"role": "masked_sites", "group": "pooled",
-     "question": "What are masked sites?",
+     "question": "Masked sites — what is this?",
      "answer": "Genome positions known to be unreliable, which quality control leaves out.",
      "label": "Masked problematic sites", "accept": TABLE_ACCEPT, "multiple": False,
      "advanced": True, "modes": {"pooled": "optional", "combined": "optional"},
      "summary": "Positions excluded by quality control",
      "help": "Reference positions to exclude, as in the paper's masked-site quality check."},
     {"role": "signatures", "group": "pooled",
-     "question": "What are variant profiles?",
+     "question": "Variant profiles — what is this?",
      "answer": ("Published sets of mutations; the results show how much of each set your data contain "
                 "(never a lineage assignment)."),
      "label": "Documented variant profiles", "accept": TABLE_ACCEPT, "multiple": False,
@@ -1198,6 +1214,29 @@ def render_page(values, page):
 
 
 EXAMPLE_FACTS = {}
+
+
+# Project sprint numbers stay in methods and provenance, not in the names visitors read.
+SPRINT_PARENTHESIS = re.compile(r"\s*\((?:[^()]*\bSprints?\b[^()]*)\)")
+SPRINT_LEAD = re.compile(r"^Sprints? [\d +]+(?:Phase \d+[A-Z]?)?\s*")
+PLAIN_NAMES = {"Sprint 2 + 3 cross-source comparisons": "Shared-variant comparison (individual and pooled)",
+               "All pooled-sample analyses": "Pooled sequencing analyses"}
+
+
+@app.template_filter("plain")
+def plain_label(text):
+    """An analysis or mode name without project sprint numbers ('Gene annotation (Sprint 5)' -> 'Gene annotation')."""
+
+    text = PLAIN_NAMES.get(str(text), str(text))
+    text = SPRINT_PARENTHESIS.sub("", text).strip()
+    # A leading "Sprint 5 Phase 4 (reference annotation)" becomes "Reference annotation".
+    lead = SPRINT_LEAD.match(text)
+    if lead:
+        text = text[lead.end():].strip()
+        if text.startswith("(") and text.endswith(")"):
+            text = text[1:-1]
+        text = text[:1].upper() + text[1:]
+    return text or "Project addition"
 
 
 @app.context_processor

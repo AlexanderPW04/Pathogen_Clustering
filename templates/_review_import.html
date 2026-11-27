@@ -5,8 +5,15 @@
 {% for entry in r.files %}{% if entry.info.needs_sample_id and entry not in table_entries %}{% set _ = table_entries.append(entry) %}{% endif %}{% endfor %}
 
 {% if table_entries %}
-  <h3 id="how-to-read">How to read each table</h3>
-  <p class="purpose">Headers cannot say everything. Confirm only what the file's documentation states; each choice is recorded in <code>import_provenance.csv</code>, and any value that is changed keeps its original next to it. Press <em>Update review</em> after a change.</p>
+  {# Open only when a choice is actually needed: a wide or base-count layout to confirm, positions that
+     match the reference better when read the other way, or a problem in the file. #}
+  {% set attention = namespace(needed=false) %}
+  {% for entry in table_entries %}
+    {% if entry.problems or entry.info.problems or (entry.info.layout == wide_layout and entry.role == 'snv' and not (entry.options or {}).layout_confirmed) or (entry.info.layout == base_count_layout and entry.role == 'snv' and not (entry.options or {}).base_count_minimum) or (entry.numbering_check and entry.numbering_check['0'] > entry.numbering_check['1']) %}{% set attention.needed = true %}{% endif %}
+  {% endfor %}
+  <details class="more read-tables" id="how-to-read" {% if attention.needed %}open{% endif %}>
+  <summary>{% if attention.needed %}Confirm how to read your tables — a choice is needed{% else %}How your tables are read (detected; change only if the source documentation says otherwise){% endif %}</summary>
+  <p class="help">Each choice is recorded in <code>import_provenance.csv</code>, and any value that is changed keeps its original next to it. Press <em>Update review</em> after a change.</p>
   {% for entry in table_entries %}{% set info = entry.info %}{% set o = entry.options or {} %}{% set i = entry.index %}
     <fieldset class="read-options">
       <legend>{{ info.name }}{% if info.layout %} · {{ info.layout }}{% endif %}</legend>
@@ -24,8 +31,8 @@
           <div class="option-row"><span class="option-label">Frequency scale</span>
             {% for key, label in frequency_scales.items() %}<label class="inline"><input type="radio" name="opt_{{ i }}_frequency_scale" value="{{ key }}" {% if (o.frequency_scale or 'fraction') == key %}checked{% endif %}> {{ label }}</label>{% endfor %}</div>
         {% endif %}
-        <div class="option-row"><span class="option-label">Position numbering</span>
-          {% for key, label in position_bases.items() %}<label class="inline"><input type="radio" name="opt_{{ i }}_position_base" value="{{ key }}" {% if (o.position_base or '1') == key %}checked{% endif %}> {{ label }}</label>{% endfor %}
+        <div class="option-row"><span class="option-label">Do positions in this file start at 1 or 0?</span>
+          {% for key, label in position_bases.items() %}<label class="inline"><input type="radio" name="opt_{{ i }}_position_base" value="{{ key }}" {% if (o.position_base or '1') == key %}checked{% endif %}> {{ {'1': 'At 1 (usual)', '0': 'At 0'}.get(key, label) }} <span class="help inline-help">{{ label }}</span></label>{% endfor %}
           {% if entry.numbering_check %}<span class="help">Ref bases matching the reference FASTA: {{ '%.0f'|format(entry.numbering_check['1'] * 100) }}% if 1-based, {{ '%.0f'|format(entry.numbering_check['0'] * 100) }}% if 0-based ({{ entry.numbering_check.checked }} checked).</span>{% endif %}</div>
         {% if entry.declared_reference or not (entry.columns and ('Reference_Genome' in entry.columns or 'Reference_ID' in entry.columns)) %}
           <label>Reference genome used by the source (this table has no reference column)
@@ -44,6 +51,7 @@
     </fieldset>
   {% endfor %}
   {% if r.reference %}<datalist id="reference-ids"><option value="{{ r.reference.id }}"></datalist>{% endif %}
+  </details>
 {% endif %}
 
 {% if r.matching %}

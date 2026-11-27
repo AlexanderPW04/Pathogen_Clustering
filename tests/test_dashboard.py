@@ -44,9 +44,8 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("SYNTHETIC integrated example", page)
         self.assertNotIn("Synthetic example analysis", page)
         # The cross-source evidence comes first after the overview (results dashboard layout).
-        headings = ["Combined Analysis — Sprint 2 + 3 + 5", "Cross-Source Variant Evidence",
-                    "Individual Sequence Relationships", "Genomic Variation", "Temporal and Geographic Patterns",
-                    "Sequencing Quality and Uncertainty", "Advanced Analysis", "Downloads and Provenance"]
+        headings = ["Individual and Pooled Data", "Shared Variants", "Sample Relationships", "Genetic Variation",
+                    "Trends and Geography", "Sequencing Quality", "Advanced Analysis", "Downloads"]
         positions = [page.index(heading + "</h2>" if index else heading) for index, heading in enumerate(headings)]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("Shared: observed in both sources", page)
@@ -78,7 +77,7 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("9 pooled samples analyzed", page)
         self.assertIn("EXPLORATORY", page.upper())  # no base counts: not the paper's PCoA
         self.assertIn("cannot be computed", page)
-        self.assertIn("Individual-sequence and cross-source analyses (Sprint 2)", page)
+        self.assertIn("Individual-sequence and cross-source analyses", page)
         self.assertIn("No individual sequences were uploaded.", page)
         self.assertNotIn("Potential clusters:</strong>", page)
 
@@ -90,7 +89,7 @@ class DashboardTest(unittest.TestCase):
         }, multipart=True)
         self.assertIn("5 individual sequences analyzed; 4 placed on the reference genome", page)
         self.assertIn("Reference mapping not established", page)
-        self.assertIn("Pooled-sequencing and cross-source analyses (Sprint 3 + 5)", page)
+        self.assertIn("Pooled-sequencing and cross-source analyses", page)
         self.assertTrue(any(link.endswith("individual_variants.csv") for link in links))
 
     def test_pooled_side_files_need_an_snv_table_and_bad_reference_is_reported(self):

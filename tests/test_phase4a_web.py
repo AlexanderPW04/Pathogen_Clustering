@@ -56,14 +56,14 @@ class Phase4AWebTest(unittest.TestCase):
     def test_review_asks_only_what_headers_cannot_settle_then_shows_step_3(self):
         page, token = self.upload(self.wide_files())
         words = text(page)
-        self.assertIn("How to read each table", words)
+        self.assertIn("Confirm how to read your tables", words)
         self.assertIn("Confirm the wide layout", words)
         self.assertIn("no reference-genome column", words)
         self.assertIn("disabled>Run analysis", page)
         page = self.client.post("/review", data=self.confirmed_form(token)).get_data(as_text=True)
         words = text(page)
         self.assertNotIn("disabled>Run analysis", page)
-        self.assertIn("Step 3 · Analyses these data support", words)
+        self.assertIn("What can be analyzed", words)
         for status in ["Available", "Unavailable", "Experimental"]:
             self.assertIn(f'">{status}</span>', page)
         self.assertIn("Mutation grouping is experimental and disabled by default", words)
@@ -133,7 +133,7 @@ class Phase4AWebTest(unittest.TestCase):
     @unittest.skipUnless(MMC2 and Path(MMC2).exists(), "Set FONTENELE_MMC2 to the published mmc2.xlsx")
     def test_real_workbook_exports(self):
         page, token = self.upload([(io.BytesIO(Path(MMC2).read_bytes()), "mmc2.xlsx")])
-        self.assertIn("Step 3 · Analyses these data support", text(page))
+        self.assertIn("What can be analyzed", text(page))
         with redirect_stdout(io.StringIO()):
             page = self.client.post("/run", data={"token": token, "role_0": "snv"}).get_data(as_text=True)
         links = dict((name, link) for link, name in re.findall(r'href="(/results/[^"]+/([^"/]+))"', page))

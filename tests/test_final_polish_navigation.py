@@ -9,6 +9,7 @@ import os
 import re
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 from pathlib import Path
 
 from app import STAGED, app
@@ -27,22 +28,23 @@ class NavigationTest(unittest.TestCase):
         # files of the chosen analysis; examples and "How this works" follow the upload.
         page = self.client.get("/").get_data(as_text=True)
         order = [page.index(text) for text in ['class="mode-cards"', 'id="files"', 'fieldset class="enrich-toggle"',
-                                               "Review files</button>", 'id="file-details"', 'id="examples"',
+                                               "Review files</button>", 'id="examples"', 'id="file-details"',
                                                'id="how-it-works"']]
         self.assertEqual(order, sorted(order))
-        self.assertIn("Analyze individual pathogen sequences, pooled sequencing data, and optional "
-                      "publication-based metadata.", page)
+        self.assertIn("Analyze pathogen sequences, genetic variation, and sequencing evidence to support public "
+                      "health surveillance.", page)
         cards = page[page.index('class="mode-cards"'):page.index('id="files"')]
-        for text in ["Individual Sequences", "Sprint 2", "Pooled Sequencing", "Sprint 3 + 5", "Combined Analysis",
-                     "Sprint 2 + 3 + 5", "Compare pathogen sequences using genetic similarity, collection dates, "
-                     "and geography.", "<li>Align</li>", "<li>Analyze mutations</li>",
-                     "<li>Compare compatible variants</li>", "Detect from my files"]:
+        for text in ["Individual pathogen sequences", "Pooled sequencing data", "Individual and pooled data",
+                     "Compare pathogen genomes and examine genetic relationships between samples.",
+                     "<li>Align sequences</li>", "<li>Analyze mutations</li>", "<li>Compare evidence</li>",
+                     "Detect my data automatically"]:
             self.assertIn(text, cards)
-        for question in ["What is a FASTA file?", "What is a processed SNV table?", "What is sample metadata?",
-                         "What is a reference genome?", "What is a gene annotation?"]:
+        self.assertNotIn("Sprint", cards)  # the choice names the data, not the project sprint
+        for question in ["FASTA — what is this?", "Variant table — what is this?", "Sample metadata — what is this?",
+                         "Reference genome — what is this?", "Gene annotation — what is this?"]:
             self.assertIn(f"<summary>{question}</summary>", page)
         # Combined mode groups the fields by source; Sprint 4 stays an optional step, not a fourth mode.
-        for group in ["Individual sequences</h3>", "Pooled sequencing results</h3>",
+        for group in ["Individual pathogen sequences</h3>", "Pooled sequencing data</h3>",
                       "Reference genome and gene annotation</h3>"]:
             self.assertIn(group, page)
         self.assertEqual(page.count('name="intended_mode"'), 4)
@@ -59,21 +61,22 @@ class NavigationTest(unittest.TestCase):
 
     def test_review_summary_comes_first_and_links_to_run(self):
         page, token = self.upload_example()
-        self.assertLess(page.index('id="review-status"'), page.index("1. Files recognized"))
-        self.assertIn("Ready to run.", page)
-        self.assertIn('href="#run-analysis"', page)
+        self.assertLess(page.index('id="review-status"'), page.index("Files recognized</h3>"))
+        self.assertIn("Ready to analyze", page)
+        self.assertIn('class="button-row action-bar top-actions"', page)  # the main action is at the top
         self.assertIn('id="run-analysis"', page)
         # A problem is listed at the top, once, before the long details.
         broken = self.client.post("/review", data={"token": token, "role_0": "ignore", "role_1": "ignore",
                                                    "role_2": "ignore", "role_3": "ignore", "role_4": "ignore"})
         text = broken.get_data(as_text=True)
-        top = text[text.index('id="review-status"'):text.index("1. Files recognized")]
-        self.assertIn("Required information to fix before running", top)
-        self.assertEqual(text.count("Required information to fix before running"), 1)
+        top = text[text.index('id="review-status"'):text.index("Files recognized</h3>")]
+        self.assertIn("Some information needs your attention", top)
+        self.assertEqual(text.count("Some information needs your attention"), 1)
 
     def test_results_navigation_reaches_every_part(self):
         _, token = self.upload_example()
-        with redirect_stdout(io.StringIO()):
+        # MAFFT is made unavailable on purpose (it may be installed), so only the pooled sections have content.
+        with redirect_stdout(io.StringIO()), patch("align_sequences.shutil.which", return_value=None):
             page = self.client.post("/run", data={"token": token}).get_data(as_text=True)
         nav = page[page.index('<nav class="sections"'):page.index("</nav>", page.index('<nav class="sections"'))]
         # One compact link per category that has content (results dashboard layout). MAFFT is not
@@ -89,7 +92,7 @@ class NavigationTest(unittest.TestCase):
         # sticky bar, or their heading lands under it (found on staging, 2026-11-16).
         self.assertIn(".uncertainty-panel[id] { scroll-margin-top: calc(var(--jump-bar-height", page)
         self.assertIn('setProperty("--jump-bar-height"', page)
-        self.assertLess(page.index("Main findings"), page.index("Genomic Variation</h2>"))
+        self.assertLess(page.index("Main findings"), page.index("Genetic Variation</h2>"))
 
 
 if __name__ == "__main__":

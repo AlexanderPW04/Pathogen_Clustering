@@ -59,13 +59,42 @@ def mode_and_title(result):
     individual, pooled = result.get("individual") is not None, result.get("pooled") is not None
     relationship = "pairwise_distances.csv" in result["tables"]
     sprint5 = " + 5" if result.get("depth_aware") is not None else ""
+    # Titles name the data; the project sprints are kept for the methods line and the report.
     if pooled and (individual or relationship):
         if result.get("comparison") is not None:
-            return "combined", f"Combined Analysis — Sprint 2 + 3{sprint5}"
-        return "separate", f"Individual and Pooled Sequencing, analyzed separately — Sprint 2 + 3{sprint5}"
+            return "combined", "Individual and Pooled Data", f"Sprints 2 + 3{sprint5}"
+        return "separate", "Individual and Pooled Data, analyzed separately", f"Sprints 2 + 3{sprint5}"
     if pooled:
-        return "pooled", f"Pooled Pathogen Sequencing — Sprint 3{sprint5}"
-    return "individual", "Individual Pathogen Sequences — Sprint 2"
+        return "pooled", "Pooled Pathogen Sequencing", f"Sprint{'s' if sprint5 else ''} 3{sprint5}"
+    return "individual", "Individual Pathogen Sequences", "Sprint 2"
+
+
+def metric_cards(result, available):
+    """A few headline numbers for the overview: (value, label, detail), each a calculated value."""
+
+    summary, cards = result["summary"], []
+    if "pooled_samples" in summary:
+        cards.append((summary["pooled_samples"], "pooled samples analyzed",
+                      f"{summary['pooled_samples_included']:,} kept after quality control"))
+        if "pooled_variants" in summary:
+            cards.append((summary["pooled_variants"], "observed variants", "distinct mutations after QC"))
+        cards.append((summary["pooled_records_included"], "records passing quality control",
+                      f"of {summary['pooled_records']:,} reported"))
+    annotation = result.get("annotation")
+    if annotation and annotation.get("available"):
+        changing = annotation["missense"] + annotation["other_coding"]
+        cards.append((changing, "predicted protein-changing variants",
+                      f"{annotation['missense']:,} missense, {annotation['other_coding']:,} stop or start changes; "
+                      "a sequence prediction, not an effect"))
+    aware = result.get("depth_aware")
+    if aware is not None and aware.get("eligible_series"):
+        cards.append((aware["eligible_series"], "mutation-site series over time", "known frequencies on 2+ dates"))
+    if available["cross_source"]:
+        cards.append((summary.get("shared_variants", 0), "variants seen in both sources", "same reference position"))
+    if available["individual"]:  # with both sources, keep the overview short: the pooled essentials only
+        cards = [card for card in cards if card[1] not in {"records passing quality control",
+                                                         "mutation-site series over time"}]
+    return [{"value": f"{value:,}", "label": label, "detail": detail} for value, label, detail in cards]
 
 
 def location_counts(result):
@@ -152,15 +181,15 @@ def headline_limitations(result, available, mode):
 
     items = []
     if mode != "individual" and not available["coverage"]:
-        items.append("Complete genome-wide coverage unavailable: coverage percentages and the paper's >90% "
-                     "coverage filter could not be checked.")
+        items.append("Genome-wide coverage unavailable: coverage percentages and the paper's >90% coverage "
+                     "filter could not be checked.")
     if mode != "individual" and not available["position_depth"]:
-        items.append("No per-position depth: a mutation missing from a pooled sample is unknown, not zero.")
+        items.append("Without per-position depth, a mutation missing from a pooled sample is unknown, not zero.")
     aware = result.get("depth_aware")
     if aware is not None:
         if not available["calibrated"]:
-            items.append("Empirical overdispersion not calibrated (no technical replicates): intervals reflect "
-                         "read sampling only; rho values are hypothetical scenarios.")
+            items.append("Additional sequencing uncertainty could not be estimated because repeated sequencing "
+                         "measurements were not provided; intervals reflect read sampling only.")
         if aware["reconstructed_counts"]:
             items.append("Alternative read counts were reconstructed from frequency x depth, so intervals are "
                          "approximate.")
@@ -170,7 +199,8 @@ def headline_limitations(result, available, mode):
         items.append("Population structure uses an exploratory Jaccard PCoA, not the paper's Yue–Clayton method.")
     distance = next((row for row in result.get("analyses", []) if row["Analysis"] == "Geographic-distance screening"), None)
     if distance is not None and distance["Status"] != "Completed":
-        items.append(f"Kilometer-distance screening was limited: {distance['Detail']}.")
+        items.append(f"Distance screening was limited because locations are too broad or missing: "
+                     f"{distance['Detail']}.")
     if individual_upload_failed(result):
         items.insert(0, "The uploaded individual sequences could not be compared, so no individual-sequence or "
                         "cross-source results are shown.")
@@ -255,8 +285,10 @@ def denominators(result):
 def distinct_findings(findings):
     """Main findings without the sample counts and date range that the headline counts already state."""
 
+    # The "not estimated" uncertainty finding is stated once, under the important limitations.
     return [text for text in findings
-            if " records were analyzed;" not in text and not text.startswith("Collection dates run from")]
+            if " records were analyzed;" not in text and not text.startswith("Collection dates run from")
+            and not text.startswith("Additional sequencing variation could not be estimated")]
 
 
 def analysis_availability(result):
@@ -264,7 +296,7 @@ def analysis_availability(result):
 
     tables, figures, summary = result["tables"], result["figures"], result["summary"]
     pooled, individual = result.get("pooled"), result.get("individual")
-    mode, title = mode_and_title(result)
+    mode, title, sprints = mode_and_title(result)
     locations = location_counts(result)
     aware = result.get("depth_aware")
     population = result.get("population")
@@ -302,7 +334,10 @@ def analysis_availability(result):
     roles = figure_roles(result, available, suppressed)
     primary = [name for name in REPORT_ORDER if roles.get(name, ("", ""))[1] == "primary"]
     return {
-        "mode": mode, "title": title,
+        "mode": mode, "title": title, "sprints": sprints,
+        "dataset": [str(value) for key, value in (result.get("input_labels") or {}).items()
+                    if not str(key).startswith("_")],
+        "metric_cards": metric_cards(result, available),
         "status": "Completed with limitations" if any(row["Status"] != "Completed"
                                                       for row in result.get("analyses", [])) else "Completed",
         "available": available,

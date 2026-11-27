@@ -34,8 +34,8 @@ from literature.sources import LiveSource  # noqa: E402
 from literature.workflow import find_literature, new_session, run_analysis  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEWED_NO_CHANGE = ("One publication was found and reviewed. It predates the uploaded samples and "
-                      "does not provide verifiable collection locations for them. No metadata was changed.")
+REVIEWED_NO_CHANGE = ("No supported location improvements. The article was published before these samples were "
+                      "collected. Original metadata unchanged.")
 
 
 class Response:
@@ -203,7 +203,7 @@ class NcbiShapedReviewTest(unittest.TestCase):
         session = live_review(NcbiShapedSession(pubtator_status=503))
         summary = review_summary(session)
         self.assertEqual(summary["cards"][0]["outcome"], FAILED)
-        self.assertIn("The evidence review is incomplete", summary["headline"])
+        self.assertIn("Article text unavailable — information could not be checked", summary["headline"])
         self.assertIn("This does not mean the literature has no evidence", summary["headline"])
         self.assertNotIn("No verifiable", summary["headline"])
         self.assertTrue(summary["failures"])
@@ -212,7 +212,7 @@ class NcbiShapedReviewTest(unittest.TestCase):
     def test_ncbi_outage_is_reported_as_an_incomplete_search(self):
         session = live_review(NcbiShapedSession(ncbi_status=503))
         summary = review_summary(session)
-        self.assertIn("The publication search could not be completed", summary["headline"])
+        self.assertIn("Publications could not be searched", summary["headline"])
         self.assertIn("does not mean that no publication exists", summary["headline"])
         self.assertEqual({row["Status"] for row in summary["samples"]},
                          {"Search incomplete (a service was unavailable)"})
@@ -246,9 +246,9 @@ class NcbiShapedReviewTest(unittest.TestCase):
         summary = review_summary(session)
         self.assertEqual(summary["cards"][0]["outcome"], REVIEWED_NONE)
         self.assertEqual(summary["samples"][0]["Status"], "Reviewed; no supported improvement")
-        self.assertIn("It does not provide verifiable collection locations for the uploaded samples",
+        self.assertIn("It does not give verifiable collection locations for these samples",
                       summary["headline"])
-        self.assertEqual(summary["cards"][0]["claude"], "Yes")
+        self.assertEqual(summary["cards"][0]["claude"], "Performed")
 
 
 # --- Ten samples, ten publications, mixed outcomes -------------------------------------------

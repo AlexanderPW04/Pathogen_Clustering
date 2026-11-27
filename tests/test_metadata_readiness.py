@@ -72,10 +72,10 @@ class ReadinessTest(unittest.TestCase):
         return page, re.search(r'name="token" value="([^"]+)"', page).group(1)
 
     def readiness(self, page):
-        return section(page, 'id="readiness"', "Analyses available with these files")
+        return section(page, 'id="readiness"', "Reference and metadata details")
 
     def plan(self, page):
-        return section(page, "Analyses available with these files", "Sprint 4 · Metadata enrichment (optional)")
+        return section(page, "Analysis plan by input file", "Improve sample information (optional)")
 
     def run_analysis(self, token, **form):
         with redirect_stdout(io.StringIO()):
@@ -216,7 +216,7 @@ class ReadinessTest(unittest.TestCase):
     def test_sprint4_column_names_fields_publications_might_improve(self):
         page, _ = self.review(sparse_metadata(), intended_mode="individual", enrich="on")
         readiness = self.readiness(page)
-        self.assertIn("Could Sprint 4 help?", readiness)
+        self.assertIn("Could publications help?", readiness)
         self.assertIn("Collection date Missing No column was recognized Temporal screening (days apart) "
                       "Possibly. Publications may state collection dates or date ranges.", readiness)
         self.assertIn("Possibly. Publications may name a more specific collection site.", readiness)

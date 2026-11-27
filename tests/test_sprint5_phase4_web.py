@@ -224,7 +224,7 @@ class Phase4WebTest(unittest.TestCase):
              self.file(EXAMPLES, "synthetic_individual_metadata.csv"), self.file(EXAMPLES, "synthetic_reference.fasta"),
              self.file(EXAMPLES, "synthetic_pooled_snvs.csv"), self.file(EXAMPLES, "synthetic_pooled_base_counts.csv"),
              ("synthetic_test_annotation.gff3", gff.encode())], mode="combined", genetic_code="1")
-        self.assertIn("Individual Sequence Relationships", page)
+        self.assertIn("Sample Relationships", page)
         self.download(download_id, "cross_source_comparison.csv")
         mutations = self.download(download_id, "sprint5_annotated_mutations.csv").set_index("Variant_Key")
         start = mutations.loc["SYNREF.1:75:G>A"]

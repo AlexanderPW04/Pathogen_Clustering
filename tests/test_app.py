@@ -411,7 +411,7 @@ class FlaskInterfaceTest(unittest.TestCase):
         page = response.get_data(as_text=True)
         # Pairs 1-2, 1-3, and 2-3 pass genetics and dates; all lack usable geography.
         self.assertIn("Potential clusters:</strong> 0", page)
-        self.assertIn("their geographic evidence is insufficient", page)
+        self.assertIn("their locations are too broad to check", page)
         self.assertIn("Unique samples analyzed:</strong> 4", page)
         self.assertIn("Pairwise comparisons:</strong> 6", page)
         self.assertIn("Strict related pairs:</strong> 0", page)
