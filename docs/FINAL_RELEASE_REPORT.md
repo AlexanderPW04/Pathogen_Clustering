@@ -8,7 +8,7 @@ Date: November 27, 2026. Instructions: `goal18.txt`. Evidence: `FINAL_RELEASE_PR
 
 Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
 
-**Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**. F-42 is now fixed locally with a time limit for those bands (§25, your option 1) but not yet deployed or re-checked on staging. Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
+**Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**. F-42 is now fixed with a time limit for those bands (§25, your option 1) and verified on staging: the example finishes in 186.5 s. The remaining gaps are hosted memory, a human usability review, real Claude inference, and the AI setting on staging. Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
 
 ## 1. Starting commit
 
@@ -283,3 +283,19 @@ The hosted run time is not yet measured. The extra time from bands is at most th
 **Tests.** `BandTimeLimitTest` (4): distant deadline gives the identical band; passed deadline gives no band; environment parsing; end-to-end run with a zero limit (all charts labelled, model table identical). Full suite: 863 tests, OK (14 skipped: the 13 real-data folders not set in this shell, and one platform skip).
 
 **Still to do (needs your approval).** Commit, push, and fast-forward `sprint5-finalization` to deploy staging, then run the longitudinal example on staging and record its time and how many bands were drawn. Until then F-42 is resolved locally but not verified on the hosted server.
+
+**Hosted re-check (authorized; November 28, 2026).** With your approval `fix/final-release-remediation` was pushed and `sprint5-finalization` fast-forwarded `44151f4` → `f330071`; Render auto-deployed it (deploy `dep-dc594dojo6nc73chtrpg`, "Deployed"; production untouched).
+
+| Longitudinal example on staging | Result |
+|---|---|
+| First request | 502 after 2.5 s, during the deploy's instance swap (the log shows the old instance receiving `Handling signal: term` as the service went live); not an application error |
+| Retry | **200 in 186.5 s** (was: no answer after 25 minutes); 67 downloads, all 200; results panel complete (5 modeled, 1 increasing, 1 decreasing, 1 "site trajectories differ") |
+| Bands | 1 drawn, 4 labelled "not computed on this server (time limit of 60 s for all bands)"; the longitudinal note gives the count |
+| Count model vs local run | identical (slopes, intervals, adjusted p-values, categories) |
+| Mixed model vs local run | identical for 4 of 5 mutations; for `SYNLONG.1:260:A>C` Linux accepts the random-slope fit while Windows declares it singular and uses random intercept only (mixed slope 0.127 vs 0.119). Recorded as F-43; not caused by the band limit, which runs after the models |
+
+F-42 is therefore **resolved and verified on staging**.
+
+### F-43 (P3): the mixed model's random-slope boundary decision can differ between platforms
+
+The mixed model is a supplementary analysis; categories and the reported slope come from the count model. For one example mutation the random-slope variance lies near zero, and the singular/boundary check gives different answers on Windows and Linux (different optimizer paths in statsmodels). Not changed: the decision rule is a scientific threshold, and changing it needs your decision. Possible follow-up: a documented tolerance for the boundary check, tested on both platforms.

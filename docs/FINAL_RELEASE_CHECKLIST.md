@@ -30,14 +30,14 @@ Status key: **Done** (verified here, with evidence in `FINAL_RELEASE_REPORT.md`)
 | `docker build -t igs-final-candidate .` and the container smoke test (`docs/FINAL_RELEASE_REPORT.md` §17) | Not done (blocked by the step above) |
 | Constrained run at 512 MB / 0.1 CPU (`docker run --memory=512m --cpus=0.1 ...`) | Not done (blocked) |
 | Review the commit and approve pushing `fix/final-release-remediation` | Done (pushed with approval) |
-| Deploy to staging | Done: staging deploys `sprint5-finalization`, fast-forwarded to `44151f4` with approval; production untouched |
+| Deploy to staging | Done: staging deploys `sprint5-finalization`, fast-forwarded to `44151f4`, then `f330071` (F-42 fix), with approval; production untouched |
 | Keep `AI_ENRICHMENT_ENABLED=false` on staging | **Not met: staging reports AI "Configured"** (the Render environment enables it and holds a key). Paid requests still need `AI_ACCESS_CODE` on Render. Your step: set `AI_ENRICHMENT_ENABLED=false` in the service's Environment, or confirm you want it on. |
 
 ## C. Staging validation (done November 27, 2026 — see report §24)
 
 Deployed `44151f4` (deploy `dep-dc55lga9lscs73f3tmag`). Passed: health, individual, H5N1, integrated, Fontenele, synthetic audit dataset, formula safety, unsupported inputs, busy server, free discovery (H5N1 and MN908947.3), offline review, downloads, repeated analyses, Linux Docker build. **Failed: the longitudinal example (F-42).** Not measurable: hosted memory (free plan).
 
-F-42 fix (report §25): bootstrap bands limited by `LONGITUDINAL_BAND_SECONDS` (60 in the Dockerfile). Done locally and tested. **Not done:** deploy to staging (needs your approval) and rerun the longitudinal example there.
+F-42 fix (report §25): bootstrap bands limited by `LONGITUDINAL_BAND_SECONDS` (60 in the Dockerfile). Done and verified on staging (`f330071`, deploy `dep-dc594dojo6nc73chtrpg`): the longitudinal example finished in 186.5 s, 1 band drawn and 4 labelled; count-model results identical to local. New P3 finding F-43 (mixed-model boundary decision differs on Linux for one mutation).
 
 Original plan:
 

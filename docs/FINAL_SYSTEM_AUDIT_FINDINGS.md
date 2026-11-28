@@ -319,8 +319,8 @@ Branch `fix/final-release-remediation`. Regression tests are in `tests/test_fina
 | P1 | 10 | 10 | 0 | 0 | 0 |
 | P2 | 12 | 12 | 0 | 0 | 0 |
 | P3 | 16 | 15 | 0 | 1 (F-39) | 0 |
-| New in the release work | 3 | 3 (F-42: hosted re-check pending) | 0 | 0 | 0 |
-| **Total** | **42** | **41** | **0** | **1** | **0** |
+| New in the release work | 4 | 3 | 0 | 1 (F-43) | 0 |
+| **Total** | **43** | **41** | **0** | **2** | **0** |
 
 F-33's dependency item and the common-slope limitation (below) are *mitigated and documented* within otherwise resolved items.
 
@@ -360,4 +360,5 @@ F-33's dependency item and the common-slope limitation (below) are *mitigated an
 |---|---|---|---|
 | F-40 | P1 | Specimens collected at one site on one date were separate model observations, so their shared date-level variation counted as independent information (null false-positive rate 0.15–0.21 in simulation). | Resolved and tested: sampling-event aggregation (`sampling_events`); null rate about 0.05 with it. |
 | F-41 | P3 | The results page did not state the screening cutoffs used (p-distance, days, km). | Resolved: a "Criteria used" line, checked in the browser. |
-| F-42 | P1 (hosted) | On Render staging (free plan, 0.15 CPU), the built-in longitudinal example did not finish within 25 minutes and the instance was stopped; the mixed-model bootstrap bands (about 1,000 refits) dominate the run. Inference does not depend on them. | **Resolved locally and tested; hosted re-check pending.** With your decision (option 1), `LONGITUDINAL_BAND_SECONDS` (60 in the Dockerfile; unset locally = no limit) bounds the total band time per analysis; an unfinished band is discarded and labelled, never drawn from fewer resamples. Model results are identical with and without the limit. Locally: 31.3 s without a limit, 13.0 s with 5 s (1 band drawn, 4 labelled). Tests: `BandTimeLimitTest` (4). Not yet deployed: needs your approval, then a hosted run of the example (`FINAL_RELEASE_REPORT.md` §25). |
+| F-42 | P1 (hosted) | On Render staging (free plan, 0.15 CPU), the built-in longitudinal example did not finish within 25 minutes and the instance was stopped; the mixed-model bootstrap bands (about 1,000 refits) dominate the run. Inference does not depend on them. | **Resolved and verified on staging.** With your decision (option 1), `LONGITUDINAL_BAND_SECONDS` (60 in the Dockerfile; unset locally = no limit) bounds the total band time per analysis; an unfinished band is discarded and labelled, never drawn from fewer resamples. Model results are identical with and without the limit (test). Staging (`f330071`, deploy `dep-dc594dojo6nc73chtrpg`): the example finished in 186.5 s (200, 67 downloads), 1 band drawn and 4 labelled. Tests: `BandTimeLimitTest` (4). `FINAL_RELEASE_REPORT.md` §25. |
+| F-43 | P3 | On staging (Linux), the mixed model for one longitudinal-example mutation (`SYNLONG.1:260:A>C`) keeps the random slope, while on Windows the same fit is judged singular and falls back to random intercept only (mixed slope 0.127 vs 0.119). The count model, categories, and every other mutation are identical. | **Accepted limitation (documented); needs your decision to change.** The singular/boundary rule is a model-selection threshold; the mixed model is supplementary. Possible follow-up: a stated tolerance tested on both platforms. `FINAL_RELEASE_REPORT.md` §25. |
