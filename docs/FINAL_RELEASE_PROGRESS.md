@@ -1,0 +1,73 @@
+# Final release remediation — progress log
+
+Instructions: `goal18.txt` (12 phases). The completed audit (`FINAL_SYSTEM_AUDIT_*.md`) is the starting point; nothing here repeats it from scratch. If context is compacted, reopen this file first.
+
+## Phase 0 — Starting point and recovery (2026-11-27)
+
+| Item | Value |
+|---|---|
+| Starting branch and commit | `audit/final-system-validation` at `1c42a88` (the audit with its repairs; pushed to `origin` earlier today with approval) |
+| Recovery checkpoint | `backup/post-audit-validated` → `1c42a88` |
+| Work branch | `fix/final-release-remediation`, created from `1c42a88` |
+| Earlier recovery branches | unchanged (`backup/pre-final-comprehensive-audit`, `backup/pre-sprint6-final-integration`, `backup/sprint5-*`, `backup/sprint4-before-integration`) |
+| Untracked/ignored | `.env` (never read), `.venv/`, `.claude/` (local preview configuration) |
+
+**Post-audit baseline outputs.** Before any scientific code changed, the CLI of a detached worktree of `backup/post-audit-validated` was run on five datasets (trace, integrated example, longitudinal example, Fontenele, Fontenele + GenBank). All exited 0. The worktree stays pinned at `1c42a88`, so `validation/compare_with_baseline.py` compares against exactly that version.
+
+**Starting test suite** (before the remediation, no real-data folders set): 812 tests, OK, 13 skipped.
+
+**Real datasets** (local only, outside Git): Fontenele `mmc2.xlsx`, NC_045512.2 FASTA and GenBank, H5N1 NCBI files, Crits-Christoph 2021, Schumann 2022, mpox GenBank.
+
+**Docker.** The client is 27.5.1. `docker version` cannot reach the engine. `wsl --status` reports that WSL2 "is not supported with your current machine configuration": the Windows "Virtual Machine Platform" optional component is not enabled, or virtualization is off in the BIOS/UEFI. Fixing this needs an administrator change and a restart, which is the user's step (§ Prerequisites in the report). No reset, image deletion, or WSL change was attempted.
+
+## Phases 1–3 — Findings remediated
+
+| Finding | Change (files) | Test |
+|---|---|---|
+| F-16 reconstruction precision | `genomics/variant_evidence.py` (`reconstruction_check`, `compatible_counts`, `table_conventions`), `wastewater/processed_snv.py` (written text, unit, decimals kept), `genomics/depth_aware_analysis.py`, `genomics/pooled_observations.py`, `genomics/input_inspection.py` | `ReconstructionPrecisionTest` (7) |
+| F-17 initiation codons | `genomics/snv_consequences.py`, `genomics/mutation_annotation.py` (comparison note), `genomics/figures.py` | `InitiationCodonTest` (4) |
+| F-05 one date policy | `genomics/collection_dates.py` (partial month/year, compact dates), `validate_inputs.py`, `run_pipeline.py`, `run_integrated_analysis.py` (`--date-order`), `app.py`, `templates/index.html` | `SharedDatePolicyTest` (4) |
+| F-20 frequency units | `genomics/import_options.py` (`header_unit`, `settle_frequency_unit`), `genomics/input_inspection.py`, `genomics/column_detection.py` | `FrequencyUnitTest` (4) |
+| F-21 mismatched references | `genomics/quality_control.py` (`reference_compatibility`), `genomics/mutation_annotation.py`, `genomics/integrated_analysis.py` | `MismatchedReferenceTest` (2) |
+| F-18 review = run | `genomics/input_inspection.py` (`individual_validation_review`) | `ReviewMatchesRunTest` |
+| F-19 coverage conflicts | `genomics/pooled_observations.py` (`coverage_provenance`) | `CoverageProvenanceTest` (2) |
+| F-22 repeated headers | `genomics/excel_tables.py`, `genomics/column_detection.py`, `genomics/file_formats.py` (`read_delimited`), `wastewater/processed_snv.py`, `validate_inputs.py` | `DuplicateHeaderTest` (2) |
+| F-23 approved metadata provenance | `literature/preanalysis.py`, `genomics/canonical_model.py` | `ApprovedMetadataProvenanceTest`; F-01 tests rerun |
+| F-24 … F-31 | `variant_evidence.py`, `overdispersion_analysis.py`, `beta_binomial.py`, `add_temporal_geographic.py`, `sequence_variants.py` | `MinorFindingsTest` (7) |
+| F-32 wording | `detect_potential_clusters.py`; README (Phase 12) | — |
+
+**Existing tests whose expectations changed because the behaviour was deliberately corrected** (each now names the finding in a comment):
+- `test_variant_evidence` (3 tests) and `test_sprint5_depth_aware` (2 tests): "0.3" at depth 7 is now a valid written-precision count (2/7 = 0.286), so the "no shared denominator" case uses "0.33";
+- `test_final_audit_repairs.CollectionDateTest` and `test_audit_regressions` S2-6: ambiguous dates are excluded, not read month-first or refused;
+- `test_excel_import`: repeated headers read "Date (column 2)", not "Date.1";
+- `test_sprint5_phase2_web`: SPEC_D (different dates, never estimated) is "replicate pair not verified";
+- `test_sprint5_phase4_web` (Fontenele): 11 "Start lost" and 1 "Start retained (alternative initiation codon)"; the comparison with the authors' labels says "Agrees on codons (initiation codon read as methionine)" for E 26245 A>T;
+- `test_literature_web`: the revisit control is a POST form, not a token URL.
+
+## Phase 4 — Longitudinal safeguards
+
+`validation/longitudinal_safeguards.py` (criteria written before the final run; changes after the development run are listed in its docstring).
+- Development run seed 7 (60 reps): showed that specimens from one site and date were treated as independent (null false-positive rate 0.15–0.21). The model unit became the sampling event (`sampling_events`).
+- **Final run seed 20261127 (300 reps; family 30 × 200 tests):** rule E3 meets Q1a–Q1d; H1 adopted (power loss 0.04; mixed-family empirical FDR 0.34 → 0.062). Results: `docs/longitudinal_validation/safeguards_seed20261127.json`.
+- Code: `genomics/longitudinal.py` (`repeated_measurement_problem`, `classify(..., sites_differ)`), `genomics/longitudinal_analysis.py` (`sampling_events`, eligibility, notes), findings, PDF, page, and figure colour for "Site trajectories differ".
+
+## Phase 5 — Security
+
+`app.py` (headers with a per-request CSP nonce, 413 messages, eviction messages, shared decompression budget, owned run folders with bounded cleanup, token-free literature navigation), `literature_view.py` (proxy-aware `from_server_computer`), `literature/providers.py` (`check_local_model_url`), `requirements.txt` (security floors), `Dockerfile` (`TRUST_LOOPBACK=false`, `AI_ENRICHMENT_ENABLED=false`), templates (nonces, no inline handler, data-suitability notice). Tests: `HardeningTest` (9).
+
+## Phase 6 — Interactive browser testing (built-in browser, 2026-11-27)
+
+Real Flask app on port 5063 (AI off, MAFFT on PATH). Files were attached to the real `<input type=file>` as `File` objects built in the page from the synthetic audit files (byte-identical after line-ending normalisation, SHA-256 checked). Drag-and-drop is the browser's own default on that input and cannot be triggered by a scripted drop event; it was not tested.
+
+Tested and working: data-type choice, file selection, automatic detection, review, changing a role and updating the review, Run, results sections, mutation selector, expandable details, CSV/XLSX/PDF downloads (values agree with the page), Back, Start new analysis, the longitudinal example, the offline publication review (find, run, "Approve all", apply: 7 changes), token-free progress page with an HttpOnly cookie, expired uploads and sessions, unknown result IDs (404), and a changed setting (25 km). No console errors except the two 404s requested on purpose. Responsive: 1920, 1280, 1024, 375 px: 0 page overflow, 0 broken images, 0 clipped buttons. One gap found and fixed: the results page did not state the screening criteria used. Screenshots: `docs/final_release_screenshots/`.
+
+Limitation: the browser pane was hidden, so viewports were emulated; CSS smooth scrolling does not run in a hidden pane (instant scrolling to each section was verified).
+
+## Phases 7–12 — Verification and documentation (2026-11-27)
+
+- Full suite (inside the audit run): 859 tests, 858 passed, 1 skipped. An earlier run found 6 failures caused by the remediation; fixed (`overdispersion_analysis.sensitivity_table` default QC columns, `/run` expired wording, the longitudinal note test updated), affected modules rerun OK.
+- Audit runner `--full`: 151/151 PASS (new checks S10–S12, X12–X14, R6). Reviewed copies: `validation/final_release_results/`.
+- Baseline comparison (7 datasets, 279 shared CSVs, 217 identical, 160 differences): every difference classified as intended (`baseline_comparison_classified.csv`); no regression or unexplained difference. Combining sources leaves each source's own values identical.
+- Docker: blocked (WSL2 / Virtual Machine Platform). Render: not touched.
+- Documents: `README.md` rewritten (old one in `docs/history/`), `PUBLICATION_ENRICHMENT_CURRENT.md`, findings register §5, demonstration checklist, release checklist, release report.
+- Verdict: CONDITIONAL PASS — REMAINING VALIDATION PREREQUISITES DOCUMENTED.

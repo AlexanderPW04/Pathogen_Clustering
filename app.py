@@ -17,6 +17,7 @@ import re
 import gc
 import zlib
 from base64 import b64encode
+from collections import OrderedDict
 from contextlib import redirect_stderr
 from io import BytesIO, StringIO
 from math import isfinite
@@ -29,7 +30,7 @@ from threading import BoundedSemaphore, Lock
 from time import monotonic, time
 
 import pandas as pd
-from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, redirect, render_template, request, send_file, url_for
 from werkzeug.datastructures import FileStorage
 
 from compare_genetic_distances import TEXT_LABEL_COLUMNS, read_pair_table
@@ -74,13 +75,47 @@ from literature.workflow import new_session, record_decisions
 from literature_view import (
     LITERATURE_EXAMPLE_FILES, LITERATURE_FOLDER, check_claude, choose_provider, chosen_batch,
     enrichment_downloads, find, get_session, live_request_allowed, prepare, review_and_apply, run_settings,
-    start, store_session, view,
+    SESSION_SECONDS, start, store_session, view,
 )
 from wastewater.processed_snv import load_processed_snvs, summarize_snvs
 
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB per request.
+
+
+# Security headers (final release, audit F-33). The pages use only this server's own content, base64
+# figures, inline styles, and three inline scripts that carry a per-request nonce.
+CONTENT_SECURITY_POLICY = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                           "script-src 'self' 'nonce-{nonce}'; connect-src 'self'; form-action 'self'; "
+                           "base-uri 'none'; object-src 'none'; frame-ancestors 'none'")
+
+
+@app.before_request
+def make_csp_nonce():
+    g.csp_nonce = token_urlsafe(16)
+
+
+@app.context_processor
+def csp_context():
+    return {"csp_nonce": getattr(g, "csp_nonce", "")}
+
+
+@app.after_request
+def security_headers(response):
+    """Headers for every response; nothing here forces HTTPS on a local development server."""
+
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")  # result and workflow links never leak
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy",
+                                CONTENT_SECURITY_POLICY.format(nonce=getattr(g, "csp_nonce", "")))
+    # Results are temporary and private to their link: never stored by browsers or shared caches.
+    response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if request.is_secure:  # HSTS only means something over HTTPS; localhost over HTTP is unaffected
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
 EXAMPLE_FOLDER = Path(__file__).resolve().parent / "examples"
 STATUS_CACHE_SECONDS = 300
 STATUS_CACHE = {"checked_at": 0.0, "results": None}
@@ -301,6 +336,39 @@ RESULT_LAST_USED = {}
 # Guided uploads wait on disk (not in Git, not permanent) between the review
 # and run steps; each set is deleted after 30 minutes or when newer sets need room.
 STAGING_ROOT = Path(gettempdir()) / "genomic_surveillance_uploads"
+# Analysis working folders live under an application-owned folder, so a folder left behind when
+# a server process stops mid-analysis can be removed later without touching anything else (audit F-33).
+RUN_ROOT = Path(gettempdir()) / "genomic_surveillance_runs"
+RUN_FOLDER_MAX_SECONDS = 6 * 3600  # far longer than any analysis; only older folders are removed
+
+
+def run_folder():
+    """A temporary working folder for one request, removed when the request ends."""
+
+    RUN_ROOT.mkdir(parents=True, exist_ok=True)
+    return TemporaryDirectory(prefix="run_", dir=RUN_ROOT)
+
+
+def clean_run_folders(now=None):
+    """Remove application-owned working folders older than RUN_FOLDER_MAX_SECONDS; return how many.
+
+    Only `run_*` folders directly inside RUN_ROOT are considered; active
+    folders are young, and nothing outside RUN_ROOT is ever touched.
+    """
+
+    now = time() if now is None else now
+    removed = 0
+    if not RUN_ROOT.is_dir():
+        return removed
+    for folder in RUN_ROOT.glob("run_*"):
+        try:
+            stale = folder.is_dir() and not folder.is_symlink() and now - folder.stat().st_mtime > RUN_FOLDER_MAX_SECONDS
+        except OSError:
+            continue
+        if stale:
+            rmtree(folder, ignore_errors=True)
+            removed += 1
+    return removed
 STAGED = {}
 STAGED_LOCK = Lock()
 STAGED_SECONDS = 1800
@@ -351,6 +419,13 @@ def error_page(message, status):
 def upload_too_large(error):
     """Show a clear size-limit message instead of a server error page."""
 
+    # Audit F-33: a request under the 10 MB upload limit can still be refused because one text field
+    # is too large (Werkzeug's form-memory limit), so the message says which limit was reached.
+    limit = app.config["MAX_CONTENT_LENGTH"]
+    if request.content_length is not None and request.content_length <= limit:
+        return error_page("A form field was too large. Text typed or pasted into one field (for example a list of "
+                          "publication identifiers) must be under 500 KB; uploaded files are not affected by this "
+                          "limit. Shorten the field and try again.", 413)
     return error_page("Upload too large. Files in one request must total less than 10 MB.", 413)
 
 
@@ -423,7 +498,7 @@ def claude_status():
 
     results, cached = get_system_status()
     results = {**results, "ai": ai_status(),
-               "claude_check": check_claude(request.remote_addr, request.form.get("access_code"))}
+               "claude_check": check_claude(request.remote_addr, request.form.get("access_code"), request.headers)}
     return render_template("index.html", values=default_values({}), system_status=results,
                            status_cached=cached, step=1)
 
@@ -450,7 +525,7 @@ def environmental_page():
 
         if error is None:
             try:
-                with TemporaryDirectory() as folder:
+                with run_folder() as folder:
                     if use_example:
                         input_path = SYNTHETIC_ENVIRONMENTAL_FILE
                         filename = "Synthetic example (invented data)"
@@ -566,7 +641,7 @@ def wastewater_page():
 
         if error is None:
             try:
-                with TemporaryDirectory() as folder:
+                with run_folder() as folder:
                     snv_path = Path(folder) / f"snvs{Path(snv_upload.filename).suffix.lower()}"
                     snv_upload.save(snv_path)
                     metadata_path = None
@@ -855,7 +930,7 @@ def result_download(download_id, filename):
 
 
 def run_relationship_analysis(fasta_path, metadata_path, thresholds, complete_genomes,
-                              temporary_folder):
+                              temporary_folder, date_order="auto"):
     """Run the original Sprint 2 pipeline and read its results for the page."""
 
     outcome = {
@@ -877,6 +952,7 @@ def run_relationship_analysis(fasta_path, metadata_path, thresholds, complete_ge
             complete_genomes=complete_genomes,
             run_summary=summary,
             analysis_data=outcome["analysis_data"],
+            date_order=date_order,
         )
 
     if status != 0:
@@ -946,16 +1022,23 @@ def accepted_name(filename, extensions):
     return extension in extensions
 
 
-def save_upload(upload, folder, key):
-    """Save one named-field upload, decompressing .gz into a plain file."""
+def save_upload(upload, folder, key, budget=None):
+    """Save one named-field upload, decompressing .gz into a plain file.
 
+    `budget` ({"remaining": bytes}) is shared by every file of one request, as
+    for the guided upload, so several small .gz files cannot together expand
+    to gigabytes on disk through this older entry point (audit F-33).
+    """
+
+    budget = budget if budget is not None else {"remaining": MAX_DECOMPRESSED_BYTES}
     name = Path(upload.filename).name
     extension, _ = split_name(name)
     raw = folder / f"{key}_upload"
     upload.save(raw)
     path = folder / f"{key}{extension}"
     try:
-        plain_copy(raw, path, display_name=name)
+        plain_copy(raw, path, display_name=name, limit=max(budget["remaining"], 0))
+        budget["remaining"] -= path.stat().st_size
     finally:
         raw.unlink(missing_ok=True)
     return path, name
@@ -987,11 +1070,12 @@ def save_inputs(folder, use_example, use_integrated, fasta_upload, metadata_uplo
             names[key] = name
         return paths, names
 
+    budget = {"remaining": MAX_DECOMPRESSED_BYTES}  # one decompression budget per request (audit F-33)
     if fasta_upload is not None and fasta_upload.filename:
-        paths["fasta"], names["fasta"] = save_upload(fasta_upload, folder, "sequences")
-        paths["metadata"], names["metadata"] = save_upload(metadata_upload, folder, "metadata")
+        paths["fasta"], names["fasta"] = save_upload(fasta_upload, folder, "sequences", budget)
+        paths["metadata"], names["metadata"] = save_upload(metadata_upload, folder, "metadata", budget)
     for key, upload in uploads.items():
-        paths[key], names[key] = save_upload(upload, folder, key)
+        paths[key], names[key] = save_upload(upload, folder, key, budget)
     return paths, names
 
 
@@ -1139,6 +1223,7 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         relationship = run_relationship_analysis(
             paths["fasta"], paths["metadata"], thresholds,
             values["genomic_region_mode"] == "complete_genomes", temporary_folder,
+            values.get("pooled_date_order", "auto"),
         )
         page["error"] = relationship["error"]
         page["notice"] = relationship["notice"]
@@ -1434,7 +1519,7 @@ def index():
 
         if error is None:
             # Every request gets its own folder, which is deleted automatically.
-            with TemporaryDirectory() as temporary_folder:
+            with run_folder() as temporary_folder:
                 folder = Path(temporary_folder)
                 try:
                     paths, names = save_inputs(folder, use_example, use_integrated,
@@ -1456,10 +1541,32 @@ def index():
 # Guided workflow: Step 1 upload -> Step 2 review -> Step 3 results
 # ----------------------------------------------------------------------------
 
-def remove_staged(token):
+# Why a staged upload set is gone (audit F-33): bounded, so it never grows without limit.
+STAGED_GONE = OrderedDict()
+STAGED_GONE_LIMIT = 200
+GONE_EXPIRED = ("The uploaded files were removed because uploads are kept for at most 30 minutes before an "
+                "analysis is run.")
+GONE_EVICTED = (f"The uploaded files were removed because this server keeps at most {STAGED_LIMIT} upload sets at "
+                "a time and yours was the oldest (several people were uploading at once).")
+GONE_RECOVERY = " Nothing was analyzed or kept. Upload the files again to continue; your settings are unchanged."
+
+
+def remove_staged(token, reason=None):
     item = STAGED.pop(token, None)
     if item is not None:
         rmtree(item["folder"], ignore_errors=True)
+        if reason:
+            STAGED_GONE[token] = reason
+            while len(STAGED_GONE) > STAGED_GONE_LIMIT:
+                STAGED_GONE.popitem(last=False)
+
+
+def files_gone_message(token, fallback=None):
+    """Why the files of `token` are no longer staged, with how to recover; `fallback` when the reason is unknown."""
+
+    with STAGED_LOCK:
+        reason = STAGED_GONE.get(token or "")
+    return (reason + GONE_RECOVERY) if reason else (fallback or FILES_GONE)
 
 
 def clean_staged():
@@ -1471,9 +1578,9 @@ def clean_staged():
 
     now = monotonic()
     for token in [key for key, item in STAGED.items() if now - item["created"] > STAGED_SECONDS]:
-        remove_staged(token)
+        remove_staged(token, GONE_EXPIRED)
     while len(STAGED) >= STAGED_LIMIT:
-        remove_staged(min(STAGED, key=lambda key: STAGED[key]["created"]))
+        remove_staged(min(STAGED, key=lambda key: STAGED[key]["created"]), GONE_EVICTED)
     tracked = {Path(item["folder"]).resolve() for item in STAGED.values()}
     for folder in STAGING_ROOT.glob("upload_*"):
         try:
@@ -1482,6 +1589,7 @@ def clean_staged():
             continue
         if folder.is_dir() and old and folder.resolve() not in tracked:
             rmtree(folder, ignore_errors=True)
+    clean_run_folders()
 
 
 PLAIN_EXTENSIONS = {FASTA_KIND: ".fasta", VCF_KIND: ".vcf", EXCEL_KIND: ".xlsx"}
@@ -1725,7 +1833,7 @@ def enrichment_preview(item, review, options):
     """Metadata gaps and linkable identifiers shown on the review page (nothing is sent anywhere)."""
 
     try:
-        with TemporaryDirectory() as folder:
+        with run_folder() as folder:
             paths, _ = prepare_inputs(item["files"], review, folder, options)
             session = preview_session(paths, parse_identifiers(item["publication_ids"]))
     except Exception:
@@ -1751,7 +1859,7 @@ def start_enrichment(item, token, form, values, options, review, example=None):
     previous = item.get("enrichment")
     if previous and previous["signature"] == signature and get_session(previous["token"]) is not None:
         return literature_page(previous["token"], get_session(previous["token"]))
-    with TemporaryDirectory() as folder:
+    with run_folder() as folder:
         paths, names = prepare_inputs(item["files"], review, folder, options)
         session = preview_session(paths, parse_identifiers(item["publication_ids"]),
                                   synthetic=bool(item.get("synthetic")),
@@ -1780,7 +1888,7 @@ def enrich_start():
     token = request.form.get("token")
     item = staged_item(token)
     if item is None:
-        page["error"] = FILES_GONE
+        page["error"] = files_gone_message(token)
         return render_page(values, page)
     roles, choices, options = review_choices(request.form, item["inspections"])
     review = review_dataset(item["files"], item["inspections"], roles, choices, options)
@@ -1824,7 +1932,7 @@ def enrich_run():
     item = staged_item(session.get("staged_token"))
     if item is None:
         page = new_page()
-        page["error"] = FILES_GONE
+        page["error"] = files_gone_message(session.get("staged_token"))
         return render_page(default_values({}), page)
     if session["run"].get("state") == "running":
         return literature_page(session_token, session, "An analysis is running; wait for it or stop it first.")
@@ -1846,7 +1954,7 @@ def enrich_run():
     thresholds, date_window, error = check_settings(values)
     outcome = {}
     if error is None:
-        with TemporaryDirectory() as temporary_folder:
+        with run_folder() as temporary_folder:
             try:
                 paths, names = prepare_inputs(item["files"], review, temporary_folder, options)
                 overrides = None
@@ -1970,7 +2078,7 @@ def run_reviewed():
     token = request.form.get("token")
     item = staged_item(token)
     if item is None:
-        page["error"] = "The uploaded files have expired. Please upload them again."
+        page["error"] = files_gone_message(token, "The uploaded files have expired. Please upload them again.")
         return render_page(values, page)
     roles, choices, options = review_choices(request.form, item["inspections"])
     try:
@@ -1992,7 +2100,7 @@ def run_reviewed():
         page.update(error=error, review=review, token=token, step=2,
                     declared_pathogen=options["declared_pathogen"])
         return render_page(values, page)
-    with TemporaryDirectory() as temporary_folder:
+    with run_folder() as temporary_folder:
         try:
             paths, names = prepare_inputs(item["files"], review, temporary_folder, options)
         except ValueError as problem:
@@ -2051,7 +2159,7 @@ def literature_page(token, session, error=None, confirm=False):
     page["enrichment"] = view(token, session, provider, explanation, confirm,
                               session.get("download_id"), session.get("download_files", []))
     if state == "running":
-        page["refresh_url"] = url_for("literature_status", token=token)
+        page["refresh_url"] = url_for("literature_status_current")
     return render_page(default_values({}), page)
 
 
@@ -2094,12 +2202,12 @@ def literature_analyze():
         return literature_page(token, session, None if session.get("no_evidence") else
                                "No article passages are ready for analysis. Run 'Find Relevant Literature' first.")
     if session["run"].get("state") == "running":
-        return redirect(url_for("literature_status", token=token))
+        return status_redirect(token)
     batch = chosen_batch(session, request.form.get("batch"))
     try:
         # Only a visitor allowed to start a paid run (the server computer or the access code) makes the
         # server call the token-counting API with its key; others see an approximate estimate (final audit).
-        authorized = live_request_allowed(request.remote_addr, request.form.get("access_code"))
+        authorized = live_request_allowed(request.remote_addr, request.form.get("access_code"), request.headers)
         provider, explanation, estimate = prepare(session, batch, authorized=authorized)
     except ProviderError as problem:
         app.logger.warning("Preparing the literature analysis failed: %s", problem)
@@ -2119,7 +2227,7 @@ def literature_analyze():
         problem = None
         if request.form.get("acknowledge") != "on":
             problem = "Tick the box to confirm that this analysis uses a paid API before starting it."
-        elif not live_request_allowed(request.remote_addr, request.form.get("access_code")):
+        elif not live_request_allowed(request.remote_addr, request.form.get("access_code"), request.headers):
             problem = ("Paid analysis can only be started on the server computer itself or with the "
                        "access code set in AI_ACCESS_CODE.")
         elif not estimate["fits"]:
@@ -2129,12 +2237,45 @@ def literature_analyze():
             return literature_page(token, session, problem, confirm=True)
     session["download_id"] = None
     start(session, provider, inline=app.config.get("LITERATURE_INLINE_JOBS", False), batch=batch)
-    return redirect(url_for("literature_status", token=token))
+    return status_redirect(token)
+
+
+# The workflow token never needs to appear in a URL (audit F-33): forms post it, and the progress page
+# reads it from a cookie limited to /literature that scripts cannot read and other sites never send.
+LITERATURE_COOKIE = "literature_session"
+
+
+def status_redirect(token):
+    response = redirect(url_for("literature_status_current"))
+    response.set_cookie(LITERATURE_COOKIE, token, max_age=SESSION_SECONDS, path="/literature", httponly=True,
+                        samesite="Strict", secure=request.is_secure)
+    return response
+
+
+@app.route("/literature/session")
+def literature_status_current():
+    """Progress while the analysis runs; the review table when it is finished."""
+
+    token = request.cookies.get(LITERATURE_COOKIE, "")
+    session = get_session(token)
+    if session is None:
+        return expired_page()
+    return literature_page(token, session)
+
+
+@app.route("/literature/open", methods=["POST"])
+def literature_open():
+    """Open the publication review of a finished analysis (the token arrives in the form, not the URL)."""
+
+    token = request.form.get("token", "")
+    if get_session(token) is None:
+        return expired_page()
+    return status_redirect(token)
 
 
 @app.route("/literature/session/<token>")
 def literature_status(token):
-    """Progress while the analysis runs; the review table when it is finished."""
+    """Older links that carried the token in the URL still work; the application no longer creates them."""
 
     session = get_session(token)
     if session is None:
@@ -2152,7 +2293,7 @@ def literature_cancel():
         return expired_page()
     if session.get("cancel") is not None:
         session["cancel"].set()
-    return redirect(url_for("literature_status", token=token))
+    return status_redirect(token)
 
 
 @app.route("/literature/apply", methods=["POST"])

@@ -364,6 +364,13 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         for row in references.to_dict("records"):
             if row["Status"] != "Verified compatible":
                 note("quality", f"Reference {row['Reference_ID']}: {row['Status'].lower()}. {row['Detail']}")
+            if row["Status"] == "Verified mismatch":
+                note("quality", f"All {row['Records']} record(s) on reference {row['Reference_ID']} were left out of "
+                                "annotation, cross-source comparison, trends, and models, including records whose "
+                                "own reference base happens to match: a matching base does not make the whole "
+                                "coordinate system compatible. Upload the reference the table was made with, or "
+                                "choose the correct position numbering on the review page, then run again. Other "
+                                "references in this upload are analyzed as usual.")
         pooled = {"variants": variants, "samples": samples, "report": report,
                   "reference_status": references,
                   "metadata_supplied": metadata is not None, "metadata": metadata,

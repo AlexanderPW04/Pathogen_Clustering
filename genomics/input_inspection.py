@@ -55,6 +55,7 @@ from genomics.import_options import (
     interpret_table,
     numbering_warning,
     reference_check,
+    settle_frequency_unit,
 )
 from genomics.table_layouts import (
     BASE_COUNT_LAYOUT,
@@ -114,7 +115,12 @@ from genomics.file_formats import (
     vcf_to_snv_table,
 )
 from genomics.sequence_variants import MINIMUM_CALLABLE_POSITIONS, MINIMUM_MAPPING_IDENTITY
-from validate_inputs import ALLOWED_SEQUENCE_CHARACTERS, clean_sequence, normalize_accession
+from validate_inputs import (
+    ALLOWED_SEQUENCE_CHARACTERS,
+    clean_sequence,
+    load_and_validate_inputs,
+    normalize_accession,
+)
 from wastewater.processed_snv import (
     IVAR_REQUIRED,
     SAMPLE_HEADERS,
@@ -714,6 +720,13 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
             matches = resolve_choices(matches, info["auto_choices"].get(role, {}),
                                       "matching its values with the other uploaded files")
             entry["matches"] = matches
+            if role == "snv":
+                mapped = {match["field"]: match["column"] for match in matches if match["status"] == "matched"}
+                unit_problem, unit_note = settle_frequency_unit(mapped, file_options)
+                if unit_problem:
+                    entry["problems"].append(unit_problem)
+                if unit_note:
+                    review["annotation_notes"].append(f"{info['name']}: {unit_note}")
             entry["problems"] += unresolved(matches) + value_warnings(
                 table, matches, file_options.get("frequency_scale"))
             interpretation_review(review, entry, table, role, file_options)
@@ -782,7 +795,7 @@ def pooled_validation_review(review, staged, options):
     disabled until it is corrected.
     """
 
-    if "snv" not in review["by_role"]:
+    if "snv" not in review["by_role"] and "fasta" not in review["by_role"]:
         return
     with TemporaryDirectory() as folder:
         try:
@@ -798,6 +811,33 @@ def pooled_validation_review(review, staged, options):
                 f"The analysis would refuse the pooled variant data: {text} Correct the file and upload it "
                 "again, or change the roles or choices above (for example, stop using a metadata file whose "
                 "values cannot be read). Nothing was changed or guessed.")
+            return
+        if "fasta" in paths:
+            individual_validation_review(review, paths, options, folder)
+
+
+def individual_validation_review(review, paths, options, folder):
+    """Run the analysis's own individual-sequence validation at review (audit F-18).
+
+    `load_and_validate_inputs` is the function the run calls before any
+    alignment, so dates, coordinates, duplicate accessions, conflicting
+    genomic regions, and FASTA/metadata matching are judged identically.
+    Every validation error stops the run, so each one is a review problem;
+    the cheap checks run here, MAFFT and GeoNames do not.
+    """
+
+    try:
+        _, errors, _ = load_and_validate_inputs(paths["fasta"], paths["metadata"],
+                                                complete_genomes=bool(options.get("complete_genomes")),
+                                                warnings=[], date_order=options.get("date_order", "auto"))
+    except (ValueError, OSError) as problem:
+        errors = [str(problem)]
+    for error in errors[:10]:
+        text = str(error).replace(str(folder), "[temporary upload]")
+        review["problems"].append(f"The analysis would refuse the individual-sequence metadata: {text}. "
+                                  "Correct the file and upload it again; nothing was changed or guessed.")
+    if len(errors) > 10:
+        review["problems"].append(f"... and {len(errors) - 10} more individual-sequence validation problem(s).")
 
 
 def interpretation_review(review, entry, table, role, file_options):
@@ -1398,7 +1438,7 @@ def combine_variant_tables(entries, staged, folder, notes=None, date_order="auto
         data["Collection_Date"] = (data["Collection_Date"].dt.strftime("%Y-%m-%d")
                                    .fillna(data["Collection_Date_Original"]))
         data = data.drop(columns=["Collection_Date_Original", "Collection_Date_Status",
-                                  "Frequency_Significant_Digits"])
+                                  "Frequency_Significant_Digits", "Frequency_Decimals"])
         frames.append(data)
     combined = pd.concat(frames, ignore_index=True).astype(object)
     combined = combined.where(combined.notna(), "")  # blanks stay blank (unknown), never 0

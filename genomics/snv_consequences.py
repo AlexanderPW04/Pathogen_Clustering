@@ -14,7 +14,12 @@ Each distinct SNV is annotated once, against one verified reference:
 
 Categories follow the Sequence Ontology definitions:
 
-- start lost (SO:0002012): any change to the verified start codon;
+- start lost (SO:0002012): the verified start codon becomes a codon that the
+  CDS's genetic code does not list as an initiation codon;
+- start retained, alternative initiation codon (SO:0002019, start retained
+  variant): the start codon becomes another initiation codon of the same
+  genetic code (for example ATG>TTG in table 1). This is predicted from the
+  genetic code only; initiation efficiency is not established (audit F-17);
 - stop gained (SO:0001587): a sense codon becomes a stop codon;
 - stop lost (SO:0001578): the terminal stop codon becomes a sense codon;
 - stop retained (SO:0001567): the stop codon changes but remains a stop;
@@ -33,6 +38,8 @@ in the same codon their combined effect is not predicted (`linkage_flags`).
 
 import pandas as pd
 
+from Bio.Data.CodonTable import unambiguous_dna_by_id
+
 from genomics.genome_annotation import (
     COMPLEMENT,
     NUCLEOTIDES,
@@ -48,12 +55,16 @@ STOP_GAINED = "Stop gained"
 STOP_LOST = "Stop lost"
 STOP_RETAINED = "Stop retained"
 START_LOST = "Start lost"
+START_ALTERNATIVE = "Start retained (alternative initiation codon)"
+START_ALTERNATIVE_DETAIL = ("Start retained: alternative initiation codon of genetic code table {table}. Predicted "
+                            "from the genetic code; initiation efficiency is not established, so unchanged "
+                            "protein expression is not implied.")
 NONCODING = "Noncoding"
 UNSUPPORTED_CONSEQUENCE = "Unsupported or ambiguous"
 NOT_ANNOTATED = "Not annotated"
 OVERLAP_DIFFERS = "Differs between overlapping coding regions"
-CODING_CONSEQUENCES = [SYNONYMOUS, MISSENSE, STOP_GAINED, STOP_LOST, STOP_RETAINED, START_LOST]
-OTHER_CODING = [STOP_GAINED, STOP_LOST, STOP_RETAINED, START_LOST]
+CODING_CONSEQUENCES = [SYNONYMOUS, MISSENSE, STOP_GAINED, STOP_LOST, STOP_RETAINED, START_LOST, START_ALTERNATIVE]
+OTHER_CODING = [STOP_GAINED, STOP_LOST, STOP_RETAINED, START_LOST, START_ALTERNATIVE]
 CATEGORY_ORDER = CODING_CONSEQUENCES + [OVERLAP_DIFFERS, NONCODING, UNSUPPORTED_CONSEQUENCE, NOT_ANNOTATED]
 
 ANNOTATED = "Annotated"
@@ -123,11 +134,21 @@ def cds_row(base, cds, offset, alt):
                                      "interpreted.")
         return row
     consequence = classify_codon_change(codon_index + 1, ref_amino, alt_amino, cds["Start_Codon_Verified"])
+    if consequence == START_LOST and alt_codon in unambiguous_dna_by_id[cds["Translation_Table"]].start_codons:
+        # An initiation codon is read as methionine by the initiator tRNA, as in the record's translation.
+        row.update({"Ref_Amino_Acid": THREE_LETTER["M"], "Alt_Amino_Acid": THREE_LETTER["M"],
+                    "Amino_Acid_Change": "M1M", "Consequence": START_ALTERNATIVE,
+                    "Consequence_Detail": START_ALTERNATIVE_DETAIL.format(table=cds["Translation_Table"])})
+        return add_mature_peptide(row, cds, codon_index)
     row.update({"Ref_Amino_Acid": THREE_LETTER[ref_amino], "Alt_Amino_Acid": THREE_LETTER[alt_amino],
                 "Amino_Acid_Change": f"{ref_amino}{codon_index + 1}{alt_amino}", "Consequence": consequence})
     if consequence == START_LOST:
-        row["Consequence_Detail"] = ("The start codon changes; whether translation can begin elsewhere is not "
-                                     "predicted.")
+        row["Consequence_Detail"] = ("The start codon becomes a codon that this genetic code does not use for "
+                                     "initiation; whether translation can begin elsewhere is not predicted.")
+    return add_mature_peptide(row, cds, codon_index)
+
+
+def add_mature_peptide(row, cds, codon_index):
     for peptide in cds["Mature_Peptides"]:
         if peptide["First_Codon"] <= codon_index + 1 <= peptide["Last_Codon"]:
             row["Mature_Peptide"] = peptide["Product"]

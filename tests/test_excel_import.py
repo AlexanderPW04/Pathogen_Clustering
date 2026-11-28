@@ -79,7 +79,8 @@ class WorkbookReadingTest(unittest.TestCase):
     def test_blank_rows_are_skipped_and_headers_stay_unique(self):
         rows = [["Sample_ID", "Date", "Date", None], ["W1", "a", "b", "c"], [None, None, None, None], ["W2", "d", "e", ""]]
         table = read_sheet(self.path_for({"Data": rows}))
-        self.assertEqual(list(table.columns), ["Sample_ID", "Date", "Date.1", "Unnamed: 3"])
+        # Final release F-22: both copies of a repeated header keep their column number (not 'Date.1').
+        self.assertEqual(list(table.columns), ["Sample_ID", "Date (column 2)", "Date (column 3)", "Unnamed: 3"])
         self.assertEqual(list(table["Sample_ID"]), ["W1", "W2"])
 
     def test_first_row_is_the_header_when_nothing_is_recognized(self):

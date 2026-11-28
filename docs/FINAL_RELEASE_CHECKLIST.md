@@ -1,0 +1,46 @@
+# Final release checklist
+
+Status key: **Done** (verified here, with evidence in `FINAL_RELEASE_REPORT.md`), **Your step** (needs your action or authorization), **Not done**.
+
+## A. Local release candidate (no deployment)
+
+| Item | Status |
+|---|---|
+| Recovery checkpoint `backup/post-audit-validated` (`1c42a88`) and work branch `fix/final-release-remediation` | Done |
+| No unresolved P0 or P1 findings; every remaining finding has a status | Done (`FINAL_SYSTEM_AUDIT_FINDINGS.md` §5) |
+| Frequency units never converted silently (F-20) | Done |
+| No invented collection dates (F-05, F-04) | Done |
+| No misleading reconstructed read counts (F-16, F-03) | Done |
+| No reference-dependent results on a mismatched reference (F-21) | Done |
+| Protein consequences correct within scope, including alternative initiation codons (F-17) | Done |
+| Longitudinal eligibility and inference safeguards (F-38, F-40, common slope) | Done |
+| Individual, pooled, and combined analysis give consistent values | Done (report §10) |
+| Full unit-test suite | Done (report §14) |
+| Audit runner | Done (report §15) |
+| Actual browser interaction and four screen sizes | Done (report §11); drag-and-drop not automatable |
+| Security headers, upload budgets, token handling, proxy rule | Done |
+| No `.env`, keys, private data, or uploads in Git | Done (report §21) |
+| No push, deployment, or paid API request in this task | Done |
+
+## B. Before staging (your steps)
+
+| Item | Status |
+|---|---|
+| Enable WSL2 so Docker Desktop's engine starts: in an administrator PowerShell, `wsl.exe --install --no-distribution`, make sure virtualization is enabled in the BIOS/UEFI, restart, then start Docker Desktop | Your step |
+| `docker build -t igs-final-candidate .` and the container smoke test (`docs/FINAL_RELEASE_REPORT.md` §17) | Not done (blocked by the step above) |
+| Constrained run at 512 MB / 0.1 CPU (`docker run --memory=512m --cpus=0.1 ...`) | Not done (blocked) |
+| Review the commit and approve pushing `fix/final-release-remediation` | Your step |
+| Approve moving `render-staging` (now `8690561`) to the release-candidate commit; production (`sprint4-integration`, `6e122ff`) stays untouched | Your step |
+| Keep `AI_ENRICHMENT_ENABLED=false` on staging | Your step (check the Render environment) |
+
+## C. Staging validation (after your authorization)
+
+Health endpoint; individual example; Fontenele pooled analysis; synthetic combined analysis; longitudinal example; free publication discovery (MN908947.3); offline publication review; downloads; a repeated analysis; Render deploy log, deploy ID, and the served commit; memory from Render Metrics (or say it is inaccessible). Script: `validation/hosted_smoke_test.py`. Report §21 has the full plan and the rollback.
+
+## D. Optional paid Claude test (separate authorization)
+
+Procedure in report §22. Not part of this release.
+
+## E. Your manual review
+
+`FINAL_DEMONSTRATION_CHECKLIST.md`, "Your manual review". No human usability test has been done yet.

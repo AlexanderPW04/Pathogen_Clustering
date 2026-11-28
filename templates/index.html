@@ -66,7 +66,7 @@
               <span class="help">The same checks are flagged but nothing is excluded.</span></label>
           </fieldset>
           <fieldset>
-            <legend>Pooled-sample collection dates</legend>
+            <legend>Numeric collection dates (all uploaded tables)</legend>
             <label><span><input type="radio" name="pooled_date_order" value="auto" {% if values.pooled_date_order not in ['day_first', 'month_first'] %}checked{% endif %}> Do not guess (default)</span>
               <span class="help">YYYY-MM-DD, month names, and dates such as 13/04/2021 are read as written. A date such as 03/04/2021 is kept as text, flagged, and not used for time-based analyses.</span></label>
             <label><span><input type="radio" name="pooled_date_order" value="day_first" {% if values.pooled_date_order == 'day_first' %}checked{% endif %}> Day first (DD/MM/YYYY)</span></label>
@@ -391,7 +391,7 @@
       </details>
 
       <h3>Potential clusters</h3>
-      <p class="note">Pairs that meet the genetic, date, and distance criteria (and share at least 20 comparable positions), joined into connected groups.</p>
+      <p class="note">Pairs that meet the genetic, date, and distance criteria (and share at least 20 comparable positions), joined into connected groups. <strong>Criteria used:</strong> p-distance at most {{ values.max_p_distance }}, collected at most {{ values.max_days_apart }} days apart, and at most {{ values.max_km_apart }} km apart (or the same precise place when coordinates are missing).</p>
       {% if clusters %}
         {% for cluster in clusters %}
           <div class="cluster">
@@ -680,10 +680,10 @@
         {% if dashboard.import_provenance %}<details class="more"><summary>How each uploaded file was read (input mapping and import provenance)</summary>{{ show_table(dashboard.import_provenance) }}</details>{% endif %}
         {% if dashboard.matching %}<details class="more"><summary>Sample metadata matching</summary>{{ show_table(dashboard.matching) }}</details>{% endif %}
         {% if enrichment and not is_literature_example %}
-          <p class="revisit-line no-print" id="revisit-enrichment"><strong>Optional:</strong> look for publications that could improve missing or broad collection details for these samples; only date and distance results would be recomputed.
-            <a class="button-link" href="{{ url_for('literature_status', token=enrichment.token) }}">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</a></p>
+          <div class="revisit-line no-print" id="revisit-enrichment"><strong>Optional:</strong> look for publications that could improve missing or broad collection details for these samples; only date and distance results would be recomputed.
+            <form method="post" action="{{ url_for('literature_open') }}" class="inline-form"><input type="hidden" name="token" value="{{ enrichment.token }}"><button type="submit" class="secondary small">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</button></form></div>
         {% endif %}
-        <p class="note">Result files are kept in this server's memory for up to 10 minutes (sooner if several newer analyses run); uploaded files were deleted after the analysis.</p>
+        <p class="note">Result files are kept in this server's memory for up to 10 minutes (sooner if several newer analyses run); uploaded files were deleted after the analysis. Anyone with this page's result link can download them until then: there are no user accounts.</p>
         <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a> · <a href="{{ url_for('index') }}">Start a new analysis</a></p>
       </section>
     {% endmacro %}
@@ -696,6 +696,7 @@
             <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.mutations) }}</span><span class="metric-label">pooled mutations with repeated observations</span></div>
             <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.fitted) }}</span><span class="metric-label">modeled (eligible)</span><span class="metric-detail">{{ l.pooled.sites }} sampling site(s)</span></div>
             <div class="metric"><span class="metric-value">{{ l.pooled.categories.get('Increasing', 0) + l.pooled.categories.get('Increasing among known values', 0) }} / {{ l.pooled.categories.get('Decreasing', 0) + l.pooled.categories.get('Decreasing among known values', 0) }}</span><span class="metric-label">increasing / decreasing</span><span class="metric-detail">5% false discovery rate, {{ l.pooled.tests }} tests</span></div>
+            {% if l.pooled.categories.get('Site trajectories differ', 0) %}<div class="metric"><span class="metric-value">{{ l.pooled.categories.get('Site trajectories differ', 0) }}</span><span class="metric-label">site trajectories differ</span><span class="metric-detail">no common direction reported</span></div>{% endif %}
           {% endif %}
           {% if l.individual %}
             <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.individual.fitted) }} of {{ '{:,}'.format(l.individual.mutations) }}</span><span class="metric-label">individual-sequence mutations modeled</span><span class="metric-detail">{{ l.individual.dates }} collection date(s)</span></div>
@@ -836,13 +837,13 @@
         {% elif enrichment %}
           <section id="revisit-enrichment" class="revisit">
             <p><strong>Optional publication review:</strong> look for publications that could improve missing or broad collection details for these samples. Only date and distance results would be recomputed.</p>
-            <a class="button-link" href="{{ url_for('literature_status', token=enrichment.token) }}">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</a>
+            <form method="post" action="{{ url_for('literature_open') }}" class="inline-form"><input type="hidden" name="token" value="{{ enrichment.token }}"><button type="submit" class="secondary small">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</button></form>
           </section>
         {% endif %}
         <section id="provenance">
           <h2>Downloads</h2>
           {% if downloads %}
-            <p class="note">Result files are kept in this server's memory for up to 10 minutes (sooner if several newer analyses run); uploaded files were deleted after the analysis.</p>
+            <p class="note">Result files are kept in this server's memory for up to 10 minutes (sooner if several newer analyses run); uploaded files were deleted after the analysis. Anyone with this page's result link can download them until then: there are no user accounts.</p>
             <ul class="downloads">{% for name in downloads %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}">{{ name }}</a></li>{% endfor %}</ul>
           {% endif %}
           <p class="back-top"><a href="{{ url_for('index') }}">Start a new analysis</a></p>
@@ -865,7 +866,7 @@
       <p class="working-help">Keep this page open; the next page replaces this one when the server finishes. No progress percentage is shown because the server does not report one. If an error page appears instead, go back: uploaded files stay on the server for 30 minutes.</p>
     </div>
   </div>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     // Longitudinal Monitoring: show one mutation's chart at a time (all are already on the page).
     (function () {
       var select = document.getElementById("longitudinal-select");
@@ -876,8 +877,18 @@
         });
       });
     })();
+    // Publication review: approve every verified proposal (a listener, so no inline handler is needed).
+    (function () {
+      var button = document.getElementById("approve-all");
+      if (!button) { return; }
+      button.addEventListener("click", function () {
+        document.querySelectorAll("#review-form input[type=radio][value=approve]").forEach(function (item) {
+          item.checked = true;
+        });
+      });
+    })();
   </script>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     // Final polish 2A: an immediate, honest "working" state for every step that waits for the server,
     // with the real elapsed time (no invented progress), and no second submission while one runs.
     (function () {

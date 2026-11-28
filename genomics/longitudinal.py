@@ -76,6 +76,11 @@ optimize = _Lazy("optimize")
 
 DAYS_PER_UNIT = 30  # slopes are per 30 days, the "month" used by Stegmann et al.
 MIN_DATES = 4  # distinct dates with read counts (two parameters + >= 2 df for the dispersion)
+# Repeated measurements within sites (final release, audit F-38; validation/longitudinal_safeguards.py):
+# one site with >= 4 dates, or two sites with >= 3 dates each. Two sampling rounds, however staggered
+# over the calendar, never qualify; dates pooled over sites do not replace repeated measurements.
+MIN_DATES_ONE_SITE = 4
+MIN_DATES_TWO_SITES = 3
 MIN_RESIDUAL_DF = 2
 MIN_SITES_MIXED = 5  # fewer groups say little about between-site variance
 MIN_DATES_PER_SITE_MIXED = 3  # a site needs three dates to inform its own slope
@@ -103,6 +108,22 @@ def not_fitted(reason, **extra):
 def too_few_dates(dates, **extra):
     return not_fitted(f"Fewer than {MIN_DATES} distinct dates with read counts ({dates} available)", dates=dates,
                       **extra)
+
+
+def repeated_measurement_problem(dates_per_unit):
+    """Why the repeated measurements within sites are insufficient (audit F-38), or "" when they suffice.
+
+    `dates_per_unit` is the number of distinct collection dates of each site
+    (one value for a single series). Technical replicates and several
+    specimens of one date are one date.
+    """
+
+    counts = sorted((int(value) for value in dates_per_unit), reverse=True)
+    if counts and (counts[0] >= MIN_DATES_ONE_SITE or sum(value >= MIN_DATES_TWO_SITES for value in counts) >= 2):
+        return ""
+    shown = ", ".join(map(str, counts[:6])) or "none"
+    return (f"Too few repeated measurements within sites: needs one site with {MIN_DATES_ONE_SITE}+ dates or two "
+            f"sites with {MIN_DATES_TWO_SITES}+ dates each (dates per site: {shown})")
 
 
 def heterogeneity_needs_sites(sites):
@@ -192,13 +213,15 @@ def _separated(fit, exog):
         or np.max(np.abs(eta)) > MAX_ABS_LINEAR_PREDICTOR or not np.all(np.isfinite(fit.bse))
 
 
-def fit_count_trend(frame, unit_column="Location_Name"):
+def fit_count_trend(frame, unit_column="Location_Name", minimum_rule=True):
     """Fit the count model to one mutation's known observations.
 
     `frame` has Alt_Reads, Usable_Depth, Days (days since the first included
-    observation) and, optionally, the sampling-unit column. Returns a
-    dictionary; `fitted` is False with a `reason` whenever the model cannot be
-    estimated reliably.
+    observation) and, optionally, the sampling-unit column; each row is one
+    sampling event (site and date). Returns a dictionary; `fitted` is False
+    with a `reason` whenever the model cannot be estimated reliably.
+    `minimum_rule=False` skips only the repeated-measurement rule, so the
+    validation study can compare it with the earlier pooled-date rule.
     """
 
     data = _usable(frame, unit_column)
@@ -208,6 +231,11 @@ def fit_count_trend(frame, unit_column="Location_Name"):
             "units": int(data[unit_column].nunique()) if unit_column and len(data) else (1 if len(data) else 0)}
     if base["dates"] < MIN_DATES:
         return too_few_dates(**base)
+    if minimum_rule:
+        per_unit = data.groupby(unit_column)["Days"].nunique() if unit_column else [base["dates"]]
+        problem = repeated_measurement_problem(per_unit)
+        if problem:
+            return not_fitted(problem, **base)
     alt, depth = data["Alt_Reads"].sum(), data["Usable_Depth"].sum()
     if alt == 0:
         return not_fitted("Constant profile: every included observation has 0 alternative reads", **base)
@@ -466,11 +494,23 @@ def benjamini_hochberg(p_values):
     return adjusted.to_numpy()
 
 
-def classify(fit, q_value, complete):
-    """Plain change category for one fitted mutation; FDR-controlled, never from the raw p-value alone."""
+SITE_TRAJECTORIES_DIFFER = "Site trajectories differ"
+
+
+def classify(fit, q_value, complete, sites_differ=False):
+    """Plain change category for one fitted mutation; FDR-controlled, never from the raw p-value alone.
+
+    When the site-slope test shows that documented sites change differently
+    (`sites_differ`), no common direction is reported (final release; the
+    common-slope interval then covered the mean slope in only about half of
+    the simulations, validation/longitudinal_safeguards.py). The BH family is
+    unchanged: every fitted slope test stays in it.
+    """
 
     if not fit.get("fitted"):
         return "Not modeled"
+    if sites_differ:
+        return SITE_TRAJECTORIES_DIFFER
     if pd.isna(q_value) or q_value >= FDR_LEVEL:
         return "No supported change"
     direction = "Increasing" if fit["slope"] > 0 else "Decreasing"

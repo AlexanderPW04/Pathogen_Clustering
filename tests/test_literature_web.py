@@ -139,7 +139,9 @@ class LiteratureWebTest(unittest.TestCase):
             review = self.client.post("/review", data=files, content_type="multipart/form-data").get_data(as_text=True)
             page = self.client.post("/run", data={"token": token_of(review)}).get_data(as_text=True)
         self.assertIn("Pairwise comparisons:", page)
-        token = re.search(r'href="/literature/session/([^"]+)"', page).group(1)  # the revisit link
+        # The revisit control posts the token in a form; it is never put in a URL (final release F-33).
+        token = re.search(r'action="/literature/open"[^>]*><input type="hidden" name="token" value="([^"]+)"',
+                          page).group(1)
         with patch("literature_view.LiveSource", return_value=fake_source), \
                 patch("literature.providers.ClaudeProvider.run") as claude_run:
             page = self.client.post("/literature/find", data={"token": token}).get_data(as_text=True)

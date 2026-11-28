@@ -1,5 +1,6 @@
 """Load processed SNV calls and summarize what was observed in wastewater."""
 
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import pandas as pd
@@ -12,8 +13,8 @@ from genomics.collection_dates import (
     parse_collection_dates,
 )
 from genomics.column_detection import explain_snv_columns
-from genomics.excel_tables import read_sheet
-from genomics.file_formats import VCF_FORMAT, vcf_notes, vcf_to_snv_table
+from genomics.excel_tables import read_sheet, repeated_header_problem
+from genomics.file_formats import VCF_FORMAT, read_delimited, vcf_notes, vcf_to_snv_table
 from genomics.unified_schema import FREQUENCY_TOLERANCE
 
 
@@ -94,9 +95,9 @@ def read_table(path, sheet=None):
         data.attrs["vcf_notes"] = vcf_notes(details)
         return data
     if path.suffix.lower() == ".csv":
-        return pd.read_csv(path, dtype=str, keep_default_na=False)
+        return read_delimited(path, ",", encoding="utf-8")
     if path.suffix.lower() == ".tsv":
-        return pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+        return read_delimited(path, "\t", encoding="utf-8")
     if path.suffix.lower() == ".xlsx":
         # The paper's workbook has a descriptive first row, then its headers.
         data = read_sheet(path, sheet)
@@ -122,6 +123,51 @@ def significant_digits(text):
     return len(digits) if digits else 1
 
 
+def decimal_places(text, unit_places=0):
+    """Decimal places written in a number, on the 0-1 scale; None if it is not a finite number.
+
+    '0.0012' -> 4, '0.0120' -> 4 (a written trailing zero counts), '1.2e-05'
+    -> 6, '1' -> 0. `unit_places` is 2 for a percentage, so '0.5' (%) -> 3.
+    """
+
+    try:
+        value = Decimal(str(text).strip())
+    except InvalidOperation:
+        return None
+    if not value.is_finite():
+        return None
+    return max(0, -value.as_tuple().exponent) + unit_places
+
+
+def frequency_text_columns(data):
+    """The frequency exactly as written in the source, its unit, and its written precision.
+
+    A percentage converted on the review page keeps its original text in
+    Source_Alt_Frequency_Original; a table re-read after combining keeps
+    Source_Frequency_Text. The written precision is what count reconstruction
+    may rely on (`genomics.variant_evidence.reconstruction_check`).
+    """
+
+    if "Source_Frequency_Text" in data:
+        text = data["Source_Frequency_Text"].fillna("").astype(str).str.strip()
+        unit = data.get("Source_Frequency_Unit", pd.Series(["fraction"] * len(data), index=data.index))
+        unit = unit.fillna("fraction").astype(str).replace("", "fraction")
+    elif "Source_Alt_Frequency_Original" in data:
+        text = data["Source_Alt_Frequency_Original"].fillna("").astype(str).str.strip()
+        unit = pd.Series(["percent"] * len(data), index=data.index)
+    else:
+        text = data["Alt_Frequency"].fillna("").astype(str).str.strip()
+        unit = pd.Series(["fraction"] * len(data), index=data.index)
+    places = [2 if value == "percent" else 0 for value in unit]
+    return {
+        "Source_Frequency_Text": text,
+        "Source_Frequency_Unit": unit,
+        "Frequency_Significant_Digits": pd.array([significant_digits(value) for value in text], dtype="Int64"),
+        "Frequency_Decimals": pd.array([decimal_places(value, shift) for value, shift in zip(text, places)],
+                                       dtype="Int64"),
+    }
+
+
 def load_processed_snvs(path, metadata_path=None, date_order=AUTOMATIC):
     """Return standardized SNV rows and visible data-quality warnings.
 
@@ -137,6 +183,12 @@ def load_processed_snvs(path, metadata_path=None, date_order=AUTOMATIC):
         raise ValueError("The VCF has no single-nucleotide variant entries that can be analyzed. "
                          + " ".join(conversion_notes))
     data.columns = [str(name).strip() for name in data.columns]
+    known = (set(PAPER_COLUMNS) | set(IVAR_COLUMNS) | set(IVAR_COLUMNS.values()) | set(REQUIRED_COLUMNS)
+             | {"Collection_Date", "Location_Name", "Alt_Depth", "Ref_Depth", "Specimen_ID", "Library_ID",
+                "STATE", "LOCATION"})
+    repeated = repeated_header_problem(data.columns, known, "processed SNV table")
+    if repeated:
+        raise ValueError(repeated)
     if IVAR_REQUIRED.issubset(data.columns) and not {"SAMPLE", "Sample_ID"} & set(data.columns):
         sample_columns = [name for name in data.columns
                           if "".join(c for c in name.casefold() if c.isalnum()) in SAMPLE_HEADERS]
@@ -359,14 +411,14 @@ def load_processed_snvs(path, metadata_path=None, date_order=AUTOMATIC):
                             "Sprint 3 analyses use the reported frequency, and the depth-aware analysis "
                             "does not calculate an uncertainty interval for these records.")
 
+    for name, values in frequency_text_columns(data).items():
+        data[name] = values
     data["Position"] = positions.astype(int)
     data["Alt_Frequency"] = frequencies.astype(float)
     data["Read_Depth"] = depths.astype("Int64")
     data["Collection_Date"] = date_info["Date"]
     data["Collection_Date_Original"] = date_info["Original"]
     data["Collection_Date_Status"] = date_info["Status"]
-    data["Frequency_Significant_Digits"] = pd.array(
-        [significant_digits(text) for text in data["Alt_Frequency"].astype(str)], dtype="Int64")
     for column in ["Collection_Date", "Location_Name"]:
         values = data[column].replace("", pd.NA) if column == "Location_Name" else data[column]
         conflicting_samples = values.groupby(data["Sample_ID"]).nunique(dropna=True).gt(1)
@@ -394,7 +446,8 @@ def load_processed_snvs(path, metadata_path=None, date_order=AUTOMATIC):
 
     # Keep source-provided extras: alternate read counts and any column whose
     # name starts with Published_ (paper annotations) or Source_ (caller output).
-    extra_columns = ["Collection_Date_Original", "Collection_Date_Status", "Frequency_Significant_Digits"]
+    extra_columns = ["Collection_Date_Original", "Collection_Date_Status", "Frequency_Significant_Digits",
+                     "Frequency_Decimals", "Source_Frequency_Text", "Source_Frequency_Unit"]
     if alt_depths is not None:
         data["Alt_Depth"] = alt_depths.astype("Int64")
         extra_columns.append("Alt_Depth")

@@ -282,13 +282,17 @@ class Phase4WebTest(unittest.TestCase):
         self.assertIn("Distinct mutations evaluated for annotation: 5677", text)
         self.assertIn("Successfully annotated: 5677", text)
         comparison = self.download(download_id, "sprint5_annotation_comparison.csv")
+        # Final release F-17: E 26245 A>T (ATG>TTG) is an alternative initiation codon of table 1. The
+        # authors translate TTG as Leu; the codons agree and the difference is the initiation convention.
         self.assertEqual(comparison["Agreement"].value_counts().to_dict(),
-                         {"Agrees": 5613, "Agrees (no codon in either)": 64})
+                         {"Agrees": 5612, "Agrees (no codon in either)": 64,
+                          "Agrees on codons (initiation codon read as methionine)": 1})
         self.assertEqual(int(comparison["Note"].fillna("").str.contains("labels this noncoding SNV 'Syn'").sum()), 64)
         mutations = self.download(download_id, "sprint5_annotated_mutations.csv")
         self.assertEqual(mutations["Consequence_Category"].value_counts().to_dict(),
                          {"Missense": 4109, "Synonymous": 1243, "Stop gained": 243, "Noncoding": 64,
-                          "Start lost": 12, "Stop lost": 3, "Stop retained": 2,
+                          "Start lost": 11, "Start retained (alternative initiation codon)": 1,
+                          "Stop lost": 3, "Stop retained": 2,
                           "Differs between overlapping coding regions": 1})
         self.assertEqual(len(self.download(download_id, "sprint5_annotated_observations.csv")), 7973)
         self.assertTrue(mutations["Count_Basis"].dropna().str.startswith("Reconstructed").all())

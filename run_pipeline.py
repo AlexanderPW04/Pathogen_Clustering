@@ -52,12 +52,14 @@ def run_pipeline(
     complete_genomes=False,
     run_summary=None,
     analysis_data=None,
+    date_order="auto",
 ):
     """Run the backend stages and stop when a stage reports a problem.
 
     When `analysis_data` is a dictionary, it receives the validated and
     geocoded sample table and the MAFFT path, so the integrated analysis can
-    reuse them without repeating GeoNames requests.
+    reuse them without repeating GeoNames requests. `date_order` is the
+    day/month order for numeric dates ("auto" leaves ambiguous ones unused).
     """
 
     output_files = output_paths(metadata_path)
@@ -84,6 +86,7 @@ def run_pipeline(
             confirm_same_region,
             complete_genomes,
             warnings=metadata_warnings,
+            date_order=date_order,
         )
     except Exception as error:
         print(f"ERROR: Could not validate the input files: {error}", file=sys.stderr)

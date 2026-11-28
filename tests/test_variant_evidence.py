@@ -18,6 +18,7 @@ from genomics.frequency_uncertainty import Z_95, depth_dependence_table, wilson_
 from genomics.pooled_observations import pooled_variant_records
 from genomics.quality_control import apply_pooled_quality_control, reference_verification
 from genomics.variant_evidence import (
+    WRITTEN_PRECISION,
     BASE_COUNTS,
     FREQUENCY_ONLY,
     INTERVAL_RECONSTRUCTED,
@@ -101,25 +102,27 @@ class WilsonIntervalTest(unittest.TestCase):
 
 
 class ReconstructionTest(unittest.TestCase):
-    def test_unique_reconstruction_at_table_precision(self):
-        # The table writes up to 6 significant digits, so '0.14' means 0.140000:
-        # 7/50 = 0.14 exactly; 6/50 and 8/50 do not round to it. 5/103 = 0.0485437 (6 digits).
-        counts, details = reconstruction_check([0.14, 0.0485437], [50, 103], [2, 6])
+    def test_unique_reconstruction_at_written_precision(self):
+        # Two values cannot establish a table-wide rounding rule (audit F-16), so each
+        # is trusted only to its own last digit: '0.14' covers 0.135-0.145, and at
+        # depth 50 only 7 reads fit; 5/103 = 0.0485437 is the only fit at depth 103.
+        counts, details = reconstruction_check([0.14, 0.0485437], [50, 103], [2, 6], [2, 7])
         self.assertEqual(list(counts), [7, 5])
         self.assertTrue(details["used"])
-        self.assertEqual(details["precision"], 6)
+        self.assertEqual(details["convention"], WRITTEN_PRECISION)
 
     def test_ambiguous_count_is_not_reconstructed(self):
         # At 2-digit precision 139/1000 and 141/1000 also round to 0.14.
-        counts, details = reconstruction_check([0.14, 0.5], [1000, 10], [2, 1])
+        counts, details = reconstruction_check([0.14, 0.5], [1000, 10], [2, 1], [2, 1])
         self.assertTrue(np.isnan(counts[0]))
         self.assertEqual(counts[1], 5)
         self.assertEqual(details["ambiguous"], 1)
 
     def test_inconsistent_table_reconstructs_nothing(self):
-        # 0.3 x 7 = 2.1 reads: no whole count reproduces 0.3 at depth 7, so the
-        # frequency and depth do not share a denominator for this table.
-        counts, details = reconstruction_check([0.3, 0.25], [7, 40], [1, 2])
+        # 0.33 written to 2 decimals covers 0.325-0.335; at depth 7 that is 2.275-2.345
+        # reads, so no whole count fits and the frequency and depth do not share a
+        # denominator for this table.
+        counts, details = reconstruction_check([0.33, 0.25], [7, 40], [2, 2], [2, 2])
         self.assertTrue(np.isnan(counts).all())
         self.assertFalse(details["used"])
         self.assertEqual(details["not_reproduced"], 1)
@@ -182,7 +185,9 @@ class VariantEvidenceTest(unittest.TestCase):
         self.assertIn("counts reconstructed", evidence.iloc[0]["Validation_Warnings"])
 
     def test_frequency_only_when_reconstruction_fails(self):
-        evidence, details = evidence_from_rows([row("S1", 10, "A", "G", "0.3", 7),
+        # '0.33' (0.325-0.335) x 7 reads = 2.275-2.345: no whole count fits. ('0.3' would
+        # fit 2/7 = 0.286 at its written one-decimal precision; audit F-16.)
+        evidence, details = evidence_from_rows([row("S1", 10, "A", "G", "0.33", 7),
                                                 row("S2", 10, "A", "G", "0.25", 40)])
         self.assertFalse(details["used"])
         self.assertTrue((evidence["Alt_Count_Source"] == FREQUENCY_ONLY).all())

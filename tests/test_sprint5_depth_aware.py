@@ -131,9 +131,10 @@ class AvailabilityTest(unittest.TestCase):
         self.assertNotIn("vaf_depth", result["figures"])
 
     def test_frequency_only_without_reproducible_counts(self):
-        # 0.3 at 7 reads is not a whole number of reads, so nothing is reconstructed.
+        # 0.33 (0.325-0.335) at 7 reads fits no whole number of reads, so nothing is reconstructed.
+        # ('0.3' would fit 2/7 = 0.286 at its written precision; final release F-16.)
         snvs = SNVS.drop(columns=["Alt_Depth"]).copy()
-        snvs.loc[0, ["Alt_Frequency", "Read_Depth"]] = ["0.3", "7"]
+        snvs.loc[0, ["Alt_Frequency", "Read_Depth"]] = ["0.33", "7"]
         result = run_pooled(snvs, counts=False)
         self.assertTrue(any(message.startswith("The data contain reported frequencies but no verified read counts")
                             for message in result["depth_aware"]["messages"]))
@@ -244,7 +245,7 @@ class WebWorkflowTest(unittest.TestCase):
 
     def test_sparse_frequency_only_table(self):
         snvs = SNVS.drop(columns=["Alt_Depth"]).copy()
-        snvs.loc[0, ["Alt_Frequency", "Read_Depth"]] = ["0.3", "7"]
+        snvs.loc[0, ["Alt_Frequency", "Read_Depth"]] = ["0.33", "7"]  # no whole count fits (final release F-16)
         _, page, download_id = self.upload([("sparse.csv", snvs.to_csv(index=False).encode())])
         self.assertIn("no verified read counts", page)
         evidence = self.download(download_id, "sprint5_vaf_observations.csv")

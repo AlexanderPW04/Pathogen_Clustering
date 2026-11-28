@@ -1,0 +1,8 @@
+Dataset,Version,Status,Shared_CSVs,Identical,Changed,Added,Removed
+trace,both,compared,54,45,9,0,0
+trace_individual_only,both,compared,22,18,4,0,0
+trace_pooled_only,both,compared,41,35,6,0,0
+integrated_example,both,compared,51,41,10,0,0
+longitudinal_example,both,compared,38,29,9,0,0
+fontenele,both,compared,34,24,10,0,0
+fontenele_annotation,both,compared,39,25,14,0,0

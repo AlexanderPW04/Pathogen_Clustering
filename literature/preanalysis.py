@@ -198,6 +198,13 @@ def pooled_overrides(derived):
         if pd.notna(row["Collection_Date"]) and pd.isna(row["Original_Collection_Date"]):
             values["Collection_Date"] = pd.Timestamp(row["Collection_Date"])
         if values:
+            # Audit F-23: what changed, from what, and on which evidence, for the canonical tables.
+            changes = []
+            for column in values:
+                old = row.get(f"Original_{column}")
+                changes.append(f"{column}: {'(blank)' if pd.isna(old) else old} -> {values[column]}")
+            values["_provenance"] = {"Changes": "; ".join(changes), "Evidence": str(row["Enrichment_Sources"]),
+                                     "Geographic_Precision": str(row.get("Geographic_Precision", "") or "")}
             overrides[str(row["Sample_ID"])] = values
     return overrides
 

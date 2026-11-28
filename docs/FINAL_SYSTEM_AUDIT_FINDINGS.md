@@ -22,7 +22,9 @@ The audit runner (`validation/final_system_audit.py`) and the traced synthetic d
   - P3: minor.
 - **Regression test** names refer to `tests/test_final_audit_repairs.py`, unless the runner check is named instead.
 
-## Summary
+> **Final release remediation (November 27, 2026).** Every finding that was open after the audit now has a remediation status in §5, with the change, its test, and its effect. The original audit evidence in §1–§4 is unchanged. Two new findings from the release work (F-40, F-41) are added in §5.
+
+## Summary (at the end of the audit)
 
 | Severity | Found | Resolved | Open |
 |---|---|---|---|
@@ -304,3 +306,57 @@ What stays the same:
 - **Mixed references within one library:** a pooled library that carries a record on another reference label is left out of the population structure only, and is named in the note. Every other analysis keeps it.
 - **Wilson intervals for QC-excluded records:** they are calculated, and that is documented (`RESULTS_DASHBOARD_UI_PROGRESS.md`).
 - **The Fontenele PCoA:** labelled exploratory (Jaccard), never the paper's method (runner R3).
+
+## 5. Final release remediation status (November 27, 2026)
+
+Branch `fix/final-release-remediation`. Regression tests are in `tests/test_final_release_remediation.py` unless named otherwise. Status categories follow the release brief: *Resolved and tested*, *Mitigated and documented*, *Accepted architectural limitation*, *Deferred research limitation*, *Unresolved release blocker*.
+
+### Status after remediation
+
+| Severity | Found | Resolved and tested | Mitigated and documented | Accepted limitation | Unresolved blocker |
+|---|---|---|---|---|---|
+| P0 | 1 | 1 | 0 | 0 | 0 |
+| P1 | 10 | 10 | 0 | 0 | 0 |
+| P2 | 12 | 12 | 0 | 0 | 0 |
+| P3 | 16 | 15 | 0 | 1 (F-39) | 0 |
+| New in the release work | 2 | 2 | 0 | 0 | 0 |
+| **Total** | **41** | **40** | **0** | **1** | **0** |
+
+F-33's dependency item and the common-slope limitation (below) are *mitigated and documented* within otherwise resolved items.
+
+### Findings that were open
+
+| ID | Status | What changed | Test |
+|---|---|---|---|
+| F-05 | Resolved and tested | Individual and pooled dates use one parser (`genomics/collection_dates.py`). Partial dates (2026-03, 09/2026, Mar-2024) stay partial; ambiguous day/month and two-digit-year dates are kept as text and excluded from date-based screening (a column mixing both orders is no longer refused); one "Day/month order" setting applies to every table on the website, and `--date-order` on the command line. Invalid dates still stop the run. | `SharedDatePolicyTest` (4); `CollectionDateTest` and `test_audit_regressions` S2-6 updated |
+| F-16 | Resolved and tested | Reconstruction uses the rounding rule the table establishes: "Significant digits (S)" or "Decimal places (D)" when at least 75% of at least 20 values are written at that precision and every value can be reproduced; otherwise each value's own written precision. A count is kept only when exactly one whole number is compatible (exact decimal arithmetic, both interval ends included). The written text, unit, rule, status, and compatible range are exported (`Reported_Frequency_Text`, `Reported_Frequency_Unit`, `Count_Reconstruction`, `Compatible_Alt_Counts`, `Frequency_Rounding_Rule`). Ambiguous records keep only the reported frequency and are left out of count-based intervals and models, with that reason. Fontenele: rule "Significant digits (6)" (86% of 7,973 values); all 7,973 counts unique; unchanged. | `ReconstructionPrecisionTest` (7, exact-fraction comparison); runner S10, R6 |
+| F-17 | Resolved and tested | A verified start codon that becomes another initiation codon of the CDS's genetic code is "Start retained (alternative initiation codon)", M1M, "Predicted from the genetic code; initiation efficiency is not established". Fontenele: E 26245 A>T (ATG>TTG) moved from Start lost; 11 Start lost remain. The comparison with the authors' labels says "Agrees on codons (initiation codon read as methionine)". | `InitiationCodonTest` (4: tables 1, 4, 11, minus strand, unsupported code); runner S11; Fontenele web test updated |
+| F-18 | Resolved and tested | The review page runs the analysis's own individual-sequence validation (`load_and_validate_inputs`) on the prepared files, so invalid dates, latitude 95, conflicting regions, duplicate accessions, and FASTA/metadata mismatches block Run before it is pressed; uploads and choices are kept. | `ReviewMatchesRunTest` |
+| F-19 | Resolved and tested | Supplied and calculated genome coverage are both kept (`Supplied_Genome_Coverage_Percent`, `Calculated_Genome_Coverage_Percent`, `Genome_Coverage_Source`). The calculated value (complete per-position depth; known threshold and denominator) is used for QC and any disagreement is explained; an incomplete table keeps the supplied value and says why. | `CoverageProvenanceTest` (2) |
+| F-20 | Resolved and tested | A header that states its unit (`%`, percent, pct; fraction, proportion) sets it and is preselected; a conflicting choice blocks the run; no unit is inferred from the largest value; the unit's source is in the import provenance; percent precision is carried into reconstruction. | `FrequencyUnitTest` (4, end to end) |
+| F-21 | Resolved and tested | A reference label verified as mismatched excludes all its records (including chance matches) from analyses, annotation, comparison, trends, and models in every QC mode (`QC_Reference_Compatibility`), with a note on how to correct it. Other labels are unaffected; rerunning with the corrected numbering restores them. | `MismatchedReferenceTest` (2) |
+| F-22 | Resolved and tested | Every copy of a repeated header keeps its column number ("AF (column 5)", "AF (column 7)") in CSV, TSV, and XLSX; the website asks which one to use; the command-line loaders refuse repeated needed headers with a clear message. | `DuplicateHeaderTest` (2); `test_excel_import` updated |
+| F-23 | Resolved and tested | `canonical_samples.csv` records `Approved_Metadata_Changes` (field: original -> approved), `Publication_Evidence`, `Approval_Status`, `Used_In_This_Analysis`, and a sample-specific `Metadata_Source`. The F-01 tests pass unchanged. | `ApprovedMetadataProvenanceTest`; `PreanalysisCoordinatesTest` |
+| F-24 | Resolved and tested | Record warnings distinguish the reference group's status from the record's own base check. | `MinorFindingsTest.test_f24_…` |
+| F-25 | Resolved and tested | The sensitivity table carries `QC_Status`, `Analysis_Included`, and `Sensitivity_Use` ("Diagnostic only (excluded from analyses by QC)"). | `test_f25_…` |
+| F-26 | Resolved and tested | Labels follow the specimen's actual structure: single library, more than two libraries, pair not verified, estimate unusable. | `test_f26_…`; `test_sprint5_phase2_web` updated |
+| F-27 | Resolved and tested | A supplied alternative count without depth is kept ("Supplied count, no depth"); no VAF is calculated from it and no interval. | `test_f27_…` |
+| F-28 | Resolved and tested | `check_probability` validates p in every public beta-binomial function; non-finite counts are refused; p = 0, p = 1, and rho = 0 still work. | `test_f28_…` |
+| F-30 | Resolved and tested | Distances are stored at full precision; pages round for display only. 50.0004 km fails a 50 km cutoff. | `test_f30_…` |
+| F-31 | Resolved and tested | No reference-coordinate coverage is reported when the mapping was not established. | `test_f31_…` |
+| F-32 | Resolved (wording reviewed) | The command line says "Potential clusters (related-sample screening; not confirmed outbreaks)"; the README was rewritten for the release (sheet and header selection, no sprint labels), and the old one moved to `docs/history/`. | review |
+| F-33 | Resolved and tested; dependency item mitigated | A shared decompression budget for the named-field POST; eviction explained with recovery steps; application-owned run folders with bounded cleanup; security headers with a nonce-based CSP, `no-store`, `no-referrer`, frame denial, and HSTS only over HTTPS; the literature token no longer appears in URLs (POST forms and an HttpOnly cookie); accurate 413 messages; `LOCAL_MODEL_URL` plain http only for localhost; security floors raised (Flask 3.1.1, Werkzeug 3.1.3, Jinja2 3.1.6, requests 2.32.4, urllib3 2.5.0, gunicorn 23.0). The floors follow published advisories known at the time of writing; no live advisory database could be queried offline. | `HardeningTest` (9); runner X12–X14 |
+| F-37 | Resolved | `docs/PUBLICATION_ENRICHMENT_CURRENT.md` describes the current behaviour; the old report is marked historical. | review |
+| F-38 | Resolved and tested | A mutation is modeled only with one site on 4+ dates or two sites on 3+ dates; model observations are sampling events (site and date), so same-date specimens are added (F-40). Chosen by a simulation study with criteria fixed before the final run. Fontenele: 28 mutations fitted (was 40), none with a supported change before or after. | `LongitudinalSafeguardTest`; runner S12; `validation/longitudinal_safeguards.py` |
+| F-39 | Accepted architectural limitation | No accounts or permanent storage. Kept: 128-bit random result identifiers, 10-minute expiry, `no-store`, `no-referrer`. The upload page states data suitability (public or de-identified research data only; no HIPAA claim), and the results page says that anyone with the link can download until expiry. | `test_security_headers` |
+
+### Common-slope limitation (audit report §17)
+
+**Mitigated and documented.** When the site-slope test detects different trajectories (p < 0.05), the direction label is withheld ("Site trajectories differ"); the BH family is unchanged. Simulation (seed 20261127, 300 repetitions): in a heterogeneous no-change scenario, direction claims fell from 0.60 to 0.003 of runs; homogeneous power fell by 0.04 (1.00 to 0.96); in a mixed family the empirical FDR of direction claims was 0.34 before and 0.06 after. This is reported, not guaranteed: withholding after BH is a post-selection rule. Remaining: heterogeneity the test does not detect still gives a too-narrow common interval, and a non-significant test does not prove identical slopes; both are stated on the page.
+
+### New findings from the release work
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| F-40 | P1 | Specimens collected at one site on one date were separate model observations, so their shared date-level variation counted as independent information (null false-positive rate 0.15–0.21 in simulation). | Resolved and tested: sampling-event aggregation (`sampling_events`); null rate about 0.05 with it. |
+| F-41 | P3 | The results page did not state the screening cutoffs used (p-distance, days, km). | Resolved: a "Criteria used" line, checked in the browser. |

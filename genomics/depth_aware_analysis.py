@@ -72,15 +72,22 @@ def availability_messages(evidence, details, samples, position_table):
     if not measured and sources.get(RECONSTRUCTED, 0):
         messages.append("The data contain reported frequencies but no verified read counts. Alternate read "
                         f"counts were reconstructed for {sources[RECONSTRUCTED]} observation(s) as reported "
-                        f"frequency x total depth (each count is the only whole number that reproduces the "
-                        f"frequency at the table's {details['precision']}-significant-digit precision). They "
-                        "are derived, not measured, so their intervals are approximate.")
+                        "frequency x total depth: each count is the only whole number compatible with the "
+                        f"frequency's rounding ({details['convention']}; {details['convention_evidence']}). "
+                        "They are derived, not measured, so their intervals are approximate.")
+        if details.get("ambiguous"):
+            messages.append(f"{details['ambiguous']} observation(s) keep only their reported frequency: several "
+                            "whole read counts fit the rounded frequency at that depth, so no count is invented "
+                            "and they are left out of count-based intervals and models.")
     elif not measured and sources.get(FREQUENCY_ONLY, 0):
         reason = ""
         if details.get("not_reproduced"):
             reason = (f" Counts were not reconstructed: {details['not_reproduced']} record(s) cannot be "
                       "reproduced as whole reads / total depth, so the frequency and depth may not share a "
                       "denominator.")
+        elif details.get("ambiguous"):
+            reason = (" Counts were not reconstructed: several whole read counts fit each rounded frequency "
+                      f"at its depth ({details['convention']}), so no count is invented.")
         messages.append("The data contain reported frequencies but no verified read counts, so frequency "
                         "uncertainty cannot be calculated." + reason)
     if not samples["Collection_Date"].notna().any():

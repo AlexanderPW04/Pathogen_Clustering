@@ -26,6 +26,7 @@ Options (per file, all optional):
   (for per-sample variant tables without a sample column).
 """
 
+import re
 from decimal import Decimal, InvalidOperation
 
 import pandas as pd
@@ -94,6 +95,59 @@ def shift_decimal(text, places):
     return written
 
 
+# Audit F-20: an explicit unit in the frequency column's header ("Frequency (%)",
+# "AF_percent", "VAF fraction") settles the unit; the largest value never does.
+PERCENT_WORDS = {"percent", "percentage", "pct", "perc"}
+FRACTION_WORDS = {"fraction", "proportion"}
+
+
+def header_unit(column):
+    """PERCENT or FRACTION when the header states its unit; None when it states none."""
+
+    text = str(column).casefold()
+    words = set(re.split(r"[^a-z0-9]+", text))
+    if "%" in text or words & PERCENT_WORDS:
+        return PERCENT
+    if words & FRACTION_WORDS:
+        return FRACTION
+    return None
+
+
+def settle_frequency_unit(columns, options):
+    """Apply a header-stated frequency unit; returns (blocking problem or None, note or None).
+
+    - The header states a unit and nothing was chosen: that unit is used, and
+      the review page shows it preselected.
+    - The header and the review-page choice disagree: nothing is converted and
+      the run is blocked until they agree.
+    - The header states no unit: the review-page choice is used (fractions by
+      default, the definition of an allele frequency); values above 1 are
+      refused by the existing range check rather than rescaled.
+    """
+
+    column = columns.get("Alt_Frequency")
+    if not column:
+        return None, None
+    unit, chosen = header_unit(column), options.get("frequency_scale")
+    if unit is None:
+        options.pop("frequency_scale_source", None)
+        return None, None
+    label = "percentages" if unit == PERCENT else "fractions"
+    if chosen is None:
+        options["frequency_scale"] = unit
+        options["frequency_scale_source"] = "column header"
+    elif chosen != unit:
+        options.pop("frequency_scale_source", None)
+        return (f"Column '{column}' is labelled as {label}, but '{FREQUENCY_SCALES[chosen]}' is selected under "
+                "'How to read this file'. Check the source and choose the matching unit (or correct the "
+                "header); the values are not converted while the two disagree."), None
+    else:
+        options["frequency_scale_source"] = "column header, confirmed on the review page"
+    return None, (f"column '{column}' is labelled as {label}, so its values are read as "
+                  + ("percentages and divided by 100 (0.5 means 0.5% = 0.005)." if unit == PERCENT
+                     else "fractions from 0 to 1."))
+
+
 def numbers(series):
     raw = series.fillna("").astype(str).str.strip()
     return raw, pd.to_numeric(raw.replace("", pd.NA), errors="coerce")
@@ -112,7 +166,7 @@ def frequency_problems(table, column, options):
         if values.lt(0).any() or values.gt(100).any():
             problems.append(f"Column '{column}' was declared as percentages, but some values are below 0 or "
                             "above 100.")
-        elif values.max() <= 1:
+        elif values.max() <= 1 and options.get("frequency_scale_source") is None:
             warnings.append(f"Column '{column}' was declared as percentages, but every value is 1 or less "
                             f"(largest {values.max():g}). Check that these really are percentages (0-100).")
     return problems, warnings
@@ -174,8 +228,13 @@ def interpret_table(table, options, has_reference_column):
         converted = [("" if text == "" else (shift_decimal(text, 2) or text)) for text in original]
         table["Source_Alt_Frequency_Original"] = original
         table["Alt_Frequency"] = converted
-        rows.append(("Alt_Frequency", "Percent values divided by 100 (exact decimal); originals in "
-                                      "Source_Alt_Frequency_Original"))
+        source = options.get("frequency_scale_source") or "chosen on the review page"
+        rows.append(("Alt_Frequency", f"Percent values divided by 100 (exact decimal; unit {source}); "
+                                      "originals in Source_Alt_Frequency_Original"))
+    elif "Alt_Frequency" in table:
+        source = options.get("frequency_scale_source") or (
+            "chosen on the review page" if options.get("frequency_scale") else "default for allele frequencies")
+        rows.append(("Alt_Frequency", f"Read as fractions from 0 to 1 (unit {source}); values unchanged"))
     if options.get("position_base") == "0" and "Position" in table:
         original = table["Position"].fillna("").astype(str).str.strip()
         shifted = pd.to_numeric(original, errors="coerce")

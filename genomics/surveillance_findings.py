@@ -135,10 +135,12 @@ def _monitoring(findings, summary, source, unit_text, table_figure):
                  "summaries are available.", "Model eligibility", "", "longitudinal_model_diagnostics.csv", source,
                  "Insufficient repeated observations is not evidence of stability.")
         return
+    differ = categories.get("Site trajectories differ", 0)
     _finding(findings, "Changes over time",
              f"{summary['fitted']} of {summary['mutations']} {unit_text} with repeated observations were modeled: "
              f"{up} increasing and {down} decreasing at a 5% false discovery rate across {summary['tests']} tests; "
-             f"{summary['fitted'] - up - down} showed no supported change.",
+             + (f"{differ} changed differently between sites (no common direction is reported); " if differ else "")
+             + f"{summary['fitted'] - up - down - differ} showed no supported change.",
              "Slope (log-odds per 30 days), Benjamini-Hochberg adjusted p-value", table_figure,
              "longitudinal_model_results.csv", source,
              "Statistical change in an observed frequency, not a validated early-warning signal. " + NO_CLAIMS)

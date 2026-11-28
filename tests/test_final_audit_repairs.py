@@ -140,11 +140,17 @@ class CollectionDateTest(unittest.TestCase):
         self.assertTrue(pd.isna(validated["Collection_Date"].iloc[0]))
         self.assertTrue(any("only a year or month" in text for text in warnings))
 
-    def test_ambiguous_order_is_disclosed(self):
+    def test_ambiguous_order_is_disclosed_and_not_used(self):
+        # Final release F-05: individual metadata now follows the pooled-sample rule. An
+        # ambiguous date keeps its text and is not used (it was read month-first with a warning).
         warnings = []
         validated, errors, _ = validate_metadata(self.metadata(["01/02/2026", "01/12/2026"]), warnings)
-        self.assertEqual(validated["Collection_Date"].iloc[0], pd.Timestamp("2026-01-02"))
-        self.assertTrue(any("read month-first" in text for text in warnings))
+        self.assertEqual(errors, [])
+        self.assertTrue(validated["Collection_Date"].isna().all())
+        self.assertEqual(validated["Collection_Date_Original"].iloc[0], "01/02/2026")
+        self.assertTrue(any("can be read day-first or month-first" in text for text in warnings))
+        chosen, errors, _ = validate_metadata(self.metadata(["01/02/2026", "01/12/2026"]), [], "month_first")
+        self.assertEqual(chosen["Collection_Date"].iloc[0], pd.Timestamp("2026-01-02"))
 
     def test_iso_dates_raise_no_warning(self):
         warnings = []

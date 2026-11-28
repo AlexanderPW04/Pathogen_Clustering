@@ -63,6 +63,9 @@ def parse_arguments(arguments=None):
                         help="Confirm all individual sequences are complete genomes of one pathogen")
     parser.add_argument("--qc-mode", choices=["paper", "exploratory"], default="paper")
     parser.add_argument("--date-window-days", type=float, default=14)
+    parser.add_argument("--date-order", choices=["auto", "day_first", "month_first"], default="auto",
+                        help="Day/month order for numeric dates such as 03/04/2021 in every table "
+                             "(default: do not guess; ambiguous dates are kept as text and not used)")
     parser.add_argument("--genetic-code", type=int, default=None,
                         help="NCBI translation table for annotation CDS that state none (default: not "
                              "confirmed, so no amino-acid consequence is predicted for them)")
@@ -131,7 +134,8 @@ def main(arguments=None):
         shared = {}
         status = run_pipeline(fasta_copy, metadata_copy, options.max_p_distance,
                               options.max_days_apart, options.max_km_apart,
-                              complete_genomes=options.complete_genomes, analysis_data=shared)
+                              complete_genomes=options.complete_genomes, analysis_data=shared,
+                              date_order=options.date_order)
         if status != 0:
             return status
         individual_data = shared["samples"]
@@ -151,6 +155,7 @@ def main(arguments=None):
             masked_sites_path=inputs["masked_sites"], signature_path=inputs["signatures"],
             annotation_path=inputs["annotation"],
             settings={"qc_mode": options.qc_mode, "date_window_days": options.date_window_days,
+                      "date_order": options.date_order,
                       "genetic_code": options.genetic_code},
             input_labels={key: Path(path).name for key, path in supplied.items()},
             relationship=relationship,

@@ -101,7 +101,9 @@ class Phase2WebTest(unittest.TestCase):
         evidence = self.download(download_id, "sprint5_vaf_observations.csv")
         status = evidence.set_index("Sample_ID")["Calibration_Status"]
         self.assertTrue(status.loc[["REP_A1", "REP_A2", "REP_B1", "REP_B2"]].eq("Calibrated (technical replicates)").all())
-        self.assertTrue(status.loc[["REP_C1", "REP_D1"]].str.contains("replicate estimate unusable").all())
+        self.assertTrue(status.loc[["REP_C1"]].str.contains("replicate estimate unusable").all())
+        # Final release F-26: SPEC_D was never estimated (different dates), so it is not "unusable".
+        self.assertTrue(status.loc[["REP_D1"]].str.contains("replicate pair not verified").all())
         self.assertTrue(status.loc[["WW_SINGLE"]].str.contains("sample not replicated").all())
         # The Phase 1 Wilson baseline is unchanged: recompute it from the downloaded counts.
         lower, upper = wilson_interval(evidence["Alt_Read_Count"].astype(float), evidence["Total_Depth"].astype(float))

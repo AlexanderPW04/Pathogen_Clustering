@@ -159,7 +159,7 @@
     {% if lit.facts %}
       <p>{{ lit.approvable_count }} of {{ lit.facts|length }} proposal(s) passed every check and can be approved.
         <span class="help inline-help">Each shows an <strong>evidence support score</strong> (0–100) built from the checks listed under it; it is not a probability of correctness and never decides approval.</span></p>
-      {% if lit.approvable_count %}<button type="button" class="secondary small" onclick="document.querySelectorAll('#review-form input[type=radio][value=approve]').forEach(function (item) { item.checked = true; });">Approve all verified proposals</button>{% endif %}
+      {% if lit.approvable_count %}<button type="button" class="secondary small" id="approve-all">Approve all verified proposals</button>{% endif %}
       <form method="post" id="review-form" action="{{ url_for('enrich_run') if lit.pre_analysis else url_for('literature_apply') }}">
         <input type="hidden" name="token" value="{{ lit.token }}">
         {% for fact in lit.facts %}{% set sc = fact.score %}

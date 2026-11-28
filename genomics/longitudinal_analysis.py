@@ -12,8 +12,12 @@ Observation identities (never merged with one another):
 - sequencing library: each pooled Sample_ID. Libraries that share a
   Specimen_ID are technical replicates of one specimen: their read counts
   are added together into ONE biological observation;
-- two specimens from the same site and date stay two observations (they
-  are never assumed to be replicates);
+- two specimens from the same site and date stay two biological
+  observations in the tables (they are never assumed to be replicates), but
+  the count model adds them into ONE sampling event (site and date): they
+  share that date's true frequency, and fitting them as independent made
+  the model overconfident (final release, audit F-38; null false-positive
+  rate 0.15-0.21 instead of about 0.05 in validation/longitudinal_safeguards.py);
 - individual sequences: each is one sequenced sample; repeated sequences are
   never assumed to come from the same patient.
 
@@ -74,7 +78,8 @@ OBSERVATION_COLUMNS = [
 ]
 RESULT_COLUMNS = [
     "Source", "Variant_Key", "Gene", "Amino_Acid_Change", "Consequence", "Model", "Estimand", "Observation_Unit",
-    "Status", "Reason_Not_Fitted", "Change_Category", "Units", "Biological_Observations", "Dates",
+    "Status", "Reason_Not_Fitted", "Change_Category", "Units", "Biological_Observations", "Sampling_Events",
+    "Dates",
     "First_Date", "Last_Date", "Unknown_Observations", "Slope_Log_Odds_Per_30_Days", "Slope_SE",
     "Slope_CI_Lower", "Slope_CI_Upper", "Odds_Ratio_Per_30_Days", "Fitted_Change_Percentage_Points",
     "Fitted_Change_CI_Lower", "Fitted_Change_CI_Upper", "P_Value", "Q_Value_BH", "Tests_In_Family",
@@ -183,6 +188,23 @@ def biological_observations(observations):
     return grouped.reset_index()
 
 
+def sampling_events(biological):
+    """One model observation per mutation, sampling site, and collection date (audit F-38).
+
+    Reads of every specimen and library of one site on one date are added up;
+    the numbers of specimens and libraries are kept.
+    """
+
+    columns = ["Variant_Key", "Location_Name", "Collection_Date", "Alt_Reads", "Usable_Depth", "Libraries",
+               "Specimens", "Detected"]
+    if biological.empty:
+        return pd.DataFrame(columns=columns)
+    grouped = biological.groupby(["Variant_Key", "Location_Name", "Collection_Date"], sort=True, dropna=False).agg(
+        Alt_Reads=("Alt_Reads", "sum"), Usable_Depth=("Usable_Depth", "sum"), Libraries=("Libraries", "sum"),
+        Specimens=("Specimen_ID", "nunique"), Detected=("Detected", "any"))
+    return grouped.reset_index()[columns]
+
+
 def _days(frame):
     first = frame["Collection_Date"].min()
     return frame.assign(Days=(frame["Collection_Date"] - first).dt.days.astype(float))
@@ -213,7 +235,8 @@ def _result_row(source, key, fit, model_name, estimand, unit, frame, unknown, an
            "Model": model_name, "Estimand": estimand, "Observation_Unit": unit,
            "Status": "Fitted" if fit.get("fitted") else "Not fitted", "Reason_Not_Fitted": fit.get("reason", "")
            if not fit.get("fitted") else "", "Units": fit.get("units"),
-           "Biological_Observations": fit.get("observations"), "Dates": fit.get("dates"),
+           "Biological_Observations": fit.get("observations"), "Sampling_Events": fit.get("observations"),
+           "Dates": fit.get("dates"),
            "First_Date": known["Collection_Date"].min() if len(known) else pd.NaT,
            "Last_Date": known["Collection_Date"].max() if len(known) else pd.NaT,
            "Unknown_Observations": int(unknown), **descriptive}
@@ -247,17 +270,25 @@ def finish_family(rows, family):
     tested = frame["Status"].eq("Fitted") & frame["P_Value"].notna()
     frame["Tests_In_Family"] = int(tested.sum())
     frame.loc[tested, "Q_Value_BH"] = L.benjamini_hochberg(frame.loc[tested, "P_Value"].to_numpy())
+    # When documented sites change differently, the common slope is these sites' average within-site change and
+    # its interval is too narrow for a population-average change (simulation S4), so no direction is claimed.
+    test_p = pd.to_numeric(frame["Site_Slope_Test_P"], errors="coerce")
+    differs = test_p < 0.05
     categories = []
-    for row in frame.to_dict("records"):
+    for row, sites_differ in zip(frame.to_dict("records"), differs):
         fit = {"fitted": row["Status"] == "Fitted", "slope": row["Slope_Log_Odds_Per_30_Days"]}
-        categories.append(L.classify(fit, row["Q_Value_BH"], row["Unknown_Observations"] == 0))
+        categories.append(L.classify(fit, row["Q_Value_BH"], row["Unknown_Observations"] == 0, bool(sites_differ)))
     frame["Change_Category"] = categories
-    # When documented sites change differently, the common slope is these sites' average within-site change;
-    # its interval is then too narrow for a population-average change (simulation S4), so say so on the row.
-    differs = pd.to_numeric(frame["Site_Slope_Test_P"], errors="coerce") < 0.05
-    frame["Site_Trajectory_Note"] = np.where(
-        differs, "Site trajectories differ (site-slope test p < 0.05): read the mixed-model slope and the site "
-                 "curves; the common-slope interval understates between-site variation.", "")
+    fitted = frame["Status"].eq("Fitted")
+    frame["Site_Trajectory_Note"] = np.select(
+        [fitted & differs, fitted & test_p.notna(), fitted & (frame["Units"].fillna(0).astype(float) > 1)],
+        ["Site trajectories differ (site-slope test p < 0.05): no common direction is reported. Read the site "
+         "curves and, where it was fitted, the mixed-model slope; the common-slope interval understates "
+         "between-site variation.",
+         "The site-slope test did not detect different trajectories; this does not show that the sites "
+         "change identically.",
+         "Whether the sites change alike could not be tested (fewer than two sites with three or more dates)."],
+        "")
     frame.attrs["family"] = family
     return frame
 
@@ -277,6 +308,9 @@ def pooled_eligibility(biological):
     table = table.fillna(0).astype(int)
     single = biological[site_dates < 2].groupby("Variant_Key")["Location_Name"].agg(lambda names: sorted(set(names)))
     table["Single_Sites"] = [single.get(key, []) for key in table.index]
+    per_site = multi.groupby(["Variant_Key", "Location_Name"])["Collection_Date"].nunique()
+    per_site = per_site.groupby(level=0).agg(list)
+    table["Site_Dates"] = [per_site.get(key, []) for key in table.index]
     return table
 
 
@@ -296,13 +330,15 @@ def model_pooled(observations, annotation, budget=MODEL_BUDGET):
     """Fit every pooled mutation (up to the budget); returns results, diagnostics, trajectories, fits."""
 
     biological = biological_observations(observations)
+    biological_counts = biological.groupby("Variant_Key").size()
+    events = sampling_events(biological)
     unknown = observations[observations["Model_Use"].eq("Not modeled: no known value (not treated as 0)")]
     unknown = unknown.groupby("Variant_Key")[["Location_Name", "Specimen_ID", "Collection_Date"]].apply(
         lambda frame: len(frame.drop_duplicates())) if len(unknown) else pd.Series(dtype=int)
-    sizes = biological.groupby("Variant_Key").size().sort_values(ascending=False, kind="mergesort")
+    sizes = events.groupby("Variant_Key").size().sort_values(ascending=False, kind="mergesort")
     order = sorted(sizes.index, key=lambda key: (-sizes[key], key))
-    frames = dict(tuple(biological.groupby("Variant_Key", sort=False)))
-    eligibility = pooled_eligibility(biological)
+    frames = dict(tuple(events.groupby("Variant_Key", sort=False)))
+    eligibility = pooled_eligibility(events)
     results, diagnostics, curves, fits = [], [], [], {}
     for position, key in enumerate(order):
         frame = _days(frames[key])
@@ -328,6 +364,10 @@ def model_pooled(observations, annotation, budget=MODEL_BUDGET):
         if check["Dates_Multi"] < L.MIN_DATES:
             fit = L.too_few_dates(int(check["Dates_Multi"]), observations=int(check["Rows_Multi"]),
                                   units=int(check["Sites_Multi"]), dropped_units=list(check["Single_Sites"]))
+        elif L.repeated_measurement_problem(check["Site_Dates"]):
+            fit = L.not_fitted(L.repeated_measurement_problem(check["Site_Dates"]),
+                               observations=int(check["Rows_Multi"]), dates=int(check["Dates_Multi"]),
+                               units=int(check["Sites_Multi"]), dropped_units=list(check["Single_Sites"]))
         else:
             fit = safely(L.fit_count_trend, frame, "Location_Name")
         heterogeneity = (safely(L.slope_heterogeneity, frame, "Location_Name") if check["Sites_Three"] >= 2
@@ -360,6 +400,8 @@ def model_pooled(observations, annotation, budget=MODEL_BUDGET):
             curve["Curve"] = "Fitted site trajectory (count model)"
             curves.append(curve)
             fits[key] = {"fit": fit, "mixed": mixed, "frame": frame}
+    for row in results:
+        row["Biological_Observations"] = int(biological_counts.get(row["Variant_Key"], 0))
     return (finish_family(results, "Pooled mutation slopes"), pd.DataFrame(diagnostics),
             pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(), fits)
 

@@ -102,14 +102,20 @@ class Sprint2RegressionTest(unittest.TestCase):
         self.assertTrue(pd.isna(data["Location_Name"].iloc[1]))
         self.assertTrue(any("missing value" in warning for warning in warnings))
 
-    def test_s2_6_mixed_day_first_and_month_first_dates_are_rejected(self):
+    def test_s2_6_mixed_day_first_and_month_first_dates_are_never_guessed(self):
+        # Final release F-05: the shared date policy keeps an ambiguous date as text and leaves it out
+        # of date-based screening (it used to refuse the whole file); no order is guessed either way.
         frame = {"Accession": ["A", "B"], "Pathogen": ["V", "V"]}
-        _, errors, _ = validate_metadata(pd.DataFrame(
-            {**frame, "Collection_Date": ["03/04/2024", "13/04/2024"]}, dtype="string"), [])
-        self.assertTrue(any("day-first and month-first" in error for error in errors))
-        # US month-first dates alone are read consistently and stay accepted.
+        warnings = []
         data, errors, _ = validate_metadata(pd.DataFrame(
-            {**frame, "Collection_Date": ["03/04/2024", "03/15/2024"]}, dtype="string"), [])
+            {**frame, "Collection_Date": ["03/04/2024", "13/04/2024"]}, dtype="string"), warnings)
+        self.assertEqual(errors, [])
+        self.assertTrue(pd.isna(data["Collection_Date"].iloc[0]))
+        self.assertEqual(data["Collection_Date"].iloc[1], pd.Timestamp("2024-04-13"))
+        self.assertTrue(any("day-first or month-first" in warning for warning in warnings))
+        # With the order chosen, every such date is used.
+        data, errors, _ = validate_metadata(pd.DataFrame(
+            {**frame, "Collection_Date": ["03/04/2024", "03/15/2024"]}, dtype="string"), [], "month_first")
         self.assertEqual(errors, [])
         self.assertEqual(data["Collection_Date"].iloc[0], pd.Timestamp("2024-03-04"))
 

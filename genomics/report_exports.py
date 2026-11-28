@@ -390,8 +390,11 @@ def longitudinal_section(page, tables, info):
         categories = part.get("categories") or {}
         up = categories.get("Increasing", 0) + categories.get("Increasing among known values", 0)
         down = categories.get("Decreasing", 0) + categories.get("Decreasing among known values", 0)
+        differ = categories.get("Site trajectories differ", 0)
         page.write(f"{label}: {part['fitted']} of {part['mutations']} mutations with repeated observations modeled; "
-                   f"{up} increasing, {down} decreasing at a 5% false discovery rate ({part['tests']} tests).",
+                   f"{up} increasing, {down} decreasing at a 5% false discovery rate ({part['tests']} tests)"
+                   + (f"; {differ} with site trajectories that differ (no common direction reported)." if differ
+                      else "."),
                    indent=0.02, size=8.5)
     estimands = info.get("estimands") or {}
     for label, part in parts:

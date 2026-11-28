@@ -14,8 +14,12 @@ picks one silently. Each value is read on its own with these rules:
   order (04/13/2021 with day first) is invalid.
 - A two-digit year (03/04/21) is ambiguous in its century as well, so it is
   never resolved automatically.
-- A year or a year and month alone (2021, 2021-04) is a partial date: no day
-  is assumed.
+- A year or a year and month alone (2021, 2021-04, 04/2021, Apr 2021) is a
+  partial date: no day is assumed.
+- A compact year-first date (20210403) is read as year-month-day.
+
+The same rules are used for individual-sequence metadata and pooled-sample
+tables (audit finding F-05), so one date is never read two different ways.
 
 `parse_collection_dates` returns the parsed dates and a status for each value,
 so the original text and the reason it was or was not used are both kept.
@@ -47,7 +51,13 @@ INVALID = "Invalid"
 YEAR_FIRST = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?$")
 NUMERIC = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$")
 PARTIAL_DATE = re.compile(r"^\d{4}(?:[-/.]\d{1,2})?$")
+# Month and year without a day: "09/2026", "9-2026", "Sep 2026", "September-2026".
+PARTIAL_MONTH_YEAR = re.compile(r"^(?:\d{1,2}[-/.]\d{4}|[A-Za-z]{3,9}[-/ .,]+\d{4})$")
+COMPACT = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
 NAMED_FORMATS = ["%d %b %Y", "%d %B %Y", "%b %d %Y", "%B %d %Y", "%Y %b %d", "%Y %B %d"]
+MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+               "january", "february", "march", "april", "june", "july", "august", "september", "october",
+               "november", "december"]
 
 
 def build_date(year, month, day):
@@ -74,6 +84,16 @@ def parse_one(text, date_order=AUTOMATIC, fixed_format=None):
         return (date, PARSED) if date is not None else (None, INVALID)
     if PARTIAL_DATE.match(text):
         return None, PARTIAL
+    if PARTIAL_MONTH_YEAR.match(text):
+        month = text.split()[0] if " " in text else re.split(r"[-/.,]", text)[0]
+        if month.isdigit():
+            return (None, PARTIAL) if 1 <= int(month) <= 12 else (None, INVALID)
+        known = {name.casefold() for name in MONTH_NAMES}
+        return (None, PARTIAL) if month.casefold() in known else (None, INVALID)
+    match = COMPACT.match(text)
+    if match:
+        date = build_date(*match.groups())
+        return (date, PARSED) if date is not None else (None, INVALID)
     match = NUMERIC.match(text)
     if match:
         first, second, year = match.groups()

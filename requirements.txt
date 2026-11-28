@@ -1,10 +1,15 @@
 pandas>=2.1,<3.0
 numpy>=1.26,<3.0
 openpyxl>=3.1,<4.0
-Flask>=3.0,<4.0
+# Security floors (final release, audit F-33): each lower bound is at or above the release that fixed a
+# published advisory; the tested environment uses newer versions (see docs/FINAL_RELEASE_REPORT.md).
+Flask>=3.1.1,<4.0
+Werkzeug>=3.1.3,<4.0
+Jinja2>=3.1.6,<4.0
 biopython>=1.83,<2.0
-requests>=2.31,<3.0
-gunicorn>=22.0,<24.0
+requests>=2.32.4,<3.0
+urllib3>=2.5.0,<3.0
+gunicorn>=23.0,<24.0
 matplotlib>=3.8,<4.0
 # Longitudinal Monitoring: established GLM (IRLS) and mixed-effects (REML) estimators, plus scipy's root
 # finder and t/F distributions. statsmodels requires scipy and patsy (about 60 MB installed together).

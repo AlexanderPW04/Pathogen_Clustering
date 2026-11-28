@@ -1401,6 +1401,7 @@ def grouping_comparison_figure(depth_labels, ordinary_labels):
 ANNOTATION_COLORS = {
     "Synonymous": CATEGORICAL[0], "Missense": CATEGORICAL[1], "Stop gained": CATEGORICAL[2],
     "Stop lost": CATEGORICAL[3], "Stop retained": CATEGORICAL[4], "Start lost": CATEGORICAL[5],
+    "Start retained (alternative initiation codon)": CATEGORICAL[7],
     "Differs between overlapping coding regions": CATEGORICAL[6], "Noncoding": OTHER_GRAY,
     "Unsupported or ambiguous": LOW_COVERAGE_FILL, "Not annotated": UNKNOWN_FILL,
 }

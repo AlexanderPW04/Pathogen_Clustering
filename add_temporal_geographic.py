@@ -147,7 +147,9 @@ def enrich_pairs(metadata, pairs):
                 float(latitude_2),
                 float(longitude_2),
             )
-            kilometers_apart.append(round(distance, 3))
+            # Full precision: the kilometre cutoff is compared with the exact distance, and
+            # pages round only for display (audit F-30: 50.0004 km must not pass 50 km).
+            kilometers_apart.append(distance)
         else:
             kilometers_apart.append(None)
 

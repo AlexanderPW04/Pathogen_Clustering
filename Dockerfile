@@ -4,6 +4,9 @@ FROM python:3.11-slim-bookworm
 # variant-by-sample analysis a 512 MB instance can finish (see genomics/input_inspection.py),
 # and the largest uploaded table it reads safely: 1.5 million cells peaked at about 250 MB
 # in the comprehensive audit, 4 million at 440-530 MB (genomics/excel_tables.py, file_formats.py).
+# In a container every visitor arrives through port mapping or a proxy, so no request is treated as
+# "from the server computer" (TRUST_LOOPBACK=false); paid AI requests then need AI_ACCESS_CODE, and AI
+# enrichment stays off unless the deployment's environment turns it on.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OPENBLAS_NUM_THREADS=1 \
@@ -11,7 +14,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MALLOC_ARENA_MAX=2 \
     MPLCONFIGDIR=/tmp/matplotlib \
     MAX_OBSERVATION_CELLS=700000 \
-    MAX_WORKSHEET_CELLS=1500000
+    MAX_WORKSHEET_CELLS=1500000 \
+    TRUST_LOOPBACK=false \
+    AI_ENRICHMENT_ENABLED=false
 
 WORKDIR /app
 

@@ -325,6 +325,7 @@ def collect_tests(result_file, pattern):
 
 def scientific_checks(audit):
     import numpy as np
+    import pandas as pd
     from scipy import stats
     from statsmodels.stats.multitest import multipletests
     from statsmodels.stats.proportion import proportion_confint
@@ -499,6 +500,53 @@ def scientific_checks(audit):
                      PASS if (fit.get("sd_intercept") or 0) > 0 else FAIL, True,
                      "site random-intercept SD > 0", f"model={fit.get('model')}, sd_intercept={fit.get('sd_intercept')}, "
                      f"sd_slope={fit.get('sd_slope')}, converged={fit.get('converged')}")
+
+    def rounding_intervals():
+        # F-16: compatible counts versus exact fractions, and no invented count in a fixed-decimal table.
+        from decimal import Decimal
+        from fractions import Fraction
+        from genomics.variant_evidence import compatible_counts, reconstruction_check
+        rng = np.random.default_rng(16)
+        mismatches = 0
+        for _ in range(200):
+            depth, places = int(rng.integers(1, 3000)), int(rng.integers(1, 6))
+            text = f"{rng.integers(1, depth + 1) / depth:.{places}f}"
+            if float(text) <= 0:
+                continue
+            half = Fraction(1, 2 * 10 ** places)
+            exact = [k for k in range(depth + 1) if abs(Fraction(k, depth) - Fraction(Decimal(text))) <= half]
+            low, high = compatible_counts(Decimal(text), depth, Decimal(5).scaleb(-places - 1))
+            mismatches += exact != (list(range(low, high + 1)) if low <= high else [])
+        texts = [f"{k / 10000:.4f}" for k in range(1201, 1226)] + ["0.0012"]
+        counts, _ = reconstruction_check([float(x) for x in texts], [100000] * 26,
+                                         [len(x.replace("0.", "").lstrip("0")) for x in texts], [4] * 26)
+        audit.record(group, "S10", "Count reconstruction: rounding intervals equal exact fractions; no invented count",
+                     PASS if mismatches == 0 and np.isnan(counts[-1]) else FAIL, True, "0 mismatches; 0.0012 not unique",
+                     f"{mismatches} mismatches; 0.0012 at depth 100,000 -> {counts[-1]}")
+
+    def initiation_codons():
+        # F-17: ATG>TTG is an initiation codon of table 1; ATG>GTG is not (it is in table 11).
+        from Bio.Data.CodonTable import unambiguous_dna_by_id as tables
+        ok = "TTG" in tables[1].start_codons and "GTG" not in tables[1].start_codons and "GTG" in tables[11].start_codons
+        from genomics.snv_consequences import START_ALTERNATIVE, START_LOST
+        audit.record(group, "S11", "Alternative initiation codons follow the stated genetic code",
+                     PASS if ok and START_ALTERNATIVE != START_LOST else FAIL, True, "table 1: TTG start, GTG not",
+                     f"table 1 starts {tables[1].start_codons}; table 11 {tables[11].start_codons}")
+
+    def repeated_measurements():
+        # F-38: two staggered sampling rounds are not a longitudinal series.
+        frame = pd.DataFrame([{"Location_Name": site, "Days": float(day), "Usable_Depth": 1000, "Alt_Reads": 200 + day}
+                              for site, days in {"A": [0, 60], "B": [10, 70], "C": [20, 80], "D": [30, 90]}.items()
+                              for day in days])
+        fit = longitudinal.fit_count_trend(frame)
+        audit.record(group, "S12", "Two staggered sampling rounds are not modeled as a trend",
+                     PASS if not fit["fitted"] and "repeated measurements" in fit["reason"] else FAIL, True,
+                     "not fitted (repeated measurements)", fit.get("reason", "fitted"))
+
+    for check_id, name, function in [("S10", "Rounding intervals", rounding_intervals),
+                                     ("S11", "Initiation codons", initiation_codons),
+                                     ("S12", "Repeated measurements", repeated_measurements)]:
+        audit.guarded(group, check_id, name, function)
 
     for check_id, name, function in [("S1", "Wilson intervals", wilson), ("S2", "Beta-binomial", beta_binomial_pmf),
                                      ("S3", "Genetic distances", distances), ("S4", "Haversine", haversine),
@@ -1337,6 +1385,34 @@ def security_checks(audit):
                  PASS if "verify=False" not in client_text and "timeout" in client_text else FAIL)
     from app import app as flask_app
     audit.record(group, "X11", "Debug mode is off", PASS if not flask_app.debug else FAIL, True, False, flask_app.debug)
+    # Final release (F-33, 5.2): headers, proxy-aware paid-request authorization, model endpoint rules.
+    headers = flask_app.test_client().get("/").headers
+    wanted = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+              "Cache-Control": "no-store"}
+    missing = [name for name, value in wanted.items() if headers.get(name) != value]
+    csp = headers.get("Content-Security-Policy", "")
+    audit.record(group, "X12", "Security headers on every page (CSP with nonce, no-store, no referrer, no framing)",
+                 PASS if not missing and "'nonce-" in csp and "frame-ancestors 'none'" in csp else FAIL, True,
+                 "all present", f"missing: {missing}; CSP nonce: {'nonce-' in csp}")
+    import literature_view
+    from unittest.mock import patch as env_patch
+    with env_patch.dict(os.environ, {"AI_ACCESS_CODE": "", "RENDER": "", "TRUST_LOOPBACK": ""}):
+        proxied = literature_view.live_request_allowed("127.0.0.1", None, {"X-Forwarded-For": "203.0.113.5"})
+        local = literature_view.live_request_allowed("127.0.0.1", None, {})
+    with env_patch.dict(os.environ, {"AI_ACCESS_CODE": "", "RENDER": "true"}):
+        hosted = literature_view.live_request_allowed("127.0.0.1", None, {})
+    audit.record(group, "X13", "A proxied or hosted request is never treated as the server computer",
+                 PASS if local and not proxied and not hosted else FAIL, True,
+                 "local True, proxied False, hosted False", f"local {local}, proxied {proxied}, hosted {hosted}")
+    from literature.providers import check_local_model_url
+    refused = 0
+    for url in ["http://10.0.0.5/v1", "http://user:pw@localhost/", "ftp://localhost/"]:
+        try:
+            check_local_model_url(url)
+        except ValueError:
+            refused += 1
+    audit.record(group, "X14", "LOCAL_MODEL_URL: plain http only for localhost, no credentials",
+                 PASS if refused == 3 else FAIL, True, 3, refused)
     shutil.rmtree(folder, ignore_errors=True)
 
 
@@ -1551,6 +1627,10 @@ def real_data_checks(audit):
                      f"smallest q {pd.to_numeric(fitted['Q_Value_BH'], errors='coerce').min():.3g}")
     states = t["longitudinal_observations.csv"]["Observation_State"].astype(str)
     unknown = int(states.isin(["Unknown coverage", "Not reported; no base counts to confirm a non-detection"]).sum())
+    rule = str(t["sprint5_vaf_observations.csv"]["Frequency_Rounding_Rule"].dropna().astype(str).iloc[0])
+    audit.record(group, "R6", "Fontenele count reconstruction uses a rounding rule established by the table (F-16)",
+                 PASS if rule.startswith("Significant digits (6)") else FAIL, True, "Significant digits (6): ...",
+                 rule[:120])
     audit.record(group, "R5", "Detection-only workbook: unreported values stay unknown (never 0%)",
                  PASS if not (t["longitudinal_observations.csv"]["Observation_State"].eq("Supported non-detection").any()) else FAIL,
                  True, "no supported non-detections without base counts", f"{unknown} observations with no known value (kept unknown)")

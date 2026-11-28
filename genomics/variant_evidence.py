@@ -12,10 +12,11 @@ Read counts can come from four places, in this order of precedence:
    position. The reference and alternative counts are the counts of the Ref
    and Alt bases; the denominator is that table's depth.
 3. "Reconstructed": reported frequency x total depth, when no count exists.
-   It is used only when every frequency-only record in the table maps to one
-   unique whole number of reads that reproduces the reported frequency at the
-   table's stated precision (see `reconstruction_check`). Reconstructed counts
-   are derived, not measured, and are labeled so.
+   A record gets one only when exactly one whole number of reads is
+   compatible with the reported frequency under the rounding rule the table
+   itself establishes (see `reconstruction_check`); otherwise the frequency
+   is kept and no count is invented. Reconstructed counts are derived, not
+   measured, and are labeled so.
 4. "Frequency only": no count can be established; no interval is made.
 
 A reference read count is never derived as depth - alternative reads: the
@@ -27,6 +28,7 @@ alleles at the position). The reported frequency is always kept unchanged.
 """
 
 import math
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 import numpy as np
 import pandas as pd
@@ -41,15 +43,19 @@ BASE_COUNTS = "Base counts"
 RECONSTRUCTED = "Reconstructed"
 FREQUENCY_ONLY = "Frequency only"
 NO_DEPTH = "No depth"
-COUNT_SOURCES = [SUPPLIED, BASE_COUNTS, RECONSTRUCTED, FREQUENCY_ONLY, NO_DEPTH]
+# Audit F-27: an alternate count supplied without a depth is kept, but it has no denominator.
+SUPPLIED_NO_DEPTH = "Supplied count, no depth"
+COUNT_SOURCES = [SUPPLIED, BASE_COUNTS, RECONSTRUCTED, FREQUENCY_ONLY, NO_DEPTH, SUPPLIED_NO_DEPTH]
 
 COUNT_SOURCE_TEXT = {
     SUPPLIED: "Alternate read count supplied in the file",
     BASE_COUNTS: "Counts of the Ref and Alt bases in the per-position A/C/G/T table",
     RECONSTRUCTED: ("Reconstructed as reported frequency x total depth (derived, not measured; "
-                    "unique at the table's stated precision)"),
+                    "the only whole count compatible with the frequency's rounding)"),
     FREQUENCY_ONLY: "No read counts: only the reported frequency is available",
     NO_DEPTH: "No read depth was supplied, so no count can be established",
+    SUPPLIED_NO_DEPTH: ("Alternate read count supplied, but no read depth: the denominator is unavailable, so "
+                        "no VAF or interval is calculated from it"),
 }
 
 INTERVAL_SUPPLIED = "Calculated (supplied counts)"
@@ -72,7 +78,16 @@ EVIDENCE_COLUMNS = [
     "Wilson_Lower", "Wilson_Upper", "Interval_Width", "Interval_Status",
     "Coverage_Status", "QC_Status", "Analysis_Included", "Duplicate_Status", "Counted_Once",
     "Alleles_At_Site", "Validation_Warnings", "Data_Source",
+    # Audit F-16: the frequency as written, and why a count was or was not reconstructed.
+    "Reported_Frequency_Text", "Reported_Frequency_Unit", "Count_Reconstruction",
+    "Compatible_Alt_Counts", "Frequency_Rounding_Rule",
 ]
+
+
+def provenance_text(data, name):
+    if name not in data:
+        return [""] * len(data)
+    return data[name].fillna("").astype(str).tolist()
 
 
 def round_significant(value, digits):
@@ -81,54 +96,161 @@ def round_significant(value, digits):
     return round(value, digits - 1 - int(math.floor(math.log10(abs(value)))))
 
 
-def reproduces(alt, depth, frequency, digits):
-    """True when alt / depth, written with `digits` significant digits, equals the reported frequency."""
+# How reported frequencies were rounded (audit finding F-16). A written value
+# such as '0.0012' only says the true value was within half a unit of its last
+# written digit, unless the whole table shows that trailing zeros were removed
+# at a fixed precision (iVar writes 6 significant digits: '0.14' = 0.140000).
+WRITTEN_PRECISION = "Written precision"
+SIGNIFICANT_DIGITS = "Significant digits"
+DECIMAL_PLACES = "Decimal places"
+# A table-wide rounding rule is accepted only when at least this share of at
+# least this many values are written at exactly that precision, and every
+# value can be reproduced under it. Otherwise each value's own digits are used.
+CONVENTION_SHARE = 0.75
+CONVENTION_MINIMUM_RECORDS = 20
 
-    if alt < 1 or alt > depth:
-        return False
-    return abs(round_significant(alt / depth, digits) - frequency) <= 1e-12 * max(1.0, frequency)
+
+def half_unit(frequency, digits, decimals, convention, table_digits, table_decimals):
+    """Half the rounding unit of one reported frequency (as a Decimal) under one convention."""
+
+    if convention == SIGNIFICANT_DIGITS:
+        exponent = int(math.floor(math.log10(frequency))) - table_digits + 1
+        return Decimal(5).scaleb(exponent - 1)
+    places = table_decimals if convention == DECIMAL_PLACES else decimals
+    return Decimal(5).scaleb(-places - 1)
 
 
-def reconstruction_check(frequencies, depths, digits):
-    """Decide whether alternate counts can be reconstructed for a whole table.
+def compatible_counts(frequency, depth, half):
+    """(lowest, highest) whole alternate-read counts whose ratio to `depth` rounds to `frequency`.
 
-    `digits` are the significant digits written in each reported frequency.
-    The table's precision is the largest number of digits written: tools such
-    as iVar print 6 significant digits and drop trailing zeros ('0.14' means
-    0.140000). For each record the candidate count is round(f x depth). It is
-    accepted when it reproduces f at that precision and neither neighbouring
-    count does (so it is unique). If any record cannot be reproduced at all,
-    the frequency and depth do not share a denominator and nothing is
-    reconstructed.
+    Exact decimal arithmetic; both interval ends are included because the
+    source's tie-breaking rule is unknown. (lowest > highest) means none.
+    """
 
-    Returns (counts as a float array with NaN where not reconstructed, details).
+    value, depth = Decimal(frequency), Decimal(int(depth))
+    low = max(Decimal(0), (value - half) * depth)
+    high = min(depth, (value + half) * depth)
+    return int(low.to_integral_value(rounding=ROUND_CEILING)), int(high.to_integral_value(rounding=ROUND_FLOOR))
+
+
+def table_conventions(digits, decimals):
+    """The table-wide rounding rules the written values support, with the evidence for each."""
+
+    found = []
+    known_digits = [value for value in digits if value is not None]
+    known_decimals = [value for value in decimals if value is not None]
+    for name, values, minimum in ((SIGNIFICANT_DIGITS, known_digits, 3), (DECIMAL_PLACES, known_decimals, 2)):
+        if len(values) < CONVENTION_MINIMUM_RECORDS:
+            continue
+        top = max(values)
+        share = sum(1 for value in values if value == top) / len(values)
+        if top >= minimum and share >= CONVENTION_SHARE:
+            found.append((name, top, share))
+    return found
+
+
+def reconstruction_check(frequencies, depths, digits, decimals=None):
+    """Decide which alternate counts can be reconstructed from frequency x depth.
+
+    `digits` and `decimals` are the significant digits and decimal places
+    written in each reported frequency (decimals on the 0-1 scale, so a
+    percentage's are shifted by 2; see `wastewater.processed_snv`).
+
+    The rounding rule (convention) is taken from the table itself:
+    - "Significant digits": at least 75% of at least 20 values are written
+      with the same, largest number of significant digits (e.g. iVar's 6).
+    - "Decimal places": the same for decimal places (a fixed-decimal table).
+    - Otherwise "Written precision": each value is only trusted to its own
+      last written digit. This is always the most cautious reading.
+    A table-wide rule that cannot reproduce every value is not used. When both
+    table-wide rules are supported, a count must be unique under both.
+
+    A record gets a count only when exactly one whole number is compatible.
+    If any record has no compatible count, the frequency and depth do not
+    share a denominator and nothing in the table is reconstructed.
+
+    Returns (counts as a float array with NaN where not reconstructed, details);
+    details["records"] has, per record, the status text and compatible range.
     """
 
     frequencies = np.asarray(frequencies, dtype=float)
     depths = np.asarray(depths, dtype=float)
-    digit_values = pd.array(digits, dtype="Int64")
-    counts = np.full(len(frequencies), np.nan)
-    details = {"eligible": len(frequencies), "precision": None, "unique": 0, "ambiguous": 0,
-               "not_reproduced": 0, "used": False}
-    known = [int(value) for value in digit_values if pd.notna(value)]
-    if not len(frequencies) or not known:
+    count = len(frequencies)
+    digits = [None if pd.isna(value) else int(value) for value in pd.array(list(digits), dtype="Int64")]
+    if decimals is None:
+        decimals = [None] * count
+    decimals = [None if pd.isna(value) else int(value) for value in pd.array(list(decimals), dtype="Int64")]
+    counts = np.full(count, np.nan)
+    details = {"eligible": count, "precision": None, "convention": None, "convention_evidence": "",
+               "unique": 0, "ambiguous": 0, "not_reproduced": 0, "used": False,
+               "records": [("", "") for _ in range(count)]}
+    if not count or all(value is None for value in digits):
         return counts, details
-    precision = max(known)
-    details["precision"] = precision
-    candidates = np.full(len(frequencies), np.nan)
-    for index, (frequency, depth) in enumerate(zip(frequencies, depths)):
-        alt = int(round(frequency * depth))
-        if not reproduces(alt, int(depth), frequency, precision):
+
+    conventions = table_conventions(digits, decimals)
+    table_digits = next((top for name, top, _ in conventions if name == SIGNIFICANT_DIGITS), None)
+    table_decimals = next((top for name, top, _ in conventions if name == DECIMAL_PLACES), None)
+
+    def ranges(convention):
+        result = []
+        for frequency, depth, own_digits, own_decimals in zip(frequencies, depths, digits, decimals):
+            if own_digits is None or own_decimals is None:
+                result.append(None)
+                continue
+            # The value itself, not a re-rounded float (percent text is already shifted in `decimals`).
+            exact = Decimal(repr(float(frequency)))
+            half = half_unit(float(exact), own_digits, own_decimals, convention, table_digits, table_decimals)
+            result.append(compatible_counts(exact, depth, half))
+        return result
+
+    usable = []
+    for name, top, share in conventions:
+        found = ranges(name)
+        if all(item is not None and item[0] <= item[1] for item in found):
+            usable.append((name, top, share, found))
+    if usable:
+        details["convention"] = " and ".join(f"{name} ({top})" for name, top, _, _ in usable)
+        details["precision"] = next((top for name, top, _, _ in usable if name == SIGNIFICANT_DIGITS), None)
+        details["convention_evidence"] = "; ".join(
+            f"{share:.0%} of {count} values are written with exactly {top} "
+            + ("significant digits" if name == SIGNIFICANT_DIGITS else "decimal places")
+            for name, top, share, _ in usable)
+        options = [found for _, _, _, found in usable]
+    else:
+        details["convention"] = WRITTEN_PRECISION
+        details["convention_evidence"] = ("No table-wide rounding rule is established by the written values, "
+                                          "so each value is trusted only to its own last written digit")
+        options = [ranges(WRITTEN_PRECISION)]
+
+    records = []
+    candidates = np.full(count, np.nan)
+    for index in range(count):
+        found = [option[index] for option in options]
+        if any(item is None for item in found):
+            records.append(("Not reconstructed: the written frequency could not be read", ""))
             details["not_reproduced"] += 1
             continue
-        if reproduces(alt - 1, int(depth), frequency, precision) or reproduces(alt + 1, int(depth), frequency, precision):
+        low, high = max(item[0] for item in found), min(item[1] for item in found)
+        span = f"{min(item[0] for item in found)}-{max(item[1] for item in found)}"
+        if any(item[0] > item[1] for item in found) or low > high:
+            records.append(("Not reconstructed: no whole read count reproduces the reported frequency "
+                            "at this depth", ""))
+            details["not_reproduced"] += 1
+        elif all(item[0] == item[1] == low for item in found):
+            candidates[index] = low
+            records.append(("Reconstructed: one compatible count", str(low)))
+            details["unique"] += 1
+        else:
+            records.append(("Not reconstructed: several read counts are compatible with the rounded "
+                            "frequency", span))
             details["ambiguous"] += 1
-            continue
-        candidates[index] = alt
-        details["unique"] += 1
-    if details["not_reproduced"] == 0:
+    if details["not_reproduced"]:
+        records = [("Not reconstructed: some frequencies in this table cannot come from their stated depth, "
+                    "so the depth is not the frequency's denominator", item[1]) for item in records]
+    else:
         details["used"] = True
         counts = candidates
+    details["records"] = records
     return counts, details
 
 
@@ -166,6 +288,24 @@ def coverage_status(depth, minimum_depth):
     if depth < minimum_depth:
         return f"Reported call; depth {int(depth)} below {minimum_depth}"
     return f"Reported call; depth at least {minimum_depth}"
+
+
+def reference_warning(group_status, record_check):
+    """Warning words for one record (audit F-24): the reference group's status is not the record's own check.
+
+    A matching Ref base shows that one position agrees; it does not make a
+    whole coordinate system compatible, so neither level is reported as the other.
+    """
+
+    if group_status == "Verified compatible":
+        return []
+    if group_status == "Verified compatible, with record-level mismatches":
+        if record_check.startswith("Pass"):
+            return ["reference partly mismatched (this record's base matches; other records on it do not)"]
+        return ["reference base does not match"]
+    if group_status == "Verified mismatch":
+        return ["reference verified as mismatched"]
+    return ["reference not verified"]
 
 
 def build_variant_evidence(variants, position_table=None, reference_status=None, reference=None,
@@ -212,18 +352,36 @@ def build_variant_evidence(variants, position_table=None, reference_status=None,
 
     no_depth = ~np.isfinite(depth) & ~use_bases
     alt_source[no_depth & ~has_supplied] = NO_DEPTH
+    count_only = no_depth & np.isfinite(supplied)
+    alt[count_only] = supplied[count_only]
+    alt_source[count_only] = SUPPLIED_NO_DEPTH
     depth_source[~np.isfinite(depth) & ~use_bases] = "Not supplied"
 
     eligible = (alt_source == FREQUENCY_ONLY) & np.isfinite(depth) & (depth >= 1) & (reported > 0)
-    digits = (data["Frequency_Significant_Digits"] if "Frequency_Significant_Digits" in data
-              else pd.Series([pd.NA] * count))
-    rebuilt, details = reconstruction_check(reported[eligible], depth[eligible],
-                                            list(pd.Series(digits).iloc[np.flatnonzero(eligible)]))
     eligible_index = np.flatnonzero(eligible)
+
+    def provenance(name):
+        values = data[name] if name in data else pd.Series([pd.NA] * count)
+        return list(pd.Series(values).iloc[eligible_index])
+
+    rebuilt, details = reconstruction_check(reported[eligible], depth[eligible],
+                                            provenance("Frequency_Significant_Digits"),
+                                            provenance("Frequency_Decimals"))
     ok = np.isfinite(rebuilt)
     alt[eligible_index[ok]] = rebuilt[ok]
     total[eligible_index[ok]] = depth[eligible_index[ok]]
     alt_source[eligible_index[ok]] = RECONSTRUCTED
+    reconstruction = np.full(count, "", dtype=object)
+    compatible = np.full(count, "", dtype=object)
+    reconstruction[has_supplied] = "Not needed: counts supplied"
+    reconstruction[use_bases] = "Not needed: base counts"
+    reconstruction[alt_source == NO_DEPTH] = "Not possible: no read depth"
+    reconstruction[alt_source == SUPPLIED_NO_DEPTH] = "Not needed: count supplied (no depth to divide by)"
+    for position, (text, span) in zip(eligible_index, details["records"]):
+        reconstruction[position], compatible[position] = text, span
+    reconstruction[(reconstruction == "") & (alt_source == FREQUENCY_ONLY)] = "Not possible: no usable depth"
+    precision = np.full(count, "", dtype=object)
+    precision[eligible_index] = f"{details['convention']}: {details['convention_evidence']}" if details["convention"] else ""
 
     with np.errstate(divide="ignore", invalid="ignore"):
         derived = np.where(np.isfinite(alt) & (total > 0), alt / total, np.nan)
@@ -260,7 +418,7 @@ def build_variant_evidence(variants, position_table=None, reference_status=None,
             status[index] = NO_INTERVAL_REPEAT
         elif conflicting[index]:
             status[index] = NO_INTERVAL_CONFLICT
-        elif source == NO_DEPTH:
+        elif source in (NO_DEPTH, SUPPLIED_NO_DEPTH):
             status[index] = NO_INTERVAL_DEPTH
         elif source == FREQUENCY_ONLY:
             status[index] = NO_INTERVAL_FREQUENCY_ONLY
@@ -287,10 +445,11 @@ def build_variant_evidence(variants, position_table=None, reference_status=None,
             region = [old or ("" if pd.isna(new) else str(new)) for old, new in zip(region, data[column])]
 
     warnings = []
+    own_check = (data["QC_Reference_Base"].astype(str).tolist() if "QC_Reference_Base" in data
+                 else [""] * count)
     for index, row in enumerate(data[["Reference_ID", "Analysis_Included"]].itertuples(index=False)):
         items = []
-        if references.get(row.Reference_ID, "") != "Verified compatible":
-            items.append("reference not verified")
+        items += reference_warning(references.get(row.Reference_ID, ""), own_check[index])
         if not row.Analysis_Included:
             items.append("excluded by QC")
         if checks[index].startswith("Differs"):
@@ -341,6 +500,11 @@ def build_variant_evidence(variants, position_table=None, reference_status=None,
         "Alleles_At_Site": alleles,
         "Validation_Warnings": warnings,
         "Data_Source": data["Data_Source"],
+        "Reported_Frequency_Text": provenance_text(data, "Source_Frequency_Text"),
+        "Reported_Frequency_Unit": provenance_text(data, "Source_Frequency_Unit"),
+        "Count_Reconstruction": reconstruction,
+        "Compatible_Alt_Counts": compatible,
+        "Frequency_Rounding_Rule": precision,
     }, columns=EVIDENCE_COLUMNS)
     return evidence, details
 

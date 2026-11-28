@@ -26,9 +26,13 @@ import pandas as pd
 from genomics import beta_binomial as bb
 from genomics.overdispersion import (
     ESTIMATED_ZERO,
+    TOO_FEW_SITES,
+    UNSTABLE,
     USABLE_STATUSES,
     calibrate_replicates,
 )
+
+ESTIMATE_FAILURES = {TOO_FEW_SITES, UNSTABLE}
 
 
 DEFAULT_SENSITIVITY_RHOS = [0.002, 0.02, 0.05]
@@ -46,6 +50,10 @@ CALIBRATED = "Calibrated (technical replicates)"
 NO_REPLICATES = "Not calibrated: no replicates in upload"
 NO_REPLICATE_FOR_SAMPLE = "Not calibrated: sample not replicated"
 CALIBRATION_FAILED = "Not calibrated: replicate estimate unusable"
+# Audit F-26: the label says what the specimen's replicate structure actually is.
+SINGLE_LIBRARY = "Not calibrated: single library of this specimen"
+MORE_THAN_TWO = "Not calibrated: more than two libraries of this specimen (pairs only)"
+PAIR_NOT_VERIFIED = "Not calibrated: replicate pair not verified (see calibration table)"
 NO_INTERVAL = "No interval"
 READ_SAMPLING_ONLY = "Read sampling only"
 WITH_LIBRARY_VARIATION = "Read sampling + library variation; one rho per library"
@@ -71,6 +79,7 @@ OVERDISPERSION_COLUMNS = [
 SENSITIVITY_COLUMNS = [
     "Sample_ID", "Variant_Key", "VAF", "Alt_Read_Count", "Total_Depth", "Alt_Count_Source",
     "Assumed_Rho", "Rho_Source", "Sensitivity_Lower", "Sensitivity_Upper", "Width_Ratio_To_Wilson",
+    "QC_Status", "Analysis_Included", "Sensitivity_Use",
 ]
 HYPOTHETICAL_LABEL = "Hypothetical; not calibrated"
 BORROWED_LABEL = "Borrowed from replicates; not calibrated"
@@ -121,9 +130,27 @@ def add_overdispersion_columns(evidence, calibration):
             rho_for_sample[sample] = float(row["Rho_Used_For_Intervals"])
             specimen_of[sample] = row["Specimen_ID"]
     failed_samples = set()
+    specimen_status = {}
     if len(calibration):
         for row in calibration[~calibration["Status"].isin(USABLE_STATUSES)].to_dict("records"):
             failed_samples.update(value for value in (row["Replicate_1"], row["Replicate_2"]) if value)
+            specimen_status[str(row["Specimen_ID"])] = row["Status"]
+    specimens = table["Specimen_ID"].fillna("").astype(str).str.strip()
+    libraries = table.assign(_specimen=specimens)[specimens.ne("")].groupby("_specimen")["Sample_ID"].nunique()
+    specimen_of_sample = dict(zip(table["Sample_ID"].astype(str), specimens))
+
+    def uncalibrated(sample):
+        specimen = specimen_of_sample.get(sample, "")
+        if not specimen:
+            return NO_REPLICATE_FOR_SAMPLE if (rho_for_sample or failed_samples) else NO_REPLICATES
+        count = int(libraries.get(specimen, 1))
+        if count == 1:
+            return SINGLE_LIBRARY
+        if count > 2:
+            return MORE_THAN_TWO
+        if specimen_status.get(specimen) in ESTIMATE_FAILURES:
+            return CALIBRATION_FAILED
+        return PAIR_NOT_VERIFIED
 
     has_wilson = table["Wilson_Lower"].notna().to_numpy()
     samples = table["Sample_ID"].astype(str).to_numpy()
@@ -139,12 +166,8 @@ def add_overdispersion_columns(evidence, calibration):
             status.append(f"{NO_INTERVAL} (see Interval_Status)")
         elif calibrated[index]:
             status.append(CALIBRATED)
-        elif sample in failed_samples:
-            status.append(CALIBRATION_FAILED)
-        elif rho_for_sample or failed_samples:
-            status.append(NO_REPLICATE_FOR_SAMPLE)
         else:
-            status.append(NO_REPLICATES)
+            status.append(uncalibrated(sample))
     sources = table["Alt_Count_Source"].astype(str).to_numpy()
     table["Baseline_Model"] = np.where(has_wilson, BASELINE_MODEL, "None (no valid counts)")
     table["Overdispersion_Model"] = np.where(calibrated, CALIBRATED_MODEL, NOT_CALIBRATED_MODEL)
@@ -178,7 +201,11 @@ def sensitivity_scenarios(rhos, calibration):
 def sensitivity_table(evidence, scenarios):
     """One row per observation with a Wilson interval and per scenario (long format)."""
 
-    base = evidence[evidence["Wilson_Lower"].notna() & evidence["Counted_Once"]]
+    base = evidence[evidence["Wilson_Lower"].notna() & evidence["Counted_Once"]].copy()
+    if "QC_Status" not in base:  # evidence built without quality control (unit tests, older callers)
+        base["QC_Status"] = "Not evaluated"
+    if "Analysis_Included" not in base:
+        base["Analysis_Included"] = True
     frames = []
     alt = base["Alt_Read_Count"].astype("Float64").to_numpy(dtype=float, na_value=np.nan)
     depth = base["Total_Depth"].astype("Float64").to_numpy(dtype=float, na_value=np.nan)
@@ -186,7 +213,12 @@ def sensitivity_table(evidence, scenarios):
     for rho, source in scenarios:
         lower, upper = bb.score_interval(alt, depth, rho)
         frame = base[["Sample_ID", "Variant_Key", "VAF", "Alt_Read_Count", "Total_Depth",
-                      "Alt_Count_Source"]].copy()
+                      "Alt_Count_Source", "QC_Status", "Analysis_Included"]].copy()
+        # Audit F-25: QC-excluded observations are kept here on purpose (a diagnostic of interval
+        # width), and say so; they are not used by any analysis.
+        frame["Sensitivity_Use"] = np.where(frame["Analysis_Included"].astype(bool),
+                                            "Included in analyses",
+                                            "Diagnostic only (excluded from analyses by QC)")
         frame["Assumed_Rho"] = rho
         frame["Rho_Source"] = HYPOTHETICAL_LABEL if source == HYPOTHETICAL_SOURCE else BORROWED_LABEL
         frame["Sensitivity_Lower"], frame["Sensitivity_Upper"] = lower, upper

@@ -18,7 +18,7 @@ from datetime import date, datetime, time
 import openpyxl
 import pandas as pd
 
-from genomics.column_detection import ROLE_FIELDS, squash
+from genomics.column_detection import DUPLICATE_SUFFIX, ROLE_FIELDS, header_base, squash
 
 HEADER_SCAN_ROWS = 15
 PREVIEW_SHEET_ROWS = 40
@@ -158,15 +158,46 @@ def data_sheets(sheets):
 
 
 def unique_headers(cells):
-    """Blank headers get 'Unnamed: n'; repeated ones get '.1', '.2' (as pandas names them)."""
+    """Blank headers get 'Unnamed: n'; every copy of a repeated header gets its column number.
 
-    names, seen = [], {}
-    for index, cell in enumerate(cells):
-        name = cell or f"Unnamed: {index}"
-        count = seen.get(name, 0)
-        seen[name] = count + 1
-        names.append(name if count == 0 else f"{name}.{count}")
-    return names
+    Audit F-22: pandas would keep the first 'AF' and rename the second 'AF.1',
+    which no field matches, so the second column was silently ignored. Here
+    both become 'AF (column 4)' and 'AF (column 9)': still recognized as AF,
+    so the review page asks which one to use.
+    """
+
+    cells = [("" if cell is None else str(cell).strip()) for cell in cells]
+    names = [cell or f"Unnamed: {index}" for index, cell in enumerate(cells)]
+    counts = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    return [f"{name} (column {index + 1})" if counts[name] > 1 else name for index, name in enumerate(names)]
+
+
+def repeated_headers(columns, names=None):
+    """{header: [column numbers]} for repeated headers (only those in `names`, compared case-insensitively)."""
+
+    wanted = None if names is None else {str(name).casefold() for name in names}
+    found = {}
+    for column in columns:
+        column = str(column)
+        if DUPLICATE_SUFFIX.search(column):
+            base = header_base(column)
+            if wanted is None or base.casefold() in wanted:
+                found.setdefault(base, []).append(int(column.rsplit("column ", 1)[1].rstrip(")")))
+    return found
+
+
+def repeated_header_problem(columns, names, what):
+    """A plain sentence when a column the loader needs appears more than once; None otherwise."""
+
+    found = repeated_headers(columns, names)
+    if not found:
+        return None
+    items = "; ".join(f"'{base}' in columns {', '.join(map(str, numbers))}" for base, numbers in found.items())
+    return (f"The {what} has repeated column headers that the analysis needs ({items}). The values are not "
+            "merged and no copy is chosen automatically: rename or remove the extra column(s), or upload the "
+            "file on the website, where you can choose which column to use.")
 
 
 def read_sheet(path, sheet=None, nrows=None, header_row=None):

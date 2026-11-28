@@ -38,6 +38,7 @@ from genomics.snv_consequences import (
     OTHER_CODING,
     OVERLAP_DIFFERS,
     PARTLY_ANNOTATED,
+    START_ALTERNATIVE,
     SYNONYMOUS,
     UNSUPPORTED_CONSEQUENCE,
     annotate_variants,
@@ -87,6 +88,9 @@ def distinct_variants(pooled, individual):
     for name, data in [("Pooled", pooled["variants"] if pooled else None),
                        ("Individual", individual["variants"] if individual else None)]:
         if data is not None and len(data):
+            if "QC_Reference_Compatibility" in data:
+                # Audit F-21: a verified-mismatched reference group is never annotated.
+                data = data[~data["QC_Reference_Compatibility"].astype(str).str.startswith("Fail")]
             frame = data[["Variant_Key", "Reference_ID", "Position", "Ref", "Alt"]].drop_duplicates("Variant_Key")
             frames.append(frame.assign(Source=name))
     if not frames:
@@ -180,7 +184,7 @@ def input_annotation_comparison(variants, consequences, summary):
     coding = {}
     for row in consequences.loc[consequences["Codon_Number"].notna(),
                                 ["Variant_Key", "Gene", "CDS_ID", "Ref_Codon", "Alt_Codon",
-                                 "Amino_Acid_Change"]].to_dict("records"):
+                                 "Amino_Acid_Change", "Consequence"]].to_dict("records"):
         coding.setdefault(row["Variant_Key"], []).append(row)
     category = dict(zip(summary["Variant_Key"], summary["Consequence_Category"]))
 
@@ -214,7 +218,16 @@ def input_annotation_comparison(variants, consequences, summary):
                               f"{row['Amino_Acid_Change'][0]}>{row['Amino_Acid_Change'][-1]}" == amino))
                         for row in group)
             agreement = "Agrees" if match and gene_ok else "Differs"
-            if agreement == "Differs":
+            # Final release F-17: the same codons, but the new codon is another initiation codon. The input
+            # translates it as an internal codon (ATG>TTG = M>L); the genetic code reads it as methionine.
+            initiation = any(row["Consequence"] == START_ALTERNATIVE and row["Ref_Codon"] == codon_1
+                             and row["Alt_Codon"] == codon_2 for row in group)
+            if agreement == "Differs" and initiation and gene_ok:
+                agreement = "Agrees on codons (initiation codon read as methionine)"
+                note = (f"The input translates {codon_2} as an internal codon ({amino}); at the start of a coding "
+                        "region it is an alternative initiation codon of this genetic code, read as methionine. "
+                        "Initiation efficiency is not established.")
+            elif agreement == "Differs":
                 note = "Codon, amino acid, or gene differs from the input; check the reference and annotation."
         rows.append({"Variant_Key": key, "Source_Of_Input_Annotation": label, "Input_Gene": gene,
                      "Input_Ref_Codon": codon_1, "Input_Alt_Codon": codon_2, "Input_Amino_Acids": amino,

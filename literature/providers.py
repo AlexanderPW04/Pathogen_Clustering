@@ -15,6 +15,7 @@ import hashlib
 import json
 from pathlib import Path
 from tempfile import gettempdir
+from urllib.parse import urlparse
 
 import requests
 
@@ -211,6 +212,29 @@ class MockProvider:
         return {"decisions": decisions}
 
 
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def check_local_model_url(url):
+    """Refuse a model endpoint that could send sample metadata somewhere unintended (audit F-33).
+
+    Plain http is allowed only for this computer itself (localhost); any
+    other host must use https, where `requests` verifies its certificate.
+    Credentials inside the URL are refused so they never reach logs.
+    """
+
+    parts = urlparse(str(url))
+    host = (parts.hostname or "").casefold()
+    if parts.scheme not in {"http", "https"} or not host:
+        raise ValueError("LOCAL_MODEL_URL must be an http(s) URL with a host name.")
+    if parts.username or parts.password:
+        raise ValueError("LOCAL_MODEL_URL must not contain a user name or password.")
+    if parts.scheme == "http" and host not in LOOPBACK_HOSTS:
+        raise ValueError("LOCAL_MODEL_URL must use https unless the model runs on this computer "
+                         "(localhost, 127.0.0.1, or ::1); sample metadata is never sent over plain http "
+                         "to another machine.")
+
+
 class LocalModelProvider:
     """Future locally hosted model behind an HTTP endpoint (LOCAL_MODEL_URL).
 
@@ -224,8 +248,7 @@ class LocalModelProvider:
     is_live = True
 
     def __init__(self, url, session=None):
-        if not url.startswith(("http://", "https://")):
-            raise ValueError("LOCAL_MODEL_URL must be an http(s) URL.")
+        check_local_model_url(url)
         self.url = url
         self.model = "local-model"
         self.session = session or requests.Session()

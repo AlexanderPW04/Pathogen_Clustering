@@ -17,7 +17,8 @@ from genomics.figures import (CATEGORICAL, MUTED_TEXT, OTHER_GRAY, SURFACE, TEXT
 from genomics.frequency_uncertainty import wilson_interval
 
 CATEGORY_COLORS = {"Increasing": "#c2410c", "Decreasing": "#1d4ed8", "Increasing among known values": "#ea8a5b",
-                   "Decreasing among known values": "#6b8fe0", "No supported change": "#8a8985"}
+                   "Decreasing among known values": "#6b8fe0", "No supported change": "#8a8985",
+                   "Site trajectories differ": "#7c3aed"}
 
 
 def _top(values):

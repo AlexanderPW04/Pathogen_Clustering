@@ -97,13 +97,37 @@ def choose_provider(session, settings):
     return ClaudeProvider(settings), f"Claude API, model {settings['model']} (billable)."
 
 
-def live_request_allowed(remote_address, code):
-    """Paid requests: from this computer, or with the server's access code."""
+# A reverse proxy (Render, nginx, ...) connects to the app itself, so its visitors can arrive from a
+# loopback address; these headers show that a proxy forwarded the request (final release, audit 5.2).
+FORWARDING_HEADERS = ("X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto")
+
+
+def hosted_environment():
+    """True on a hosting platform, where no request is ever "from the server computer"."""
+
+    return bool(os.getenv("RENDER", "").strip()) or os.getenv("TRUST_LOOPBACK", "").strip().casefold() == "false"
+
+
+def from_server_computer(remote_address, headers=None):
+    """A request made on this computer itself, not one forwarded by a proxy.
+
+    A loopback address counts only when the app is not hosted and the request
+    carries no forwarding header. A forwarding header is never used to grant
+    access (it can be forged); it can only take local trust away.
+    """
+
+    if remote_address not in LOCAL_ADDRESSES or hosted_environment():
+        return False
+    return not any(name in (headers or {}) for name in FORWARDING_HEADERS)
+
+
+def live_request_allowed(remote_address, code, headers=None):
+    """Paid requests: with the server's access code, or (without one) from this computer itself."""
 
     expected = os.getenv("AI_ACCESS_CODE", "").strip()
     if expected:
         return hmac.compare_digest(str(code or "").encode(), expected.encode())
-    return remote_address in LOCAL_ADDRESSES
+    return from_server_computer(remote_address, headers)
 
 
 def find(session, selected_ids):
@@ -161,13 +185,13 @@ def review_and_apply(session, choices):
     return apply_session(session, lookup_place)
 
 
-def check_claude(remote_address, code):
+def check_claude(remote_address, code, headers=None):
     """Explicit Claude API check with the free token-counting endpoint (no text is generated)."""
 
     status = ai_status()
     if status["status"] != "Configured":
         return status
-    if not live_request_allowed(remote_address, code):
+    if not live_request_allowed(remote_address, code, headers):
         return {"status": "Not checked", "message": "The Claude check can only be run on the server "
                                                     "computer or with the access code."}
     import anthropic

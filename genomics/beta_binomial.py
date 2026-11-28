@@ -89,10 +89,23 @@ def check_rho(rho):
     return value
 
 
+def check_probability(p):
+    """Return p as a float, or raise ValueError unless it is a finite number from 0 to 1 (audit F-28)."""
+
+    try:
+        value = float(p)
+    except (TypeError, ValueError):
+        raise ValueError(f"Allele frequency p must be a number; got {p!r}.") from None
+    if not math.isfinite(value) or not 0 <= value <= 1:
+        raise ValueError(f"Allele frequency p must be between 0 and 1; got {p!r}.")
+    return value
+
+
 def shape_parameters(p, rho):
     """(alpha, beta) of the Beta distribution for mean p and overdispersion rho > 0."""
 
     rho = check_rho(rho)
+    p = check_probability(p)
     if rho == 0:
         raise ValueError("rho = 0 is the binomial limit; alpha and beta are infinite.")
     scale = (1 - rho) / rho
@@ -126,6 +139,12 @@ def frequency_variance(depth, p, rho):
 
 
 def _check_count(k, n):
+    try:
+        finite = math.isfinite(float(k)) and math.isfinite(float(n))
+    except (TypeError, ValueError):
+        finite = False
+    if not finite:
+        raise ValueError(f"Read counts must be finite numbers; got {k!r} of {n!r}.")
     if not (isinstance(n, (int, np.integer)) and isinstance(k, (int, np.integer))):
         if not (float(n).is_integer() and float(k).is_integer()):
             raise ValueError("Read counts must be whole numbers.")
@@ -154,9 +173,7 @@ def log_pmf(k, n, p, rho):
 
     k, n = _check_count(k, n)
     rho = check_rho(rho)
-    p = float(p)
-    if not 0 <= p <= 1:
-        raise ValueError(f"Allele frequency p must be between 0 and 1; got {p}.")
+    p = check_probability(p)
     log_value = (_log_choose(n, k)
                  + _rising_log_sums(k, p * (1 - rho), rho)
                  + _rising_log_sums(n - k, (1 - p) * (1 - rho), rho)
@@ -169,6 +186,7 @@ def log_pmf_all(n, p, rho):
 
     _, n = _check_count(0, n)
     rho = check_rho(rho)
+    p = check_probability(p)
     i = np.arange(n, dtype=float)
     with np.errstate(divide="ignore"):
         up = np.concatenate([[0.0], np.cumsum(np.log(p * (1 - rho) + i * rho))])
@@ -190,6 +208,8 @@ def count_prediction_interval(p, n, rho, level=0.95):
     frequency is p?". It is not a confidence interval for p.
     """
 
+    if not 0 < float(level) < 1:
+        raise ValueError(f"The prediction level must be between 0 and 1; got {level!r}.")
     probabilities = pmf_all(n, p, rho)
     cumulative = np.cumsum(probabilities)
     tail = (1 - level) / 2

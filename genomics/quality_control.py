@@ -167,6 +167,26 @@ def reference_verification(variants, reference=None, registry=None, label_source
     return pd.DataFrame(rows, columns=columns)
 
 
+MISMATCHED_REFERENCE_STATUS = ("Excluded: the table's coordinates were verified as not matching this reference "
+                               "(correct the reference or the position numbering, then run again)")
+
+
+def reference_compatibility(variants, reference=None, registry=None):
+    """Per record: does its whole reference group fit the supplied reference (audit F-21)?
+
+    A record whose own Ref base matches by chance is still on a "Verified
+    mismatch" reference when most records of that label disagree, so the
+    group's status decides. Other labels in the same upload are unaffected.
+    """
+
+    status = reference_verification(variants, reference, registry)
+    mismatched = set(status.loc[status["Status"].eq(REFERENCE_MISMATCH), "Reference_ID"])
+    labels = variants["Reference_ID"].fillna("").astype(str).str.strip()
+    return ["Fail (this reference label was verified as mismatched: most of its records do not fit the "
+            "supplied reference)" if label in mismatched else
+            ("Pass (group)" if label else "Not checked") for label in labels]
+
+
 def apply_pooled_quality_control(variants, samples, mode=PAPER_MODE, masked_sites=None,
                                  settings=None, reference=None, registry=None):
     """Return (variants, samples, method_report) with quality columns added."""
@@ -210,15 +230,22 @@ def apply_pooled_quality_control(variants, samples, mode=PAPER_MODE, masked_site
     variants["QC_Min_Frequency"] = "No cut-off (as in the paper)"
     variants["QC_Sample_Coverage"] = variants["Sample_ID"].map(coverage_by_sample)
     variants["QC_Reference_Base"] = reference_results
+    variants["QC_Reference_Compatibility"] = reference_compatibility(variants, reference, registry)
 
     check_columns = ["QC_Variant_Depth", "QC_Fisher_Test", "QC_Masked_Site",
                      "QC_Sample_Coverage", "QC_Reference_Base"]
     statuses = []
     included = []
-    for row in variants[check_columns].to_dict("records"):
+    for row, compatibility in zip(variants[check_columns].to_dict("records"),
+                                  variants["QC_Reference_Compatibility"]):
         failures = [name.replace("QC_", "").replace("_", " ").lower()
                     for name, value in row.items() if str(value).startswith("Fail")]
-        if not failures:
+        if compatibility.startswith("Fail"):
+            # Not a QC filter: the coordinates do not belong to this reference, so no
+            # setting (exploratory mode included) keeps them in reference-based analyses.
+            statuses.append(MISMATCHED_REFERENCE_STATUS)
+            included.append(False)
+        elif not failures:
             statuses.append("Retained")
             included.append(True)
         elif mode == PAPER_MODE:

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from genomics.excel_tables import WorkbookTooLarge, max_cells, read_sheet
+from genomics.excel_tables import WorkbookTooLarge, max_cells, read_sheet, unique_headers
 
 
 SEQUENCE_EXTENSIONS = {".fasta", ".fa", ".fna"}
@@ -198,9 +198,25 @@ def read_table(path, filename=None, nrows=None, sheet=None, header_row=None):
         return read_sheet(path, sheet, nrows, header_row=header_row)
     separator = table_separator(path, filename)
     check_table_size(path, filename, separator, header_row)
-    return pd.read_csv(path, sep=separator, dtype=str,
-                       keep_default_na=False, encoding="utf-8-sig", nrows=nrows,
-                       skiprows=header_row or None)
+    return read_delimited(path, separator, nrows=nrows, skiprows=header_row or None)
+
+
+def read_delimited(path, separator, nrows=None, skiprows=None, encoding="utf-8-sig"):
+    """A CSV/TSV as text with every repeated header kept distinguishable (audit F-22).
+
+    pandas would rename a second 'AF' to 'AF.1', which no field recognizes,
+    so its values were silently ignored. The header row is read as data here
+    and named by `unique_headers`, exactly like spreadsheet headers.
+    """
+
+    raw = pd.read_csv(path, sep=separator, dtype=str, keep_default_na=False, encoding=encoding,
+                      nrows=None if nrows is None else nrows + 1, skiprows=skiprows, header=None)
+    if raw.empty:
+        return pd.DataFrame()
+    columns = unique_headers(list(raw.iloc[0].fillna("")))
+    table = raw.iloc[1:].reset_index(drop=True)
+    table.columns = columns
+    return table
 
 
 def max_columns():

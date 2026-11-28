@@ -8,7 +8,18 @@ import pandas as pd
 from Bio import SeqIO
 
 from genomic_regions import fasta_region, metadata_region, regions_conflict
-from genomics.excel_tables import check_workbook_archive
+from genomics.collection_dates import (
+    AMBIGUOUS as DATE_AMBIGUOUS,
+    AUTOMATIC as DATE_AUTOMATIC,
+    INVALID as DATE_INVALID,
+    PARSED_WITH_ORDER as DATE_PARSED_WITH_ORDER,
+    PARTIAL as DATE_PARTIAL,
+    TWO_DIGIT_YEAR as DATE_TWO_DIGIT_YEAR,
+    day_first_evidence,
+    parse_collection_dates,
+)
+from genomics.excel_tables import check_workbook_archive, repeated_header_problem, unique_headers
+from genomics.file_formats import read_delimited
 
 
 # Required metadata after NCBI column names are standardized. Sequence
@@ -174,77 +185,29 @@ def load_metadata(file_path):
 
     if extension == ".xlsx":
         check_workbook_archive(file_path)
-        return pd.read_excel(
-            file_path, engine="openpyxl", dtype="string", keep_default_na=False
+        raw = pd.read_excel(
+            file_path, engine="openpyxl", dtype="string", keep_default_na=False, header=None
         )
-    if extension == ".csv":
-        return pd.read_csv(file_path, dtype="string", keep_default_na=False)
-
-    raise ValueError("Metadata must be an .xlsx or .csv file.")
-
-
-def partial_date_mask(values):
-    """True for dates given only as a year or a year and month.
-
-    Such dates (for example "2020" or "2020-06") are kept as text in the
-    source but are not turned into a day, because pandas would otherwise
-    silently read "2020" as 1 January 2020.
-    """
-
-    text = values.astype("string").str.strip()
-    year_only = text.str.fullmatch(r"\d{4}")
-    year_month = text.str.fullmatch(r"\d{4}[-/]\d{1,2}")
-    month_year = text.str.fullmatch(r"[A-Za-z]{3,9}[- ]\d{4}")
-    # "09/2026" is a month and year; pandas would silently make it 1 September (final audit D1).
-    numeric_month_year = text.str.fullmatch(r"\d{1,2}[-/.]\d{4}")
-    return (year_only | year_month | month_year | numeric_month_year).fillna(False).astype(bool)
+        table = raw.iloc[1:].reset_index(drop=True)
+        table.columns = unique_headers(list(raw.iloc[0].fillna(""))) if len(raw) else []
+    elif extension == ".csv":
+        table = read_delimited(file_path, ",", encoding="utf-8").astype("string")
+    else:
+        raise ValueError("Metadata must be an .xlsx or .csv file.")
+    # Audit F-22: a repeated header is never resolved silently by keeping its first copy.
+    problem = repeated_header_problem(table.columns, METADATA_COLUMNS + ["Accession"], "metadata file")
+    if problem:
+        raise ValueError(problem)
+    return table
 
 
-def month_first_guesses(values):
-    """Numeric a/b/yyyy or a/b/yy dates read month-first although either order is possible.
-
-    pandas reads 01/02/2026 as 2 January. When no value in the column shows the order (no part
-    above 12), the reading is a guess, so it is reported instead of applied silently (final audit D2).
-    Two-digit years are reported too, because their century is assumed.
-    """
-
-    text = values.astype("string").str.strip()
-    parts = text.str.extract(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$")
-    first = pd.to_numeric(parts[0], errors="coerce")
-    second = pd.to_numeric(parts[1], errors="coerce")
-    either_order = first.le(12) & second.le(12) & first.ne(second)
-    two_digit_year = parts[2].str.len().eq(2)
-    return (either_order.fillna(False) | two_digit_year.fillna(False)).astype(bool)
-
-
-def ambiguous_day_month(values):
-    """Mark numeric a/b/yyyy dates when the column also shows day-first evidence.
-
-    pandas reads 03/04/2024 as 4 March (month first) but 13/04/2024 as 13 April
-    (day first). When both kinds appear, the whole column is ambiguous, so every
-    a/b/yyyy value with both parts 12 or less is reported.
-    """
-
-    text = values.astype("string").str.strip()
-    parts = text.str.extract(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$")
-    first = pd.to_numeric(parts[0], errors="coerce")
-    second = pd.to_numeric(parts[1], errors="coerce")
-    day_first = (first > 12).any()
-    month_first = (second > 12).any()
-    both_small = first.le(12) & second.le(12)
-    if not day_first:
-        # Month-first only (US style) is read consistently by pandas.
-        return pd.Series(False, index=values.index)
-    flagged = both_small | (first.notna() if month_first else False)
-    return pd.Series(flagged, index=values.index).fillna(False).astype(bool)
-
-
-def validate_metadata(data, warnings=None):
+def validate_metadata(data, warnings=None, date_order=DATE_AUTOMATIC):
     """Clean and validate metadata without deleting any rows.
 
     `warnings`, when a list is given, receives notes about missing optional
     context (dates, locations, hosts) that limit some analyses but do not stop
-    the genetic comparison.
+    the genetic comparison. `date_order` is the user's day/month order choice
+    ("auto" leaves ambiguous numeric dates unused).
     """
 
     validated = data.copy()
@@ -375,33 +338,22 @@ def validate_metadata(data, warnings=None):
                 f"(original values: {original_text})"
             )
 
-    # Convert collection dates.
+    # Convert collection dates with the same rules as pooled-sample tables
+    # (genomics.collection_dates; audit F-05). Nothing is guessed: a partial,
+    # ambiguous, or two-digit-year date keeps its original text and status
+    # and is left out of date-based screening; the genetic comparison runs.
     if "Collection_Date" in validated.columns:
         original_dates = validated["Collection_Date"].copy()
         missing_dates = blank_mask(original_dates)
-        partial_dates = ~missing_dates & partial_date_mask(original_dates)
-        ambiguous_dates = ambiguous_day_month(original_dates.where(~missing_dates))
-        if ambiguous_dates.any():
-            errors.append(
-                "Collection_Date mixes day-first and month-first numeric dates (for example "
-                "03/04/2024 and 13/04/2024) at metadata row(s): "
-                f"{metadata_rows(ambiguous_dates)}. Use YYYY-MM-DD so days apart are not "
-                "calculated with the wrong convention."
-            )
-        guessed = ~missing_dates & ~partial_dates & ~ambiguous_dates & month_first_guesses(original_dates)
-        if guessed.any():
-            warnings.append(
-                f"Collection_Date at metadata row(s) {metadata_rows(guessed)} can be read day-first or month-first "
-                "(or has a two-digit year); it was read month-first (for example 01/02/2026 = 2 January 2026). "
-                "Use YYYY-MM-DD if that is not what the file means, because days apart depend on it."
-            )
-        converted_dates = pd.to_datetime(
-            original_dates.where(~partial_dates),
-            errors="coerce",
-            format="mixed",
-        )
-        invalid_dates = ~missing_dates & ~partial_dates & converted_dates.isna()
-        validated["Collection_Date"] = converted_dates
+        parsed = parse_collection_dates(original_dates.where(~missing_dates, "").astype(object), date_order)
+        status = parsed["Status"]
+        validated["Collection_Date"] = pd.to_datetime(parsed["Date"])
+        validated["Collection_Date_Original"] = parsed["Original"].astype("string")
+        validated["Collection_Date_Status"] = status.astype("string")
+        partial_dates = status.eq(DATE_PARTIAL)
+        ambiguous_dates = status.eq(DATE_AMBIGUOUS)
+        two_digit = status.eq(DATE_TWO_DIGIT_YEAR)
+        invalid_dates = status.eq(DATE_INVALID)
 
         if missing_dates.any() and not missing_dates.all():
             row_text = metadata_rows(missing_dates)
@@ -416,6 +368,29 @@ def validate_metadata(data, warnings=None):
             warnings.append(
                 f"Collection_Date gives only a year or month at metadata row(s): {row_text}; "
                 "no day is assumed, so those samples are not used for day-level comparisons."
+            )
+        if ambiguous_dates.any():
+            day_first, month_first = day_first_evidence(original_dates[ambiguous_dates | ~missing_dates])
+            hint = ""
+            if day_first and not month_first:
+                hint = f" Other dates in the file can only be read day first (for example {day_first[0]!r})."
+            elif month_first and not day_first:
+                hint = f" Other dates in the file can only be read month first (for example {month_first[0]!r})."
+            warnings.append(
+                f"Collection_Date at metadata row(s) {metadata_rows(ambiguous_dates)} can be read day-first or "
+                f"month-first (for example {original_dates[ambiguous_dates].iloc[0]!r}). The original text is kept, "
+                "but these dates are not used for time-based screening. Use YYYY-MM-DD, or choose the "
+                "day/month order under Advanced settings." + hint
+            )
+        if two_digit.any():
+            warnings.append(
+                f"Collection_Date at metadata row(s) {metadata_rows(two_digit)} uses a two-digit year; the "
+                "century and the day/month order are not assumed, so these dates are not used. Use YYYY-MM-DD."
+            )
+        if status.eq(DATE_PARSED_WITH_ORDER).any():
+            warnings.append(
+                f"{int(status.eq(DATE_PARSED_WITH_ORDER).sum())} numeric Collection_Date value(s) were read "
+                "with the day/month order you selected."
             )
 
         if invalid_dates.any():
@@ -458,11 +433,11 @@ def validate_metadata(data, warnings=None):
     return validated, errors, missing_counts
 
 
-def load_and_validate_metadata(file_path, warnings=None):
+def load_and_validate_metadata(file_path, warnings=None, date_order=DATE_AUTOMATIC):
     """Load and validate one metadata file."""
 
     metadata = load_metadata(file_path)
-    return validate_metadata(metadata, warnings)
+    return validate_metadata(metadata, warnings, date_order)
 
 
 def load_fasta(file_path):
@@ -790,7 +765,7 @@ def version_mismatches(metadata, fasta_records):
 
 def load_and_validate_inputs(
     fasta_path, metadata_path, default_gene_segment=None, confirm_same_region=False,
-    complete_genomes=False, warnings=None,
+    complete_genomes=False, warnings=None, date_order=DATE_AUTOMATIC,
 ):
     """Load both inputs and return the DataFrame used by analysis stages.
 
@@ -798,7 +773,7 @@ def load_and_validate_inputs(
     """
 
     metadata, metadata_errors, missing_counts = load_and_validate_metadata(
-        metadata_path, warnings
+        metadata_path, warnings, date_order
     )
     fasta_records = load_fasta(fasta_path)
     matched, matching_errors = match_fasta_to_metadata(

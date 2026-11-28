@@ -37,6 +37,8 @@ SAMPLE_COLUMNS = [
     "Geographic_Precision", "Organism", "Reference_IDs", "Genome_Segments", "Sequencing_Platform",
     "Genome_Coverage_Percent", "Mean_Depth", "Coverage_Information", "Reported_Observations",
     "Sample_QC", "Source_Dataset", "Metadata_Source",
+    # Audit F-23: approved publication-derived values, kept next to the originals.
+    "Approved_Metadata_Changes", "Publication_Evidence", "Approval_Status", "Used_In_This_Analysis",
 ]
 OBSERVATION_COLUMNS = [
     "Sample_ID", "Reference_ID", "Genome_Position", "Ref", "Alt", "Variant_Key",
@@ -69,6 +71,9 @@ SCHEMA = {
         "Genome_Segments": "One reference per genome segment; segments are never compared with each other",
         "Sequencing_Platform": "From metadata when supplied",
         "Metadata_Source": "Where dates and sites came from",
+        "Approved_Metadata_Changes": "Field: original -> approved value, for values approved from publications",
+        "Publication_Evidence": "Article and passage of each approved value",
+        "Used_In_This_Analysis": "Whether this analysis used the approved values (it always does once approved)",
     },
     "canonical_variant_observations.csv": {
         "Genome_Position": "1-based position on Reference_ID",
@@ -196,6 +201,15 @@ def canonical_samples(result, observations=None):
     counts = by_sample.size().to_dict()
     metadata = ("Pooled metadata file joined by Sample_ID" if pooled.get("metadata_supplied")
                 else "Columns of the variant table")
+    approved = {str(sample): values.get("_provenance", {})
+                for sample, values in (result.get("metadata_overrides") or {}).items()}
+
+    def source_of(sample):
+        details = approved.get(str(sample))
+        if not details:
+            return metadata
+        fields = sorted({item.split(":")[0] for item in details.get("Changes", "").split("; ") if item})
+        return f"Approved publication evidence for {', '.join(fields)}; other values: {metadata}"
     table = pd.DataFrame({
         "Sample_ID": ids,
         "Specimen_ID": ids.map(specimen).fillna(""),
@@ -218,7 +232,11 @@ def canonical_samples(result, observations=None):
         "Reported_Observations": ids.map(counts).fillna(0).astype(int),
         "Sample_QC": samples.get("QC_Genome_Coverage", ""),
         "Source_Dataset": samples["Data_Source"],
-        "Metadata_Source": metadata,
+        "Metadata_Source": [source_of(sample) for sample in ids],
+        "Approved_Metadata_Changes": [approved.get(str(sample), {}).get("Changes", "") for sample in ids],
+        "Publication_Evidence": [approved.get(str(sample), {}).get("Evidence", "") for sample in ids],
+        "Approval_Status": ["Approved by the reviewer" if str(sample) in approved else "" for sample in ids],
+        "Used_In_This_Analysis": ["Yes" if str(sample) in approved else "" for sample in ids],
     })
     return table[SAMPLE_COLUMNS]
 

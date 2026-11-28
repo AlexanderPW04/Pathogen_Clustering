@@ -201,7 +201,7 @@ def pooled_position_status(lookup, sample_id, reference_id, position, minimum_de
 
 
 # Loader columns kept for provenance and the depth-aware (Sprint 5) analysis.
-PROVENANCE_COLUMNS = ["Ref_Depth", "Frequency_Significant_Digits", "Collection_Date_Original",
+PROVENANCE_COLUMNS = ["Ref_Depth", "Frequency_Significant_Digits", "Frequency_Decimals", "Collection_Date_Original",
                       "Collection_Date_Status", "Specimen_ID", "Library_ID"]
 
 UNIQUE_RECORD = "Unique record"
@@ -373,7 +373,7 @@ def pooled_sample_records(snv_data, data_source, pooled_metadata=None,
     if pooled_metadata is not None:
         metadata = pooled_metadata.set_index("Sample_ID")
 
-    rows = []
+    rows, coverage = [], []
     for sample_id, group in snv_data.groupby("Sample_ID", sort=True):
         references = sorted(group["Reference_Genome"].unique())
         reference_id = references[0] if len(references) == 1 else "; ".join(references)
@@ -395,10 +395,13 @@ def pooled_sample_records(snv_data, data_source, pooled_metadata=None,
             "Quality_Status": "Not evaluated",
             "Variant_Profile_Status": "Reference positions reported by source",
         }
+        supplied = calculated = None
+        calculation_note = ""
         if metadata is not None and sample_id in metadata.index:
             details = metadata.loc[sample_id]
             if pd.notna(details["Genome_Coverage_Percent"]):
-                row["Genome_Coverage_Percent"] = details["Genome_Coverage_Percent"]
+                supplied = float(details["Genome_Coverage_Percent"])
+                row["Genome_Coverage_Percent"] = supplied
                 row["Coverage_Information"] = "Genome coverage supplied in metadata"
             if pd.notna(details["Mean_Depth"]):
                 row["Mean_Depth"] = details["Mean_Depth"]
@@ -413,13 +416,59 @@ def pooled_sample_records(snv_data, data_source, pooled_metadata=None,
                 reference_lengths.get(reference_id), coverage_depth,
             )
             if percent is not None:
+                calculated = percent
                 row["Genome_Coverage_Percent"] = percent
                 row["Mean_Depth"] = mean_depth
                 row["Coverage_Information"] = note
             elif (position_table["Sample_ID"] == sample_id).any():
-                row["Coverage_Information"] = note
+                calculation_note = note
+                if supplied is None:
+                    row["Coverage_Information"] = note
+        source, text = coverage_provenance(supplied, calculated, calculation_note, coverage_depth,
+                                           reference_lengths.get(reference_id))
+        if text:
+            row["Coverage_Information"] = text
         rows.append(row)
-    return make_sample_table(rows)
+        coverage.append({"Supplied_Genome_Coverage_Percent": supplied,
+                         "Calculated_Genome_Coverage_Percent": calculated, "Genome_Coverage_Source": source})
+    table = make_sample_table(rows)
+    for name in ["Supplied_Genome_Coverage_Percent", "Calculated_Genome_Coverage_Percent", "Genome_Coverage_Source"]:
+        table[name] = [item[name] for item in coverage]
+    for name in ["Supplied_Genome_Coverage_Percent", "Calculated_Genome_Coverage_Percent"]:
+        table[name] = pd.to_numeric(table[name], errors="coerce")
+    return table
+
+
+COVERAGE_AGREEMENT = 0.5  # percentage points; closer values are reported as agreeing
+
+
+def coverage_provenance(supplied, calculated, calculation_note, coverage_depth, reference_length):
+    """(source used for the QC threshold, explanation) when supplied and calculated coverage meet (audit F-19).
+
+    Both values are kept. The calculated one (from complete per-position depth
+    of the uploaded reference) is used for the configured threshold because its
+    depth cut-off and denominator are known; the supplied one's are not stated.
+    """
+
+    if calculated is None and supplied is None:
+        return "", ""
+    if calculated is None:
+        return ("Supplied in metadata",
+                "Genome coverage supplied in metadata (its depth threshold and denominator are as defined by the "
+                "source); used for QC" + (f". Not recalculated: {calculation_note}" if calculation_note else ""))
+    definition = (f"at least {coverage_depth} reads at each of the {reference_length} reference positions"
+                  if reference_length else f"at least {coverage_depth} reads per position")
+    if supplied is None:
+        return "Calculated from per-position depth", ""
+    if abs(supplied - calculated) <= COVERAGE_AGREEMENT:
+        return ("Calculated from per-position depth",
+                f"Supplied ({supplied:.1f}%) and calculated ({calculated:.1f}%, {definition}) genome coverage agree; "
+                "the calculated value is used for QC.")
+    return ("Calculated from per-position depth",
+            f"Supplied genome coverage {supplied:.1f}% differs from the {calculated:.1f}% calculated here "
+            f"({definition}). Both are kept; the calculated value is used for QC because its threshold and "
+            "denominator are known. The supplied value may use another depth threshold, reference length, or "
+            "masking, so the two are not necessarily directly comparable.")
 
 
 def base_frequencies(position_table):

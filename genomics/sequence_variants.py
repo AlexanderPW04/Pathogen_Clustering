@@ -263,8 +263,12 @@ def build_individual_profiles(data, reference, mafft_path, data_source):
             "Reference_ID": reference["Reference_ID"],
             "Genomic_Region": sample.get("Gene_Segment"),
             "Data_Source": data_source,
-            "Coverage_Information": "Callable positions from consensus base calls",
-            "Genome_Coverage_Percent": summary["callable_percent"],
+            # Audit F-31: without an established reference mapping, positions on the reference
+            # are not known, so reference-coordinate coverage is unavailable (never reported).
+            "Coverage_Information": ("Callable positions from consensus base calls" if problem is None else
+                                     "Reference-coordinate coverage unavailable: the mapping to the "
+                                     "reference was not established"),
+            "Genome_Coverage_Percent": summary["callable_percent"] if problem is None else pd.NA,
             "Mean_Depth": pd.NA,
             "Quality_Status": (
                 f"{summary['callable_positions']} callable positions; "

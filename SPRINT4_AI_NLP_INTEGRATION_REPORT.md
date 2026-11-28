@@ -2,6 +2,8 @@
 
 Integration report for the BMI 461 genomic surveillance prototype, branch `sprint4-integration`, written November 2, 2026.
 
+> **Historical record (November 27, 2026).** This report describes how the publication review was developed. For how it works now (prompt version, evidence-support score, geographic level rule, approval safeguards, metadata preservation, execution states, and paid-request authorization) read `docs/PUBLICATION_ENRICHMENT_CURRENT.md`, which supersedes any description below that disagrees with it (audit finding F-37).
+
 > **Update (simplified page, November 7, 2026).** The page now has three steps, and the free search runs on the first click. It leads with a plain conclusion and a short table (location found? applies to your samples? improvement possible? Claude reviewed?), plus a strip of the stages that actually ran, including why Claude did not. Location mentions are detected deterministically and kept separate from sample association; failed retrieval is reported as "Could not check". Provenance moved to *Technical details*. See `PROJECT_HANDOFF.md`.
 
 > **Update (batched literature review, November 2, 2026).**

@@ -293,7 +293,10 @@ class ObservationStateTest(unittest.TestCase):
     def test_site_trajectory_note_only_where_sites_differ(self):
         notes = self.models.set_index("Variant_Key")["Site_Trajectory_Note"].fillna("")
         self.assertTrue(notes["SYNLONG.1:210:T>C"].startswith("Site trajectories differ"))
-        self.assertEqual(notes["SYNLONG.1:40:A>G"], "")
+        # Final release: where the test does not detect a difference, the note says that this does not
+        # prove identical site slopes (it used to be blank).
+        self.assertFalse(notes["SYNLONG.1:40:A>G"].startswith("Site trajectories differ"))
+        self.assertIn("does not show that the sites change identically", notes["SYNLONG.1:40:A>G"])
 
     def test_example_files_are_reproducible(self):
         import subprocess

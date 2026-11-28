@@ -11,7 +11,19 @@ the user must pick one on the review page. A missing optional field disables
 only the analyses that need it.
 """
 
+import re
+
 import pandas as pd
+
+
+# Repeated headers are read as "AF (column 4)", "AF (column 9)" (genomics.excel_tables.unique_headers).
+DUPLICATE_SUFFIX = re.compile(r" \(column \d+\)$")
+
+
+def header_base(column):
+    """A header without the ' (column N)' added to repeated headers."""
+
+    return DUPLICATE_SUFFIX.sub("", str(column))
 
 
 def squash(name):
@@ -117,7 +129,12 @@ ROLE_FIELDS = {
         field("Alt", ["alt", "alt_base", "alternative", "alt_allele", "alternative_allele",
                       "variant_base"], required=True, purpose="Alternative base"),
         field("Alt_Frequency", ["alt_frequency", "af", "frequency", "freq", "alt_freq",
-                                "allele_frequency", "variant_frequency", "vaf", "alt_allele_frequency"],
+                                "allele_frequency", "variant_frequency", "vaf", "alt_allele_frequency",
+                                # Headers that state their unit (audit F-20); "%" itself is
+                                # dropped by squash, so "Frequency (%)" already matches "frequency".
+                                "frequency_percent", "freq_percent", "alt_freq_percent", "af_percent",
+                                "vaf_percent", "allele_frequency_percent", "frequency_pct", "af_pct",
+                                "vaf_pct", "frequency_fraction", "af_fraction", "vaf_fraction"],
               required=True, purpose="Variant-frequency analysis"),
         # Phase 4A: depth is optional (frequency-only tables); blank is unknown, never 0.
         field("Read_Depth", DEPTH_ALIASES,
@@ -179,7 +196,9 @@ def detect_columns(columns, role):
 
     results = []
     for spec in ROLE_FIELDS.get(role, []):
-        candidates = [column for column in columns if squash(column) in spec["aliases"]]
+        # Repeated headers keep their column number, so both copies become candidates and
+        # the user must choose one (audit F-22); neither is used silently.
+        candidates = [column for column in columns if squash(header_base(column)) in spec["aliases"]]
         if len(candidates) == 1:
             status, column = "matched", candidates[0]
             evidence = (f"exact header '{column}'" if str(column).strip() == spec["name"]

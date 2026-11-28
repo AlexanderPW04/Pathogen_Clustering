@@ -1,4 +1,4 @@
-"""Detect potential outbreak clusters from enriched sample-pair data."""
+"""Screen enriched sample pairs for potential clusters (related-sample screening, not confirmed outbreaks)."""
 
 import argparse
 import math
@@ -218,7 +218,7 @@ def run_stage(
 
     print(f"Total pairs evaluated: {len(pairs)}")
     print(f"Related pairs passing thresholds: {len(related_pairs)}")
-    print(f"Potential outbreak clusters: {number_of_clusters}")
+    print(f"Potential clusters (related-sample screening; not confirmed outbreaks): {number_of_clusters}")
     print(f"Samples included in clusters: {len(cluster_membership)}")
     return 0
 
@@ -227,7 +227,7 @@ def main():
     """Read the CSV path and prototype thresholds from the command line."""
 
     parser = argparse.ArgumentParser(
-        description="Detect potential outbreak clusters using prototype thresholds."
+        description="Screen for potential clusters of related samples using prototype thresholds."
     )
     parser.add_argument("enriched_csv", type=Path, help="Enriched pairwise .csv file")
     parser.add_argument("--max-p-distance", type=float, required=True)
