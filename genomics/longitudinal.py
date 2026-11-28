@@ -39,6 +39,7 @@ supported non-detections with read counts) enter a model, and every model
 that is not fitted carries its reason.
 """
 
+import time
 import warnings
 
 import numpy as np
@@ -90,6 +91,18 @@ FDR_LEVEL = 0.05
 BOOTSTRAP_ROUNDS = 200
 BOOTSTRAP_SEED = 461
 BOOTSTRAP_MAX_FAILURE_SHARE = 0.10
+
+
+class BandTimeLimit(Exception):
+    """The bootstrap band was stopped at its time limit (final release, finding F-42).
+
+    The band is a display supplement for the mixed model; slopes, intervals,
+    adjusted p-values, and categories never use it. A stopped band is
+    discarded, never drawn from fewer resamples, so every band that IS drawn
+    is the same as on any other computer.
+    """
+
+
 MIXED_OPTIMIZERS = ("lbfgs", "bfgs", "powell")
 
 COUNT_MODEL = "Overdispersed binomial logistic growth curve (site baselines, common slope; Williams)"
@@ -439,13 +452,16 @@ def fit_growth_curve(frame, unit_column="Location_Name"):
 
 
 def bootstrap_mean_band(frame, unit_column="Location_Name", random_slope=True, grid=None,
-                        rounds=BOOTSTRAP_ROUNDS, seed=BOOTSTRAP_SEED):
+                        rounds=BOOTSTRAP_ROUNDS, seed=BOOTSTRAP_SEED, deadline=None):
     """Percentile band for the mixed model's mean trajectory, resampling whole sites (cluster bootstrap).
 
     Observations from one site are dependent, so the resampling unit is the
     site, never the single observation. Each resample refits the same
     random-effects structure as the reported model. Returns (grid_days, lower, upper,
     failures); the band is None when more than 10% of rounds fail.
+
+    deadline: an optional time.monotonic() value; when it passes before all
+    rounds finish, BandTimeLimit is raised and no band is returned.
     """
 
     data = _usable(frame, unit_column)
@@ -456,6 +472,8 @@ def bootstrap_mean_band(frame, unit_column="Location_Name", random_slope=True, g
     generator = np.random.default_rng(seed)
     curves, failures = [], 0
     for _ in range(rounds):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise BandTimeLimit()
         chosen = generator.choice(len(sites), size=len(sites), replace=True)
         sample = pd.concat([by_site[sites[index]].assign(_unit=f"{position}") for position, index
                             in enumerate(chosen)], ignore_index=True)

@@ -37,6 +37,8 @@ Status key: **Done** (verified here, with evidence in `FINAL_RELEASE_REPORT.md`)
 
 Deployed `44151f4` (deploy `dep-dc55lga9lscs73f3tmag`). Passed: health, individual, H5N1, integrated, Fontenele, synthetic audit dataset, formula safety, unsupported inputs, busy server, free discovery (H5N1 and MN908947.3), offline review, downloads, repeated analyses, Linux Docker build. **Failed: the longitudinal example (F-42).** Not measurable: hosted memory (free plan).
 
+F-42 fix (report §25): bootstrap bands limited by `LONGITUDINAL_BAND_SECONDS` (60 in the Dockerfile). Done locally and tested. **Not done:** deploy to staging (needs your approval) and rerun the longitudinal example there.
+
 Original plan:
 
 Health endpoint; individual example; Fontenele pooled analysis; synthetic combined analysis; longitudinal example; free publication discovery (MN908947.3); offline publication review; downloads; a repeated analysis; Render deploy log, deploy ID, and the served commit; memory from Render Metrics (or say it is inaccessible). Script: `validation/hosted_smoke_test.py`. Report §21 has the full plan and the rollback.

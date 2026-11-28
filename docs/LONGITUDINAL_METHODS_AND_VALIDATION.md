@@ -426,6 +426,7 @@ For mutation m, site i, and sampling event j:
 **Budget and switches:**
 - **Budget:** at most 2,000 mutations are modeled per source (ordered by data quantity, and the rest are listed); 8 charts are drawn for the selector; 200 bootstrap rounds are run only for the charted mutations with a mixed model.
 - **Switch:** `LONGITUDINAL_MODELS=off` turns the models off on a server whose memory is too small. Observations, descriptive trends, and every other analysis stay, and each mutation states why it was not modeled.
+- **Band time limit (final release, F-42):** `LONGITUDINAL_BAND_SECONDS` sets the total seconds one analysis may spend on the mixed-model bootstrap bands of the trajectory charts (the Docker image sets 60; unset means no limit, as on a local computer or the command line). A band that is not finished in time is discarded, never drawn from fewer resamples, so every band that is drawn equals the local one. Its chart caption and the longitudinal notes say it was not computed on this server. Slopes, intervals, adjusted p-values, and categories never use the bands and are unchanged.
 
 **Not measured:**
 - Render Free (512 MB): the margin is about 118 MB at the local peak. Measure it during staging (implementation report §23).

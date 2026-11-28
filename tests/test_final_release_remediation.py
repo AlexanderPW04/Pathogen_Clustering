@@ -663,5 +663,65 @@ class LongitudinalSafeguardTest(unittest.TestCase):
         self.assertIn("does not show that the sites change identically", frame.loc["alike", "Site_Trajectory_Note"])
 
 
+class BandTimeLimitTest(unittest.TestCase):
+    """F-42: a time limit for the mixed-model bootstrap bands, without changing any model result."""
+
+    FIXTURE = ROOT / "tests" / "fixtures" / "longitudinal_six_sites.csv"
+    EXAMPLE = ROOT / "examples" / "longitudinal"
+
+    def test_a_distant_deadline_gives_the_same_band(self):
+        import time
+
+        data = pd.read_csv(self.FIXTURE)
+        free = L.bootstrap_mean_band(data, rounds=15, seed=3)
+        bounded = L.bootstrap_mean_band(data, rounds=15, seed=3, deadline=time.monotonic() + 3600)
+        np.testing.assert_array_equal(free[1], bounded[1])
+        np.testing.assert_array_equal(free[2], bounded[2])
+
+    def test_a_passed_deadline_gives_no_band(self):
+        import time
+
+        data = pd.read_csv(self.FIXTURE)
+        with self.assertRaises(L.BandTimeLimit):
+            L.bootstrap_mean_band(data, rounds=15, deadline=time.monotonic() - 1)
+
+    def test_the_limit_is_read_from_the_environment(self):
+        from genomics.longitudinal_analysis import BAND_LIMIT_VARIABLE, band_time_limit
+
+        cases = {"": None, "60": 60.0, " 0 ": 0.0, "2.5": 2.5, "-1": None, "abc": None, "inf": None, "nan": None}
+        for text, expected in cases.items():
+            with self.subTest(text=text), patch.dict(os.environ, {BAND_LIMIT_VARIABLE: text}):
+                self.assertEqual(band_time_limit(), expected)
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(BAND_LIMIT_VARIABLE, None)
+            self.assertIsNone(band_time_limit())
+
+    def run_example(self, limit):
+        from contextlib import redirect_stdout
+
+        from genomics.integrated_analysis import run_integrated_analysis
+        from genomics.longitudinal_analysis import BAND_LIMIT_VARIABLE
+
+        with patch.dict(os.environ, {BAND_LIMIT_VARIABLE: limit}), redirect_stdout(io.StringIO()):
+            return run_integrated_analysis(
+                snv_path=str(self.EXAMPLE / "synthetic_longitudinal_snvs.csv"),
+                position_path=str(self.EXAMPLE / "synthetic_longitudinal_base_counts.csv"))
+
+    def test_a_zero_limit_labels_every_band_and_keeps_the_results(self):
+        bounded = self.run_example("0")
+        with patch.object(L, "bootstrap_mean_band", lambda *a, **k: (np.linspace(0, 1, 12), None, None, 0)):
+            reference = self.run_example("")  # no limit; the band itself is skipped to keep the test fast
+        name = "longitudinal_model_results.csv"
+        pd.testing.assert_frame_equal(bounded["tables"][name], reference["tables"][name])
+        summary = bounded["longitudinal"]
+        self.assertGreater(summary["pooled"]["bands_time_limited"], 0)
+        self.assertTrue(any("not computed on this server" in message for message in summary["messages"]))
+        charts = [figure for name, figure in bounded["figures"].items() if name.startswith("longitudinal_pooled_")]
+        self.assertTrue(charts)
+        self.assertTrue(any("time limit of 0 s" in figure["caption"] for figure in charts))
+        self.assertFalse(any("dark line is the mixed-effects mean" in figure["caption"] for figure in charts))
+        self.assertEqual(reference["longitudinal"]["pooled"]["bands_time_limited"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

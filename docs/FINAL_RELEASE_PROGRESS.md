@@ -71,3 +71,7 @@ Limitation: the browser pane was hidden, so viewports were emulated; CSS smooth 
 - Docker: blocked (WSL2 / Virtual Machine Platform). Render: not touched.
 - Documents: `README.md` rewritten (old one in `docs/history/`), `PUBLICATION_ENRICHMENT_CURRENT.md`, findings register §5, demonstration checklist, release checklist, release report.
 - Verdict: CONDITIONAL PASS — REMAINING VALIDATION PREREQUISITES DOCUMENTED.
+
+## F-42 fix — bootstrap band time limit (2026-11-28)
+
+Your choice: option 1. `LONGITUDINAL_BAND_SECONDS` (Dockerfile 60; unset = no limit) bounds the total band time per analysis; unfinished bands are discarded and labelled; model results unchanged. Local timings: 31.3 s no limit, 8.4 s without bands, 13.0 s with a 5 s limit. Tests: `BandTimeLimitTest` (4); full suite 863 OK (14 skipped). Not deployed; hosted re-check pending. Details: `FINAL_RELEASE_REPORT.md` §25.

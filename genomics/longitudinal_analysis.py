@@ -28,6 +28,7 @@ stay in the observation table with the reason they were not modeled.
 """
 
 import os
+import time
 
 import numpy as np
 import pandas as pd
@@ -51,6 +52,31 @@ MODELS_OFF = ("Longitudinal models are switched off on this server (LONGITUDINAL
 
 def models_enabled():
     return os.environ.get("LONGITUDINAL_MODELS", "on").strip().lower() not in {"off", "0", "false", "no"}
+
+
+# A slow server can limit the time spent on the mixed-model bootstrap bands of the trajectory charts
+# (LONGITUDINAL_BAND_SECONDS, total seconds for all bands of one analysis; final release, finding F-42:
+# on the free hosted instance the bands alone kept the longitudinal example from finishing). Unset or
+# blank means no limit, as on a local computer or the command line. Bands not finished in time are left
+# out and labelled; the models, slopes, intervals, adjusted p-values, and categories never use the bands.
+BAND_LIMIT_VARIABLE = "LONGITUDINAL_BAND_SECONDS"
+
+
+def band_time_limit():
+    """Seconds allowed for bootstrap bands, or None for no limit (unset, blank, or not a number >= 0)."""
+
+    text = os.environ.get(BAND_LIMIT_VARIABLE, "").strip()
+    try:
+        seconds = float(text)
+    except ValueError:
+        return None
+    return seconds if np.isfinite(seconds) and seconds >= 0 else None
+
+
+def band_time_limit_note(skipped, limit):
+    return (f"{skipped} mixed-effects bootstrap band(s) were not computed on this server (time limit of "
+            f"{limit:g} s, {BAND_LIMIT_VARIABLE}). Slopes, confidence intervals, adjusted p-values, and change "
+            "categories are unaffected; run the analysis on a local computer to draw every band.")
 
 STATE_NAMES = {
     DETECTED: "Mutation detected",
@@ -543,15 +569,23 @@ def run_longitudinal_analysis(result, add_figure, note):
                 .str.split(" \\(").str[0].value_counts().head(6).to_dict(),
                 "budget_skipped": int(results["Reason_Not_Fitted"].str.startswith("Analysis budget").sum()),
             }
+            limit = band_time_limit()
+            deadline = None if limit is None else time.monotonic() + limit
+            time_limited = 0
             for position, key in enumerate(chosen_for_charts(results), start=1):
                 name = f"longitudinal_pooled_{position}"
                 entry = fits[key]
                 band = None
                 if entry["mixed"].get("fitted"):
-                    grid, low, high, failures = L.bootstrap_mean_band(
-                        entry["frame"], "Location_Name", entry["mixed"]["random_slope"])
-                    band = {"grid": grid, "low": low, "high": high, "failures": failures,
-                            "rounds": L.BOOTSTRAP_ROUNDS}
+                    try:
+                        grid, low, high, failures = L.bootstrap_mean_band(
+                            entry["frame"], "Location_Name", entry["mixed"]["random_slope"], deadline=deadline)
+                        band = {"grid": grid, "low": low, "high": high, "failures": failures,
+                                "rounds": L.BOOTSTRAP_ROUNDS}
+                    except L.BandTimeLimit:
+                        time_limited += 1
+                        band = {"grid": None, "low": None, "high": None, "failures": 0,
+                                "rounds": L.BOOTSTRAP_ROUNDS, "time_limit": limit}
                 row = results[results["Variant_Key"].eq(key)].iloc[0].to_dict()
                 # Amino_Acid_Changes already reads "gene:change" (for example S:D614G), so the gene is not repeated.
                 change = str(row.get("Amino_Acid_Change") or "")
@@ -564,6 +598,9 @@ def run_longitudinal_analysis(result, add_figure, note):
                                entry["mixed"], band, label))
                 summary["selector"].append({"figure": name, "label": label, "source": "Pooled samples",
                                             "category": row["Change_Category"]})
+            summary["pooled"]["bands_time_limited"] = time_limited
+            if time_limited:
+                summary["messages"].append(band_time_limit_note(time_limited, limit))
             if summary["pooled"]["fitted"]:
                 add_figure(result, "longitudinal_estimates", "Estimated change per mutation",
                            f"Slope with 95% confidence interval for up to {ESTIMATE_FIGURE_LIMIT} modeled mutations "

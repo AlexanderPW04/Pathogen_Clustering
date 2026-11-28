@@ -64,7 +64,7 @@ docker build -t igs-final-candidate .
 docker run --rm -p 10000:10000 igs-final-candidate
 ```
 
-The image runs as a non-root user with one Gunicorn worker and four threads (sized for a 512 MB instance), MAFFT installed, AI enrichment off, and no request treated as coming from the server computer.
+The image runs as a non-root user with one Gunicorn worker and four threads (sized for a 512 MB instance), MAFFT installed, AI enrichment off, and no request treated as coming from the server computer. It also limits the longitudinal charts' bootstrap bands to 60 s per analysis (`LONGITUDINAL_BAND_SECONDS`); a band not finished in time is labelled as not computed on that server, and no model result depends on it. Local and command-line runs have no limit.
 
 ## Verify the installation
 

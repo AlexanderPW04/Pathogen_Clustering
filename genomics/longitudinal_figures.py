@@ -41,6 +41,10 @@ def caption(row, band):
         parts.append(f"The dark line is the mixed-effects mean trajectory with a site-level bootstrap band "
                      f"({band['rounds']} resamples of whole sites, {band['failures']} failed; empirical-logit scale "
                      "transformed to percent).")
+    elif band and band.get("time_limit") is not None:
+        parts.append(f"The mixed-effects mean and its bootstrap band were not computed on this server (time limit "
+                     f"of {band['time_limit']:g} s for all bands); the slope, interval, adjusted p-value, and "
+                     "category above are unaffected. Run the analysis on a local computer to draw the band.")
     elif band:
         parts.append(f"The mixed-effects bootstrap band is not drawn: {band['failures']} of {band['rounds']} site "
                      "resamples failed (more than 10%).")

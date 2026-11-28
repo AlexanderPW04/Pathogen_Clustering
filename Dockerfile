@@ -6,7 +6,9 @@ FROM python:3.11-slim-bookworm
 # in the comprehensive audit, 4 million at 440-530 MB (genomics/excel_tables.py, file_formats.py).
 # In a container every visitor arrives through port mapping or a proxy, so no request is treated as
 # "from the server computer" (TRUST_LOOPBACK=false); paid AI requests then need AI_ACCESS_CODE, and AI
-# enrichment stays off unless the deployment's environment turns it on.
+# enrichment stays off unless the deployment's environment turns it on. The mixed-model bootstrap bands
+# of the trajectory charts get at most 60 s per analysis (F-42: at 0.15 CPU they alone kept the
+# longitudinal example from finishing); unfinished bands are labelled, and no model result uses them.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OPENBLAS_NUM_THREADS=1 \
@@ -15,6 +17,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MPLCONFIGDIR=/tmp/matplotlib \
     MAX_OBSERVATION_CELLS=700000 \
     MAX_WORKSHEET_CELLS=1500000 \
+    LONGITUDINAL_BAND_SECONDS=60 \
     TRUST_LOOPBACK=false \
     AI_ENRICHMENT_ENABLED=false
 

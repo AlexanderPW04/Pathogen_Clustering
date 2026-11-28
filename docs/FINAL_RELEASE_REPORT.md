@@ -8,7 +8,7 @@ Date: November 27, 2026. Instructions: `goal18.txt`. Evidence: `FINAL_RELEASE_PR
 
 Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
 
-**Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**; F-42 needs your decision (§24). Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
+**Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**. F-42 is now fixed locally with a time limit for those bands (§25, your option 1) but not yet deployed or re-checked on staging. Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
 
 ## 1. Starting commit
 
@@ -253,7 +253,33 @@ Experimental mutation grouping (off by default, synthetic validation only); dete
 
 **Cause (measured locally).** A profile of the example (`run_integrated_analysis`, one thread) shows the longitudinal step is dominated by `longitudinal.bootstrap_mean_band`: about 1,000 mixed-model refits (5 mutations × 200 bootstrap rounds), about 36 of 46 profiled seconds. These bands are a display supplement for the mixed-effects model; the change categories, slopes, intervals, and BH-adjusted p-values come from the count model and do not use them. At 0.15 CPU the run took over 25 minutes, and Render stopped the instance (SIGTERM; most likely the free plan's spin-down after a period without new requests, which an in-progress request does not seem to prevent).
 
-**Not changed yet.** Fixing this changes what a hosted visitor receives and needs a new deployment, so it awaits your decision. Options:
+**Decision (November 28): option 1, implemented in §25.** Options considered:
 1. **Time-bounded bootstrap on the hosted server (recommended):** keep the count model, the mixed model, and its analytic interval; compute bootstrap bands only within a time budget set in the Render/Docker environment (for example 60 s); any band not computed is labelled "not computed on this server (time limit); the trend result is unaffected; run locally for the band". Local and command-line runs keep all bands.
 2. **Bands on request:** a "Compute confidence bands" setting, off on the hosted server.
 3. **Leave as is and document** that the longitudinal example must be run locally (the hosted demonstration would then skip Demonstration D).
+
+## 25. F-42 fix: time limit for the longitudinal bootstrap bands (November 28, 2026)
+
+**Your decision:** option 1, a time-bounded bootstrap on the hosted server.
+
+**What changed.**
+- `genomics/longitudinal.py`: `bootstrap_mean_band(..., deadline=None)` checks the clock before each resample and raises `BandTimeLimit` when the deadline has passed. A stopped band is discarded, never drawn from fewer resamples, so every band that is drawn is identical to the one computed without a limit (same 200 resamples, same seed).
+- `genomics/longitudinal_analysis.py`: `LONGITUDINAL_BAND_SECONDS` (`band_time_limit()`) is the total time allowed for all bands of one analysis. Unset, blank, negative, or non-numeric means no limit (local computer, command line). The pooled summary records `bands_time_limited`, and a longitudinal note says how many bands were not computed.
+- `genomics/longitudinal_figures.py`: the chart caption of an unfinished band says that the mixed-effects mean and its band were not computed on this server (time limit) and that the slope, interval, adjusted p-value, and category are unaffected; the chart then shows the count-model site trajectories with their confidence bands, without the mixed-effects line.
+- `Dockerfile`: `LONGITUDINAL_BAND_SECONDS=60`. Render can override it in the service environment.
+
+**What did not change.** Count model, mixed model, slopes, confidence intervals, BH-adjusted p-values, change categories, and every table: the test compares `longitudinal_model_results.csv` with and without the limit (identical).
+
+**Measured locally (one numerical thread).**
+
+| Run of the longitudinal example | Total | Bands |
+|---|---|---|
+| No limit | 31.3 s | 5 drawn (3.4, 8.0, 3.6, 2.1, 6.0 s) |
+| Bands skipped entirely | 8.4 s | — |
+| `LONGITUDINAL_BAND_SECONDS=5` | 13.0 s | 1 drawn, 4 labelled |
+
+The hosted run time is not yet measured. The extra time from bands is at most the limit plus one model refit.
+
+**Tests.** `BandTimeLimitTest` (4): distant deadline gives the identical band; passed deadline gives no band; environment parsing; end-to-end run with a zero limit (all charts labelled, model table identical). Full suite: 863 tests, OK (14 skipped: the 13 real-data folders not set in this shell, and one platform skip).
+
+**Still to do (needs your approval).** Commit, push, and fast-forward `sprint5-finalization` to deploy staging, then run the longitudinal example on staging and record its time and how many bands were drawn. Until then F-42 is resolved locally but not verified on the hosted server.
