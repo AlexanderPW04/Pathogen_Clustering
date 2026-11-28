@@ -4,9 +4,9 @@ Date: November 27, 2026. Instructions: `goal18.txt`. Evidence: `FINAL_RELEASE_PR
 
 ## Verdict
 
-**CONDITIONAL PASS — REMAINING VALIDATION PREREQUISITES DOCUMENTED**
+**Current verdict (November 28, 2026): READY FOR MANUAL REVIEW ON STAGING** (§26). The required local checks (full audit 151/151 PASS; 869 tests, 868 passed, 1 optional skip) and hosted checks on the deployed commit `421f392` passed. Not verified: real Claude inference, hosted memory (free plan), and a human usability test. F-43 is open for your decision.
 
-Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
+Earlier verdict (November 27): CONDITIONAL PASS — REMAINING VALIDATION PREREQUISITES DOCUMENTED. Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
 
 **Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**. F-42 is now fixed with a time limit for those bands (§25, your option 1) and verified on staging: the example finishes in 186.5 s. The remaining gaps are hosted memory, a human usability review, real Claude inference, and the AI setting on staging. Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
 
@@ -305,3 +305,105 @@ F-42 is therefore **resolved and verified on staging**.
 ### F-43 (P3): the mixed model's random-slope boundary decision can differ between platforms
 
 The mixed model is a supplementary analysis; categories and the reported slope come from the count model. For one example mutation the random-slope variance lies near zero, and the singular/boundary check gives different answers on Windows and Linux (different optimizer paths in statsmodels). Not changed: the decision rule is a scientific threshold, and changing it needs your decision. Possible follow-up: a documented tolerance for the boundary check, tested on both platforms.
+
+## 26. Release completion pass (November 28, 2026)
+
+Authorized in this task: finish the band fix, repair concrete failures, update the documents, commit, push, deploy to the existing staging service, and run the local and staging checks. Not done, as instructed: production, `main`, a hosting upgrade, paid Claude requests, new scientific models or thresholds.
+
+### 26.1 What was found at the start
+
+Observed, not inferred: the full suite had finished (863 tests, OK, 14 skipped, F-42 code); the audit with the datasets had finished (150/150 PASS); the hosted re-check of `f330071` had finished (200 in 186.5 s). No job was still running. Recovery checkpoint: branch `backup/pre-band-hardening-20261128` and tag `checkpoint/pre-band-hardening-20261128` → `76061c1`.
+
+### 26.2 Changes
+
+| Change | Files | Why |
+|---|---|---|
+| A set but invalid `LONGITUDINAL_BAND_SECONDS` (negative, text, NaN, infinite) skips the optional bands and says so; blank or unset still means no limit | `genomics/longitudinal_analysis.py` (`band_time_limit` returns `(seconds, invalid)`) | Before, an invalid hosted value meant unlimited work |
+| Caption: "The optional mixed-model confidence band (and its mean line) was not computed within this server's time limit (60 s shared by all bands of this analysis). The fitted trend results are unchanged; a local run without the limit computes the band." A separate caption for an invalid setting; the "more than 10% of refits failed" caption is unchanged | `genomics/longitudinal_figures.py` | Plain wording; a time-limited omission is distinct from a failed fit and never reads as "no change" or weak evidence |
+| Legend: the count-model entries appear only when their curves are drawn and the shading is "95% confidence band (count model)"; the mixed-model entry only when drawn (unchanged) | `genomics/longitudinal_figures.py` | The legend must not claim an absent curve |
+| The band note is the first longitudinal note: shown on the page, printed in the PDF longitudinal section, and written as the first line of "Limitations recorded during the analysis" on the workbook's Summary sheet | `genomics/longitudinal_analysis.py`, `genomics/report_exports.py` | The staging check of `a20b194` showed that the workbook never received longitudinal notes; fixed in `421f392` |
+| Tests: `BandTimeLimitTest` 4 → 10 (a deadline reached partway discards the band; invalid settings; workbook; full PDF build; the web run releases the one-analysis slot) | `tests/test_final_release_remediation.py` | |
+| Documents reconciled (§26.6) | README, methods, demonstration checklist, publication-enrichment, this report, checklist, findings, progress | |
+
+Unchanged on purpose: the bootstrap (200 site resamples, seed 461, at most 10% failed refits), the count model, the mixed model, eligibility, BH families, categories, findings, and every threshold.
+
+**How the limit is enforced.** The deadline is checked before each bootstrap refit (cooperative), so a refit that has already started can end after the budget; it is not a strict wall-clock guarantee. The bootstrap runs inside the analysis request, not in a background thread, so when the budget is used up the remaining bands are skipped at once, the analysis finishes, and the one-analysis slot is released in a `finally` block. Nothing keeps computing afterwards. If a visitor closes the browser, the server still finishes that analysis (with its bounded bands) and then releases the slot. The budget covers only the bands, not the analysis.
+
+### 26.3 Local validation
+
+| Check | Result |
+|---|---|
+| Full audit runner `--full --offline` with real MAFFT (v7.526) and every published dataset configured (working tree of `a20b194`) | **151/151 PASS**, 0 FAIL, 0 WARN, 0 UNAVAILABLE; inner suite 867 tests: 866 passed, 1 skipped. Reviewed copies: `validation/final_release_results/` |
+| Full suite on the final commit `421f392` (`python -m unittest discover -s tests`, same environment) | **869 tests, OK: 868 passed, 0 failed, 1 skipped** |
+| The one skip | `test_optional_real_ncbi_data`: needs NCBI `sequences.fasta`/`sequences.csv` in the project folder (the audit's H5N1 checks use the same data through `AUDIT_H5N1_*` and passed) |
+| Affected modules after the workbook fix (`test_final_release_remediation`, `test_audit_p1_repairs`, `test_final_polish_annotation`, `test_final_polish_feedback`, `test_phase4a_web`, `test_longitudinal`) | 126 tests, OK |
+
+**Real longitudinal example, local (Windows, one numerical thread):**
+
+| `LONGITUDINAL_BAND_SECONDS` | Time | Bands |
+|---|---|---|
+| unset (no limit) | 32.2 s | 5 drawn |
+| 60 | 29.8 s | 5 drawn |
+| 0 | 8.8 s | 0 drawn, 5 labelled |
+| `abc` (invalid) | 8.6 s | 0 drawn, 5 labelled "setting is invalid" |
+| unset, at `44151f4` (before F-42) | 29.2 s | 5 drawn |
+
+`longitudinal_model_results.csv` (estimates, intervals, raw and adjusted p-values, test-family sizes, categories, mixed-model columns), `longitudinal_observations.csv`, `longitudinal_trajectories.csv`, `longitudinal_model_diagnostics.csv`, and the connected findings are identical across all five runs; the no-limit bands are identical to `44151f4`'s. The only intended differences are the band status, captions, legend, and notes. Individual, pooled, and combined workflows: audit groups I, S, W and the regression suite (all PASS).
+
+### 26.4 Deployment
+
+- **Render service verified in the dashboard:** `Pathogen_Clustering-2` (`srv-dbt9p3u7bikc73dfsn50`), builds `sprint5-finalization` from `AlexanderPW04/Pathogen_Clustering`, auto-deploy on commit, free plan. Environment: `AI_ENRICHMENT_ENABLED`, `ANTHROPIC_API_KEY`, `GEONAMES_USERNAME` only (no band override, so the Dockerfile's 60 s applies; no `AI_ACCESS_CODE`).
+- **AI setting:** `AI_ENRICHMENT_ENABLED` changed `true` → `false` (authorized). The key was not shown, copied, or removed; GeoNames still reports "Operational", so the untouched values were kept. Render redeployed `f330071` (`dep-dc5couh7lnhs73bh9flg`, succeeded); staging diagnostics now say "AI enrichment is off … No paid requests are possible".
+- **Rollback target:** `f330071` (deploy `dep-dc5couh7lnhs73bh9flg`, AI off). In Render: Manual Deploy → that commit; or, with your approval, a normal push of an earlier commit.
+- **Pushes (normal fast-forwards, no force):** `sprint5-finalization` `f330071` → `a20b194` (deploy `dep-dc5d33dbedkc73ejd98g`, succeeded) → `421f392` (deploy `dep-dc5ddhq9lscs73fas920`, "Deploy succeeded | Live", 37.8 s). `main` (`eb72013`) and the production service were not touched.
+- **Dependencies:** `requirements.txt` is unchanged since `44151f4`, and Render reused the cached pip layer, so the installed versions are those recorded in §24 (SciPy 1.17.1, statsmodels 0.14.6, Flask 3.1.3, Werkzeug 3.1.9, gunicorn 23.0.0). Served versions seen in the diagnostics: MAFFT v7.505.
+- **Effective band budget:** 60 s (Dockerfile; no override), confirmed by the hosted note "time limit of 60 s".
+
+### 26.5 Hosted verification (`421f392` unless stated)
+
+**Longitudinal example** (started once per deploy; no retries were needed):
+
+| | `a20b194` | `421f392` |
+|---|---|---|
+| Status and time | 200, 185.7 s | 200, 192.2 s |
+| Downloads | 67, all 200 | 67, all 200 |
+| Bands | 1 drawn, 4 omitted (time limit) | 1 drawn, 4 omitted (time limit) |
+| Note on the page | present | present |
+| Note in the workbook | **missing** (fixed in `421f392`) | present (Summary sheet) |
+
+Displayed explanation: "4 optional mixed-model confidence band(s) were not computed: this server's time limit of 60 s (LONGITUDINAL_BAND_SECONDS, shared by all bands of this analysis; it does not limit the rest of the analysis) was reached. The fitted trend results (slopes, confidence intervals, adjusted p-values, change categories, and connected findings) are unchanged. …"
+
+**Comparison with the local candidate:** observations, trajectories, and every count-model value (slopes, intervals, p-values, adjusted p-values, categories) are identical within 10⁻⁹; the connected finding is identical. The only difference is F-43 (the supplementary mixed model for `SYNLONG.1:260:A>C`: random slope kept on Linux, intercept only on Windows; mixed slope 0.127 vs 0.119). Results: 40 A>G Increasing, 90 C>T Decreasing, 150 G>A and 260 A>C No supported change, 210 T>C Site trajectories differ.
+
+**Busy state released:** the longitudinal request ended at 06:31:56 (MST); the next analysis (individual example) started at 06:32:20 and ran without a busy message (14.4 s). No request was retried.
+
+**Regression smoke checks** (`validation/hosted_smoke_test.py`, one run, 19.6 minutes; plus the MN908947.3 discovery and offline-review scripts):
+
+| Check | Result |
+|---|---|
+| Health, homepage | 200, 200 |
+| On-demand diagnostics | MAFFT Operational (v7.505); GeoNames Operational; PubTator3 Operational; AI "Disabled" |
+| Individual example; H5N1 (10 NCBI records) | 200 in 14.4 s and 15.6 s; 17 downloads each, all 200 |
+| Integrated (combined) example | 200 in 89.1 s; 82 downloads, all 200 |
+| Fontenele + reference + GenBank; Fontenele alone | 200 in 274.9 s (69 downloads, all 200); 200 in 252.3 s |
+| Formula safety; unsupported inputs | 0 formula cells; FASTQ refused, 1.6 M cells refused, 11 MB refused with 413; health 200 afterwards |
+| Busy server | the second run was told "Another analysis is running" (11.5 s); the first returned 200 after 262.9 s (the script's results check looks for an old heading, so that page's content was not checked) |
+| Free discovery, H5N1 | 10 records searched, 1 publication found and correctly excluded (published 2022, samples collected 2026); no AI call |
+| Free discovery, MN908947.3 | PMID 32015508 found; "AI review not performed yet" |
+| Offline demonstration | "Offline demonstration (no AI call)"; 7 proposals can be approved; "Seven changes applied"; no paid-analysis button |
+
+**Logs (Render dashboard, last hour):** no traceback, error, worker timeout, or out-of-memory event. Two SIGTERMs: 13:01:48 UTC, about 15 minutes after the last request (consistent with the free plan stopping an idle instance), and 13:28:12 UTC, the old instance being replaced by the `421f392` deploy. Hosted memory: not shown on the free plan; not measured.
+
+### 26.6 Documents reconciled
+
+- `LONGITUDINAL_METHODS_AND_VALIDATION.md`: eligibility rules (E3 repeated measurements; site-slope test), biological observations versus sampling events (the aggregation is a modeling choice, not a replicate claim), the "Site trajectories differ" category, current example values (210 T>C no longer "Increasing"; 49 biological observations and 48 sampling events per mutation), Fontenele current values (28 modeled, 18 newly ineligible, 4 raw p < 0.05, smallest adjusted p 0.34, median rho 0.044; the Sprint 6 values kept as history), and the band budget (values, cooperative enforcement, labels, exports).
+- `README.md`: Command Prompt commands (one per line; `set` syntax), the band budget.
+- `FINAL_DEMONSTRATION_CHECKLIST.md`: staging facts, Command Prompt lines, what an omitted band looks like and how long the hosted run takes, discovery versus offline demonstration versus real Claude, and the manual review checklist.
+- `PUBLICATION_ENRICHMENT_CURRENT.md`: what staging verified, and that AI is off there.
+- This report (§3, §19, §21, and §25 marked historical where superseded), the checklist, the findings register (F-42), and the progress log.
+
+### 26.7 Remaining limitations and unverified items
+
+- **Not verified:** real Claude inference (no paid request was made); hosted memory (free plan); a human usability test (all browser checks were automated); drag-and-drop; a local Docker run (WSL2 is not enabled; the Render build covers the Linux build).
+- **Open by decision:** F-43 (mixed-model boundary decision differs between platforms for one example mutation; supplementary output only).
+- **Scientific limitations (unchanged):** experimental mutation grouping is off by default and validated on synthetic data only; longitudinal safeguards were chosen and validated by simulation; detection-only tables leave non-detections unknown and support descriptive results only; unknown coverage stays unknown, never 0; cross-source validation is synthetic; longitudinal categories describe observed VAF change at the sampled sites, not prevalence or early warning; a non-significant site-slope test does not prove identical site trajectories.

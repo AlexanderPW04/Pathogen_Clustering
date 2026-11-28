@@ -2,7 +2,7 @@
 
 Values below were measured on the release candidate (`fix/final-release-remediation`, November 27–28, 2026). No demonstration needs a paid Claude request.
 
-**Hosted staging:** https://pathogen-clustering-2.onrender.com (Render service `Pathogen_Clustering-2`, branch `sprint5-finalization`; the deployed commit is in `FINAL_RELEASE_REPORT.md` §26). The free instance sleeps when idle: the first page can take about a minute. One analysis runs at a time; a second visitor sees "Another analysis is running". AI enrichment is off on staging.
+**Hosted staging:** https://pathogen-clustering-2.onrender.com (Render service `Pathogen_Clustering-2`, branch `sprint5-finalization`; deployed commit `421f392`, November 28, 2026; `FINAL_RELEASE_REPORT.md` §26). The free instance sleeps when idle: the first page can take about a minute. One analysis runs at a time; a second visitor sees "Another analysis is running". AI enrichment is off on staging.
 
 ## Before you start
 

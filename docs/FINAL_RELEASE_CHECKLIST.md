@@ -30,8 +30,8 @@ Status key: **Done** (verified here, with evidence in `FINAL_RELEASE_REPORT.md`)
 | `docker build -t igs-final-candidate .` and the container smoke test (`docs/FINAL_RELEASE_REPORT.md` §17) | Not done (blocked by the step above) |
 | Constrained run at 512 MB / 0.1 CPU (`docker run --memory=512m --cpus=0.1 ...`) | Not done (blocked) |
 | Review the commit and approve pushing `fix/final-release-remediation` | Done (pushed with approval) |
-| Deploy to staging | Done: staging deploys `sprint5-finalization`, fast-forwarded to `44151f4`, then `f330071` (F-42 fix), with approval; production untouched |
-| Keep `AI_ENRICHMENT_ENABLED=false` on staging | **Not met: staging reports AI "Configured"** (the Render environment enables it and holds a key). Paid requests still need `AI_ACCESS_CODE` on Render. Your step: set `AI_ENRICHMENT_ENABLED=false` in the service's Environment, or confirm you want it on. |
+| Deploy to staging | Done: staging deploys `sprint5-finalization`, fast-forwarded to `44151f4`, then `f330071` (F-42 fix), then `a20b194` and `421f392` (deploy `dep-dc5ddhq9lscs73fas920`, live), with approval; production untouched |
+| Keep `AI_ENRICHMENT_ENABLED=false` on staging | Done (November 28, authorized): changed `true` → `false` in the Render environment; staging diagnostics say "Disabled". The key was not shown or removed. |
 
 ## C. Staging validation (done November 27, 2026 — see report §24)
 
@@ -42,6 +42,8 @@ F-42 fix (report §25): bootstrap bands limited by `LONGITUDINAL_BAND_SECONDS` (
 Original plan:
 
 Health endpoint; individual example; Fontenele pooled analysis; synthetic combined analysis; longitudinal example; free publication discovery (MN908947.3); offline publication review; downloads; a repeated analysis; Render deploy log, deploy ID, and the served commit; memory from Render Metrics (or say it is inaccessible). Script: `validation/hosted_smoke_test.py`. Report §21 has the full plan and the rollback.
+
+Final release pass (report §26, November 28): `421f392` deployed. Longitudinal example 200 in 192.2 s, 67 downloads, 1 band drawn and 4 labelled, note on the page, in the PDF section, and in the workbook; count model and findings identical to local. Smoke checks passed: health, homepage, diagnostics (MAFFT, GeoNames, PubTator operational; AI disabled), individual, H5N1, integrated, Fontenele (with and without annotation), formula safety, unsupported inputs, busy server, free discovery (H5N1 and MN908947.3), offline review. Logs: no error or out-of-memory event. Not measurable: hosted memory.
 
 ## D. Optional paid Claude test (separate authorization)
 
