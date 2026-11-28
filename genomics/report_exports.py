@@ -225,6 +225,9 @@ def build_workbook(tables, summary_values):
         written.append((sheet_name, table))
     summary.append([])
     heading("Limitations recorded during the analysis")
+    band_note = (summary_values.get("longitudinal") or {}).get("band_note")
+    if band_note:  # optional bands omitted on this server (F-42): recorded with the results it does not change
+        summary.append([escape_text(f"[longitudinal] {band_note}")])
     for section in NOTE_SECTIONS:
         for text in summary_values["notes"].get(section, [])[:12]:
             summary.append([f"[{section}] {text}"])

@@ -773,6 +773,35 @@ class BandTimeLimitTest(unittest.TestCase):
         longitudinal_section(page, {}, info)
         self.assertIn(info["band_note"], page.lines)
 
+    def test_the_workbook_records_the_omission(self):
+        import openpyxl
+
+        from genomics.report_exports import XLSX_NAME, build_report, report_summary
+
+        bounded = self.run_example("0")
+        summary = report_summary(bounded, [])
+        content, _ = build_report(XLSX_NAME, bounded["tables"], bounded["figures"], summary)
+        book = openpyxl.load_workbook(io.BytesIO(content), read_only=True)
+        cells = [cell for row in book["Summary"].iter_rows(values_only=True) for cell in row if isinstance(cell, str)]
+        self.assertIn(f"[longitudinal] {bounded['longitudinal']['band_note']}", cells)
+
+    def test_the_pdf_report_records_the_omission(self):
+        from genomics import report_exports
+        from genomics.report_exports import PDF_NAME, build_report, report_summary
+
+        bounded = self.run_example("0")
+        written = []
+        original = report_exports.Page.write
+
+        def recording(page, text, *args, **kwargs):
+            written.append(text)
+            return original(page, text, *args, **kwargs)
+
+        with patch.object(report_exports.Page, "write", recording):
+            content, _ = build_report(PDF_NAME, bounded["tables"], bounded["figures"], report_summary(bounded, []))
+        self.assertTrue(content.startswith(b"%PDF"))
+        self.assertIn(bounded["longitudinal"]["band_note"], written)
+
     def test_the_hosted_example_releases_the_server_and_labels_the_bands(self):
         import re
         from contextlib import redirect_stdout
