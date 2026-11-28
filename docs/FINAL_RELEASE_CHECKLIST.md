@@ -29,11 +29,15 @@ Status key: **Done** (verified here, with evidence in `FINAL_RELEASE_REPORT.md`)
 | Enable WSL2 so Docker Desktop's engine starts: in an administrator PowerShell, `wsl.exe --install --no-distribution`, make sure virtualization is enabled in the BIOS/UEFI, restart, then start Docker Desktop | Your step |
 | `docker build -t igs-final-candidate .` and the container smoke test (`docs/FINAL_RELEASE_REPORT.md` §17) | Not done (blocked by the step above) |
 | Constrained run at 512 MB / 0.1 CPU (`docker run --memory=512m --cpus=0.1 ...`) | Not done (blocked) |
-| Review the commit and approve pushing `fix/final-release-remediation` | Your step |
-| Approve moving `render-staging` (now `8690561`) to the release-candidate commit; production (`sprint4-integration`, `6e122ff`) stays untouched | Your step |
-| Keep `AI_ENRICHMENT_ENABLED=false` on staging | Your step (check the Render environment) |
+| Review the commit and approve pushing `fix/final-release-remediation` | Done (pushed with approval) |
+| Deploy to staging | Done: staging deploys `sprint5-finalization`, fast-forwarded to `44151f4` with approval; production untouched |
+| Keep `AI_ENRICHMENT_ENABLED=false` on staging | **Not met: staging reports AI "Configured"** (the Render environment enables it and holds a key). Paid requests still need `AI_ACCESS_CODE` on Render. Your step: set `AI_ENRICHMENT_ENABLED=false` in the service's Environment, or confirm you want it on. |
 
-## C. Staging validation (after your authorization)
+## C. Staging validation (done November 27, 2026 — see report §24)
+
+Deployed `44151f4` (deploy `dep-dc55lga9lscs73f3tmag`). Passed: health, individual, H5N1, integrated, Fontenele, synthetic audit dataset, formula safety, unsupported inputs, busy server, free discovery (H5N1 and MN908947.3), offline review, downloads, repeated analyses, Linux Docker build. **Failed: the longitudinal example (F-42).** Not measurable: hosted memory (free plan).
+
+Original plan:
 
 Health endpoint; individual example; Fontenele pooled analysis; synthetic combined analysis; longitudinal example; free publication discovery (MN908947.3); offline publication review; downloads; a repeated analysis; Render deploy log, deploy ID, and the served commit; memory from Render Metrics (or say it is inaccessible). Script: `validation/hosted_smoke_test.py`. Report §21 has the full plan and the rollback.
 

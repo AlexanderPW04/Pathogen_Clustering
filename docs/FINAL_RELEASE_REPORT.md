@@ -6,7 +6,9 @@ Date: November 27, 2026. Instructions: `goal18.txt`. Evidence: `FINAL_RELEASE_PR
 
 **CONDITIONAL PASS — REMAINING VALIDATION PREREQUISITES DOCUMENTED**
 
-Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A). It is not "LOCAL RELEASE CANDIDATE READY" because the Docker/Linux build and container smoke test could not run: this Windows computer cannot start Docker's engine until the Windows "Virtual Machine Platform" feature (WSL2) is enabled, which needs your administrator action and a restart. Render staging, hosted memory, a human usability review, and real Claude inference are also not verified, and need your authorization or action (§19).
+Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
+
+**Update after the authorized staging deployment (§24).** The release candidate was deployed to Render staging, which verified the Linux Docker build and startup and every hosted workflow except one: the built-in **longitudinal example cannot finish on the free instance** (new finding F-42), because the mixed-model bootstrap bands take longer than the free plan allows and the instance is shut down. The verdict therefore stays **CONDITIONAL PASS**; F-42 needs your decision (§24). Also not verified: hosted memory (Render's free plan does not show it), a human usability review, and real Claude inference. A local Docker run is still blocked by WSL2, but the Render build covers the Linux build.
 
 ## 1. Starting commit
 
@@ -218,3 +220,40 @@ Experimental mutation grouping (off by default, synthetic validation only); dete
 ## 23. Exact instructions for your final manual review
 
 `FINAL_DEMONSTRATION_CHECKLIST.md` → "Your manual review" (8 steps, including drag-and-drop, which could not be automated), then `FINAL_RELEASE_CHECKLIST.md` §B–§E.
+
+## 24. Hosted staging validation (authorized, November 27, 2026)
+
+**What was deployed.** The Render staging service `Pathogen_Clustering-2` (`pathogen-clustering-2.onrender.com`) deploys the branch `sprint5-finalization`, not `render-staging` as recorded earlier, so the first push to `render-staging` (`8690561` → `44151f4`) deployed nothing. With your approval, `sprint5-finalization` was fast-forwarded `f4521ca` → `44151f4`. Render auto-deployed it: deploy `dep-dc55lga9lscs73f3tmag`, "Deploy succeeded | Live", 1 min 17 s, source `44151f4`, live at 9:39 PM MST. Production (project "sprint4") was not opened or changed. `render-staging` also points at `44151f4`; no service uses it.
+
+**Linux Docker build (Render's builder).** pip installed the requirements on Linux (SciPy 1.17.1, statsmodels 0.14.6, Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, requests 2.34.2, urllib3 2.8.0, gunicorn 23.0.0; `anthropic` 2.14.0, newer than the 2.3.0 tested locally, with AI disabled); the image added the non-root `appuser`; Gunicorn 23.0.0 started one gthread worker on port 10000. MAFFT works (individual-sequence scenarios ran). The new version was confirmed as served: `Content-Security-Policy` with a nonce, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, HSTS over HTTPS, the new upload notice, and the "Criteria used" line.
+
+**Hosted results** (`validation/hosted_smoke_test.py` plus extra scenarios; one request at a time except the busy check):
+
+| Check | Result |
+|---|---|
+| `/health`, homepage, system status | 200 |
+| Individual example | 200, 12.7 s, 17 downloads OK |
+| NCBI H5N1 (10 records) | 200, 14.0 s, 17 downloads OK |
+| Integrated example | 200, 86.7 s, 82 downloads OK |
+| Fontenele + reference + GenBank | 200, 260.7 s, 69 downloads OK; VAF, intervals, QC, annotation, and author-label comparison identical to the local release run; 28 fitted, none supported; count-model slopes and adjusted p equal to about 10⁻¹⁴; mixed-model values differ by at most 2.5 × 10⁻⁵ on 3 models (optimizer tolerance between Windows and Linux) |
+| Fontenele workbook alone | 200, 259.0 s |
+| Synthetic audit dataset (six files) | 200, 87 downloads; 2 shared, 1 individual only, 1 pooled only, 1 incomparable; 9 related pairs; criteria line shown |
+| Formula-injection table | 200, 53 downloads |
+| Unsupported inputs | FASTQ refused with a clear message; 1.6 million-cell sheet refused (limit 1.5 million); upload over 10 MB → 413 with the files message; health still 200 |
+| Two analyses at once | second request told "Another analysis is running… your files are still here" |
+| Free discovery, H5N1 | 200, 7.4 s |
+| Free discovery, MN908947.3 | 1 publication found, PMID 32015508; "published 2020; samples collected December 2019"; no AI call |
+| Offline publication review (browser) | token-free `/literature/session` with an HttpOnly cookie; "Offline demonstration (no AI call)"; 7 approvable proposals, scores such as "High — 98/100"; "Approve all" and apply → "Seven changes applied"; no console errors under the CSP |
+| Repeated analyses | nine completed analyses in sequence on one instance without a restart (before the longitudinal attempts) |
+| **Longitudinal example** | **Did not complete (F-42).** First request: no answer within 300 s (client limit) and still running more than 8 minutes later (the busy message appeared on four retries). Second request: no answer within 25 minutes; the Render log then shows `Handling signal: term … Worker exiting … Shutting down: Master` at 05:29:45 UTC, and the next visit showed "Application loading" (the instance had been stopped). No out-of-memory event is listed. |
+| AI configuration | The staging status page reports "Configured — Live requests allowed after explicit approval; model claude-opus-5-5, limit $1.00 per run": the Render environment sets `AI_ENRICHMENT_ENABLED=true` and an API key, overriding the image default (`false`). The plan required it off. No paid request was made: the offline review uses fixture answers and discovery never calls Claude. On Render, this version allows a paid request only with `AI_ACCESS_CODE`. Your step: turn it off in Render or confirm. |
+| Hosted memory and CPU | **Not measurable:** Render's free plan shows "Upgrade to any paid compute plan to view application metrics like memory and CPU usage". The page lists the limits: 512 MB and 0.15 CPU. No out-of-memory event appears in Events. |
+
+### F-42 (P1, hosted): the longitudinal example cannot complete on the free instance
+
+**Cause (measured locally).** A profile of the example (`run_integrated_analysis`, one thread) shows the longitudinal step is dominated by `longitudinal.bootstrap_mean_band`: about 1,000 mixed-model refits (5 mutations × 200 bootstrap rounds), about 36 of 46 profiled seconds. These bands are a display supplement for the mixed-effects model; the change categories, slopes, intervals, and BH-adjusted p-values come from the count model and do not use them. At 0.15 CPU the run took over 25 minutes, and Render stopped the instance (SIGTERM; most likely the free plan's spin-down after a period without new requests, which an in-progress request does not seem to prevent).
+
+**Not changed yet.** Fixing this changes what a hosted visitor receives and needs a new deployment, so it awaits your decision. Options:
+1. **Time-bounded bootstrap on the hosted server (recommended):** keep the count model, the mixed model, and its analytic interval; compute bootstrap bands only within a time budget set in the Render/Docker environment (for example 60 s); any band not computed is labelled "not computed on this server (time limit); the trend result is unaffected; run locally for the band". Local and command-line runs keep all bands.
+2. **Bands on request:** a "Compute confidence bands" setting, off on the hosted server.
+3. **Leave as is and document** that the longitudinal example must be run locally (the hosted demonstration would then skip Demonstration D).
