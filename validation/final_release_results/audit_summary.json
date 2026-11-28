@@ -1,6 +1,6 @@
 {
-  "audit_started_utc": "2026-11-28T01:49:50+00:00",
-  "audit_finished_utc": "2026-11-28T02:14:01+00:00",
+  "audit_started_utc": "2026-11-28T12:37:41+00:00",
+  "audit_finished_utc": "2026-11-28T13:03:40+00:00",
   "configuration": {
     "groups": [
       "integration",
@@ -17,9 +17,9 @@
     "ai_enrichment_enabled": false
   },
   "environment": {
-    "git_commit": "1c42a88015ed056f0cb76734c4242fba94270c20",
+    "git_commit": "76061c148477cbb3c5494a5dafc976c407832fa0",
     "git_branch": "fix/final-release-remediation",
-    "git_dirty_files": 64,
+    "git_dirty_files": 10,
     "python": "3.11.9",
     "python_executable": "C:\\Users\\<user>\\Documents\\BME_461\\sprint4_claude\\.venv\\Scripts\\python.exe",
     "os": "Windows 10 10.0.26200",
@@ -59,7 +59,7 @@
   "mandatory_failures": [],
   "mandatory_unavailable": [],
   "test_counts": {
-    "passed": 858,
+    "passed": 866,
     "skipped": 1
   },
   "skipped_tests": [

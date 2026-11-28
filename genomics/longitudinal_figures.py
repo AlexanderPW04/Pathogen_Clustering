@@ -41,10 +41,13 @@ def caption(row, band):
         parts.append(f"The dark line is the mixed-effects mean trajectory with a site-level bootstrap band "
                      f"({band['rounds']} resamples of whole sites, {band['failures']} failed; empirical-logit scale "
                      "transformed to percent).")
+    elif band and band.get("invalid_limit"):
+        parts.append("The optional mixed-model confidence band (and its mean line) was not computed because this "
+                     "server's band time-limit setting is invalid. The fitted trend results are unchanged.")
     elif band and band.get("time_limit") is not None:
-        parts.append(f"The mixed-effects mean and its bootstrap band were not computed on this server (time limit "
-                     f"of {band['time_limit']:g} s for all bands); the slope, interval, adjusted p-value, and "
-                     "category above are unaffected. Run the analysis on a local computer to draw the band.")
+        parts.append(f"The optional mixed-model confidence band (and its mean line) was not computed within this "
+                     f"server's time limit ({band['time_limit']:g} s shared by all bands of this analysis). The "
+                     "fitted trend results are unchanged; a local run without the limit computes the band.")
     elif band:
         parts.append(f"The mixed-effects bootstrap band is not drawn: {band['failures']} of {band['rounds']} site "
                      "resamples failed (more than 10%).")
@@ -100,10 +103,11 @@ def pooled_trajectory_figure(observations, curves, mixed, band, label):
     handles = [Line2D([], [], marker="o", linestyle="", color=colors[site], label=site) for site in sites[:8]]
     if len(sites) > 8:
         handles.append(Line2D([], [], linestyle="", label=f"+{len(sites) - 8} more sites"))
-    handles += [Line2D([], [], marker="o", linestyle="", markerfacecolor=SURFACE, color=MUTED_TEXT,
-                       label="Supported non-detection"),
-                Line2D([], [], color=MUTED_TEXT, linewidth=1.6, label="Fitted site trajectory (count model)"),
-                Patch(color=MUTED_TEXT, alpha=0.15, label="95% confidence band (fitted mean)")]
+    handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor=SURFACE, color=MUTED_TEXT,
+                          label="Supported non-detection"))
+    if len(curves):  # the count-model entries only when its curves are drawn
+        handles += [Line2D([], [], color=MUTED_TEXT, linewidth=1.6, label="Fitted site trajectory (count model)"),
+                    Patch(color=MUTED_TEXT, alpha=0.15, label="95% confidence band (count model)")]
     if band and band.get("low") is not None and mixed.get("fitted"):
         handles.append(Line2D([], [], color=TEXT, linewidth=2.6, label="Mixed-effects mean (bootstrap band)"))
     if len(gaps):

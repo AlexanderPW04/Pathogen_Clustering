@@ -44,3 +44,5 @@ The level parsed from the proposed value caps the level the model claims (audit 
 ## Not verified
 
 No real Claude request has been made during the audit or the release remediation. A tightly bounded, separately authorized test procedure is in `docs/FINAL_RELEASE_REPORT.md` §22.
+
+What was verified on hosted staging (November 27–28, 2026) is the free discovery (NCBI and PubTator, no AI) and the offline demonstration (no network, no AI). These show that the discovery and approval workflow works; they do not show that real Claude extraction works. Since November 28, `AI_ENRICHMENT_ENABLED=false` on the staging service, so staging cannot make a paid request.

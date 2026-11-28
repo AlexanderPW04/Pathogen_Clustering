@@ -43,6 +43,16 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
+Windows Command Prompt (`cmd.exe`), one command per line:
+
+```bat
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe app.py
+```
+
+In Command Prompt an optional setting is set on its own line before starting the app, for example `set AI_ENRICHMENT_ENABLED=false` (no spaces around `=`); in PowerShell it is `$env:AI_ENRICHMENT_ENABLED = "false"`.
+
 macOS/Linux: `python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python app.py`.
 
 Open http://127.0.0.1:5000. Optional settings are environment variables: `GEONAMES_USERNAME` (approximate coordinates for specific place names), `NCBI_API_KEY`, and, for the publication review only, `AI_ENRICHMENT_ENABLED=true`, `ANTHROPIC_API_KEY`, and `AI_ACCESS_CODE`. Never put keys in files tracked by Git; `ai_enrichment.example.env` lists the names.
@@ -64,13 +74,23 @@ docker build -t igs-final-candidate .
 docker run --rm -p 10000:10000 igs-final-candidate
 ```
 
-The image runs as a non-root user with one Gunicorn worker and four threads (sized for a 512 MB instance), MAFFT installed, AI enrichment off, and no request treated as coming from the server computer. It also limits the longitudinal charts' bootstrap bands to 60 s per analysis (`LONGITUDINAL_BAND_SECONDS`); a band not finished in time is labelled as not computed on that server, and no model result depends on it. Local and command-line runs have no limit.
+The image runs as a non-root user with one Gunicorn worker and four threads (sized for a 512 MB instance), MAFFT installed, AI enrichment off, and no request treated as coming from the server computer. It also gives the optional mixed-model bootstrap bands of the longitudinal charts one shared budget of 60 s per analysis (`LONGITUDINAL_BAND_SECONDS`; `0` skips them; a value that is not a number of 0 or more also skips them and says so). A band not finished in time is discarded and its chart says "not computed within this server's time limit; the fitted trend results are unchanged". No model result, category, or finding uses the bands. The budget covers only the bands, not the whole analysis, and is checked between refits (not a strict wall-clock limit). Local and command-line runs have no limit unless the variable is set.
 
 ## Verify the installation
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 .\.venv\Scripts\python.exe validation\final_system_audit.py --full
+```
+
+Command Prompt, with the published datasets and MAFFT (paths are examples; quotes keep spaces safe):
+
+```bat
+set "FONTENELE_MMC2=C:\path\to\mmc2.xlsx"
+set "AUDIT_SARS2_REFERENCE=C:\path\to\NC_045512.2.fasta"
+set "AUDIT_SARS2_GENBANK=C:\path\to\NC_045512.2.gb"
+set "PATH=C:\Tools\mafft-win;%PATH%"
+.venv\Scripts\python.exe validation\final_system_audit.py --full
 ```
 
 The audit runner checks the scientific calculations against independent implementations, traces the synthetic dataset through every step, exercises the website, and checks security limits. Set `FONTENELE_MMC2`, `AUDIT_SARS2_REFERENCE`, and `AUDIT_SARS2_GENBANK` (and the other variables listed in `validation/final_system_audit.py`) to include the published datasets; checks that need them are reported as unavailable otherwise.

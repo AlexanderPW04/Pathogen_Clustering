@@ -126,7 +126,8 @@ The two estimands are never combined, averaged, or plotted on one axis.
 **Aggregation and duplicate rules:**
 - **Duplicate rows** of one sample and mutation are counted once (`Counted_Once`, from the existing evidence table).
 - **Technical replicates.** Libraries sharing a `Specimen_ID` are one specimen: their alternative and usable reads are added together into one biological observation, and `Libraries` records how many were combined. They are never counted as separate sampling events.
-- **Two specimens from one site and date** stay two biological observations. A shared site and date alone never makes samples replicates.
+- **Two specimens from one site and date** stay two biological observations in `longitudinal_observations.csv` and in the `Biological_Observations` count. A shared site and date alone never makes them technical replicates.
+- **Sampling events (model unit; final release, findings F-38/F-40).** For modeling only, the reads of every specimen and library of one site on one collection date are added into one sampling event (`sampling_events`; `Sampling_Events`, with the numbers of `Specimens` and `Libraries` kept). Specimens from one site and date share that day's sampling conditions; treating them as independent gave a null false-positive rate of 0.15-0.21 in the development simulation (`validation/longitudinal_safeguards.py`). This aggregation is a modeling choice, not a claim that the specimens are replicates; the biological observations are preserved and shown.
 - **Repeated uploads** are separate analyses: there is no permanent storage. A complete historical dataset is analyzed in one upload.
 - **Conflicting metadata.** Each library keeps its own row; the existing metadata-matching report lists conflicts.
 - **Different references or coordinate systems** are different `Variant_Key`s, so they are never combined.
@@ -196,14 +197,16 @@ For mutation m, site i, and sampling event j:
 
 ## 6. Eligibility, budget, and fallbacks
 
-**Rules** (all decided before any benchmark):
+**Rules** (decided before any benchmark; the repeated-measurement rule and the sampling-event unit were added in the final release, with criteria written before the final simulation run, `validation/longitudinal_safeguards.py`). Dates and sites are counted on sampling events:
 
 | Rule | Value | Reason |
 |---|---|---|
-| Distinct dates with read counts (count model) | ≥ 4 | two parameters per site plus ≥ 2 df for rho |
+| Distinct dates with read counts (count model) | ≥ 4, counted over sites with ≥ 2 dates | two parameters per site plus ≥ 2 df for rho |
+| Repeated measurements within sites (final release, F-38, rule E3) | one site with ≥ 4 dates, or two sites with ≥ 3 dates each | two staggered sampling rounds over many sites must not reach 4 dates without any within-site repetition |
 | Residual df | ≥ 2 | rho needs residual information |
 | A site's own dates | ≥ 2 to contribute (single-date sites are dropped and listed) | one date carries no within-site change |
 | Mixed model | ≥ 5 sites with ≥ 3 dates each | random-slope variance is not identifiable with fewer groups |
+| Site-slope (heterogeneity) test | ≥ 2 sites with ≥ 3 dates each | needs two within-site slopes |
 | Individual sequences | ≥ 10 callable dated sequences and ≥ 4 dates | |
 | Constant profile (all 0 or all alternative) | not fitted | no information about change |
 | Separation or no convergence (|linear predictor| > 25) | not fitted | estimates would be infinite |
@@ -226,6 +229,7 @@ For mutation m, site i, and sampling event j:
 **Categories:**
 - "Increasing" / "Decreasing": q < 0.05.
 - "… among known values": the same, when some observations of that mutation are unknown, so the trend describes the samples with known values only.
+- "Site trajectories differ" (final release): when the site-slope test gives p < 0.05, no common direction is reported, whatever the adjusted p-value of the common slope. The common slope is then these sites' average within-site change, and its interval was too narrow for a population-average change (simulation S4). The test stays in the BH family.
 - "No supported change".
 - "Not modeled".
 
@@ -361,32 +365,37 @@ For mutation m, site i, and sampling event j:
 - 1 undated sample;
 - A/C/G/T counts at the variant positions.
 
-**Results through the real `/review` → `/run` workflow:**
+**Current results** (release candidate, November 28, 2026; `run_integrated_analysis` on the example with no band limit; identical with `LONGITUDINAL_BAND_SECONDS` 60 or 0 except that bands are omitted at 0):
 
 | Mutation | Truth (log-odds/30 d) | Estimate (95% CI) | Category | Notes |
 |---|---|---|---|---|
-| 40 A>G | +0.35 | +0.312 (0.276 to 0.347) | Increasing | mixed: random intercept only (no slope variance, correctly) |
-| 90 C>T | -0.35 | -0.330 (-0.374 to -0.286) | Decreasing | |
-| 150 G>A | 0 | -0.014 (-0.052 to 0.025) | No supported change | |
-| 210 T>C | site slopes SD 0.30 | +0.391 (common); mixed +0.382, site-slope SD 0.24 | Increasing | site-slope test p = 3e-12 |
+| 40 A>G | +0.35 | +0.312 (0.278 to 0.346) | Increasing | mixed: random intercept only (no slope variance, correctly) |
+| 90 C>T | -0.35 | -0.330 (-0.375 to -0.286) | Decreasing | |
+| 150 G>A | 0 | -0.013 (-0.052 to 0.025) | No supported change | |
+| 210 T>C | site slopes SD 0.30 | +0.391 (common, descriptive); mixed +0.382, site-slope SD 0.24 | Site trajectories differ (no common direction reported) | site-slope test p = 7e-12; adjusted p of the common slope 4e-13 |
 | 260 A>C | 0, rare (~0.5%) | +0.139 (-0.024 to 0.302) | No supported change | mostly supported non-detections |
 
+Before the final release (Sprint 6), 210 T>C was reported as "Increasing"; the final release withholds the common direction when site trajectories differ (§7).
+
 **Observation checks:**
-- 49 biological observations per mutation from 51 dated libraries: 2 replicate pairs were combined, and the extra specimen was kept.
-- The undated library is "Not modeled: missing collection date".
+- 52 library rows per mutation; 51 are dated (the undated library is "Not modeled: missing collection date").
+- 49 biological observations per mutation: 2 technical-replicate pairs (libraries of one specimen) were combined.
+- 48 sampling events per mutation: the second specimen from one site and date stays its own biological observation but is added into that site-date sampling event for modeling.
+- 45 distinct dates at 6 sites.
 
 ## 11. Real-data findings
 
 **Fontenele et al. (2021) mmc2.xlsx** (published supplementary SNV table), with the NC_045512.2 FASTA and GenBank annotation, through the full pipeline:
-- **Scale:** 52 samples from 12 documented sampling sites. 1,057 mutations have known values on two or more dates.
-- **Modeled:** 40 met the count-model eligibility rules. 3 were also fitted by the mixed-effects growth curve.
+Current results (release candidate, November 28, 2026). The Sprint 6 values, before the F-38/F-40 corrections, were 40 modeled, 5 with raw p < 0.05, smallest adjusted p 0.39, and median rho 0.11.
+- **Scale:** 52 samples, with 23 sampling-site labels and 29 collection dates in the model observations. 1,057 mutations have known values on two or more dates.
+- **Modeled:** 28 met the eligibility rules (§6). 3 were also fitted by the mixed-effects growth curve.
 - **Not modeled (with reasons):**
-  - 1,008 have fewer than 4 dates with read counts at sites sampled twice or more; most sites were sampled only once or twice for a given mutation;
-  - 6 have too few observations for their number of sites;
+  - 1,008 have fewer than 4 dates with read counts at sites sampled twice or more;
+  - 18 have too few repeated measurements within sites (rule E3: one site with 4+ dates or two sites with 3+ dates each);
   - 2 show separation;
   - 1 has a constant profile.
-- **Result:** 5 of the 40 had a raw p < 0.05, but **none** remained after the Benjamini–Hochberg correction across the 40 tests (smallest adjusted p = 0.39). All 40 are "No supported change".
-- **Overdispersion:** the median residual rho was 0.11, very large, which is expected because the supplement reports detections only.
+- **Result:** 4 of the 28 had a raw p < 0.05, but **none** remained after the Benjamini–Hochberg correction across the 28 tests (smallest adjusted p = 0.34). All 28 are "No supported change".
+- **Overdispersion:** the median residual rho was 0.044; the supplement reports detections only, so it describes the reported detections, not every sample.
 - **Missing values are never filled in:**
   - the workbook has no per-position depth or base counts, so every unreported sample is "Unknown coverage" (51,679 observations of the monitored mutations), never 0;
   - the categories would read "… among known values" if any change were supported.
@@ -426,7 +435,12 @@ For mutation m, site i, and sampling event j:
 **Budget and switches:**
 - **Budget:** at most 2,000 mutations are modeled per source (ordered by data quantity, and the rest are listed); 8 charts are drawn for the selector; 200 bootstrap rounds are run only for the charted mutations with a mixed model.
 - **Switch:** `LONGITUDINAL_MODELS=off` turns the models off on a server whose memory is too small. Observations, descriptive trends, and every other analysis stay, and each mutation states why it was not modeled.
-- **Band time limit (final release, F-42):** `LONGITUDINAL_BAND_SECONDS` sets the total seconds one analysis may spend on the mixed-model bootstrap bands of the trajectory charts (the Docker image sets 60; unset means no limit, as on a local computer or the command line). A band that is not finished in time is discarded, never drawn from fewer resamples, so every band that is drawn equals the local one. Its chart caption and the longitudinal notes say it was not computed on this server. Slopes, intervals, adjusted p-values, and categories never use the bands and are unchanged.
+- **Band time limit (final release, F-42):** `LONGITUDINAL_BAND_SECONDS` is one budget, in seconds, shared by all optional mixed-model bootstrap bands of one analysis (trajectory charts only).
+  - Values: the Docker image sets 60. Unset or blank means no limit, as on a local computer or the command line. `0` skips the bands; the models still run. A value that is set but is not a finite number of 0 or more (negative, text, NaN, infinite) is treated as `0`, and the notes say the setting is invalid, so a mistyped server setting never means unlimited work.
+  - Method unchanged: 200 resamples of whole sites, seed 461, at most 10% failed refits. A band that does not finish all 200 resamples in time is discarded, never drawn from the resamples that happened to finish, so every band that is drawn equals the one a run without a limit draws.
+  - Enforcement is cooperative: the deadline is checked before each bootstrap refit, so a refit that has already started can end after the budget. It is not a strict wall-clock guarantee. The calculation runs inside the request, so nothing continues in the background; the analysis then finishes and releases the one-analysis-at-a-time slot. The budget does not limit the rest of the analysis.
+  - Labels: the chart caption says "The optional mixed-model confidence band (and its mean line) was not computed within this server's time limit (… s shared by all bands of this analysis). The fitted trend results are unchanged; a local run without the limit computes the band." The legend then lists neither the mixed-model mean nor its band. A band omitted for time is worded differently from a band not drawn because more than 10% of refits failed. The longitudinal notes on the page, the PDF longitudinal section, the workbook notes, and `analysis_summary.json` (`band_note`, `bands_time_limited`, `band_time_limit`) record the omission and its reason.
+  - Slopes, intervals, raw and adjusted p-values, test-family sizes, categories, mixed-model estimates, and connected findings never use the bands and are identical with and without the limit (`BandTimeLimitTest`; release report §26). Whether a band finishes depends on computing time and server load, so its presence or absence is not evidence about the mutation.
 
 **Not measured:**
 - Render Free (512 MB): the margin is about 118 MB at the local peak. Measure it during staging (implementation report §23).

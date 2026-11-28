@@ -20,7 +20,7 @@ Every local acceptance criterion is met (`FINAL_RELEASE_CHECKLIST.md` §A).
 
 ## 3. Final candidate commit
 
-The local commit on `fix/final-release-remediation` made at the end of this task (its hash is given in the closing message and by `git log -1 fix/final-release-remediation`). Not pushed.
+Historical (November 27): the local commit `44151f4` on `fix/final-release-remediation`, not pushed at the time. Current candidate and deployed commit: §26.
 
 ## 4. Status of every previously open finding
 
@@ -192,6 +192,8 @@ Repeated runs: the browser tests ran five analyses in the local server (restarte
 
 ## 19. Remaining prerequisites
 
+Status on November 28: item 2 is done (the branch was pushed and staging deployed with your approval; §24–§26). Items 1, 3, and 4 remain.
+
 1. Enable WSL2 (administrator PowerShell: `wsl.exe --install --no-distribution`; virtualization on in BIOS/UEFI; restart), start Docker Desktop, then run §17.
 2. Authorize pushing `fix/final-release-remediation` and moving `render-staging` to it (§21).
 3. A human usability review (`FINAL_DEMONSTRATION_CHECKLIST.md`).
@@ -203,7 +205,9 @@ Experimental mutation grouping (off by default, synthetic validation only); dete
 
 ## 21. Staging plan and rollback
 
-- **Current state (from `git fetch`):** staging branch `render-staging` = `8690561` (service `pathogen-clustering-2.onrender.com` per `RENDER_HOSTED_VALIDATION_REPORT.md`); production branch `sprint4-integration` = `6e122ff` (stated by you earlier); `main` = `eb72013`. Production is not a target.
+Historical plan (November 27). It named the wrong branch: the staging service builds `sprint5-finalization`, not `render-staging` (found during §24). The current deployment record and rollback target are in §26.
+
+- **State at the time (from `git fetch`):** staging branch `render-staging` = `8690561` (service `pathogen-clustering-2.onrender.com` per `RENDER_HOSTED_VALIDATION_REPORT.md`); production branch `sprint4-integration` = `6e122ff` (stated by you earlier); `main` = `eb72013`. Production is not a target.
 - **Files for GitHub:** 52 tracked files changed plus new tests, validation script, docs, screenshots, and simulation outputs (about 0.6 MB). Scanned: no API-key pattern, no `.env`, no private data, no uploads, no home-directory paths. `.env`, `.claude/`, `demo_files/`, and audit run folders are ignored.
 - **Staging environment:** keep `AI_ENRICHMENT_ENABLED=false`; leave `AI_ACCESS_CODE` unset.
 - **When you authorize:** push the branch; move `render-staging` to the release commit with a normal (non-force) push only if it is a descendant (it is: `8690561` is an ancestor of `1c42a88`); watch the Render deploy log; record the deploy ID; confirm the served commit (for example the new "Criteria used" line and the security headers); run `validation/hosted_smoke_test.py` and the ten checks in `FINAL_RELEASE_CHECKLIST.md` §C; read memory from Render Metrics or state that it is inaccessible.
@@ -282,7 +286,9 @@ The hosted run time is not yet measured. The extra time from bands is at most th
 
 **Tests.** `BandTimeLimitTest` (4): distant deadline gives the identical band; passed deadline gives no band; environment parsing; end-to-end run with a zero limit (all charts labelled, model table identical). Full suite: 863 tests, OK (14 skipped: the 13 real-data folders not set in this shell, and one platform skip).
 
-**Still to do (needs your approval).** Commit, push, and fast-forward `sprint5-finalization` to deploy staging, then run the longitudinal example on staging and record its time and how many bands were drawn. Until then F-42 is resolved locally but not verified on the hosted server.
+**Then still to do (done later the same day, below).** Commit, push, and fast-forward `sprint5-finalization` to deploy staging, then run the longitudinal example on staging and record its time and how many bands were drawn.
+
+Note: the setting rules in this section were tightened in §26 (an invalid value now skips the bands instead of meaning no limit).
 
 **Hosted re-check (authorized; November 28, 2026).** With your approval `fix/final-release-remediation` was pushed and `sprint5-finalization` fast-forwarded `44151f4` → `f330071`; Render auto-deployed it (deploy `dep-dc594dojo6nc73chtrpg`, "Deployed"; production untouched).
 

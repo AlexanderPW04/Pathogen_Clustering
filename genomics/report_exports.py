@@ -137,7 +137,7 @@ def report_summary(result, findings):
                                                              "Limitation")}
                                   for row in result.get("surveillance_findings") or []],
         "longitudinal": {key: (result.get("longitudinal") or {}).get(key)
-                         for key in ("pooled", "individual", "estimands", "messages")},
+                         for key in ("pooled", "individual", "estimands", "messages", "band_note")},
         "plan": [{key: row[key] for key in ("Order", "Capability", "Status", "Detail")}
                  for row in result["tables"]["analysis_plan.csv"].to_dict("records")]
         if "analysis_plan.csv" in result["tables"] else [],
@@ -396,6 +396,8 @@ def longitudinal_section(page, tables, info):
                    + (f"; {differ} with site trajectories that differ (no common direction reported)." if differ
                       else "."),
                    indent=0.02, size=8.5)
+    if info.get("band_note"):
+        page.write(info["band_note"], indent=0.02, size=8)
     estimands = info.get("estimands") or {}
     for label, part in parts:
         text = estimands.get("pooled" if label == "Pooled samples" else "individual")

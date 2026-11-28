@@ -54,29 +54,42 @@ def models_enabled():
     return os.environ.get("LONGITUDINAL_MODELS", "on").strip().lower() not in {"off", "0", "false", "no"}
 
 
-# A slow server can limit the time spent on the mixed-model bootstrap bands of the trajectory charts
-# (LONGITUDINAL_BAND_SECONDS, total seconds for all bands of one analysis; final release, finding F-42:
-# on the free hosted instance the bands alone kept the longitudinal example from finishing). Unset or
-# blank means no limit, as on a local computer or the command line. Bands not finished in time are left
-# out and labelled; the models, slopes, intervals, adjusted p-values, and categories never use the bands.
+# A slow server can limit the time spent on the optional mixed-model bootstrap bands of the trajectory
+# charts (LONGITUDINAL_BAND_SECONDS: one budget in seconds shared by all bands of one analysis; final
+# release, finding F-42: on the free hosted instance the bands alone kept the longitudinal example from
+# finishing). Unset or blank means no limit, as on a local computer or the command line; 0 skips the bands.
+# A value that is set but is not a finite number >= 0 is treated as 0 and reported, so a mistyped hosted
+# setting never means unlimited work. The deadline is checked before each bootstrap refit, so one refit
+# that is already running can end after it (a cooperative limit, not a strict wall-clock guarantee).
+# Bands not finished in time are discarded, never drawn from fewer resamples; the models, slopes,
+# intervals, adjusted p-values, categories, and findings never use the bands.
 BAND_LIMIT_VARIABLE = "LONGITUDINAL_BAND_SECONDS"
 
 
 def band_time_limit():
-    """Seconds allowed for bootstrap bands, or None for no limit (unset, blank, or not a number >= 0)."""
+    """(seconds, invalid): seconds is None for no limit (unset or blank); an invalid setting gives (0.0, True)."""
 
-    text = os.environ.get(BAND_LIMIT_VARIABLE, "").strip()
+    text = (os.environ.get(BAND_LIMIT_VARIABLE) or "").strip()
+    if not text:
+        return None, False
     try:
         seconds = float(text)
     except ValueError:
-        return None
-    return seconds if np.isfinite(seconds) and seconds >= 0 else None
+        return 0.0, True
+    if not np.isfinite(seconds) or seconds < 0:
+        return 0.0, True
+    return seconds, False
 
 
-def band_time_limit_note(skipped, limit):
-    return (f"{skipped} mixed-effects bootstrap band(s) were not computed on this server (time limit of "
-            f"{limit:g} s, {BAND_LIMIT_VARIABLE}). Slopes, confidence intervals, adjusted p-values, and change "
-            "categories are unaffected; run the analysis on a local computer to draw every band.")
+def band_time_limit_note(skipped, limit, invalid=False):
+    reason = (f"the server setting {BAND_LIMIT_VARIABLE} is not a number of seconds of 0 or more, so the "
+              "optional bands were skipped" if invalid else
+              f"this server's time limit of {limit:g} s ({BAND_LIMIT_VARIABLE}, shared by all bands of this "
+              "analysis; it does not limit the rest of the analysis) was reached")
+    return (f"{skipped} optional mixed-model confidence band(s) were not computed: {reason}. The fitted trend "
+            "results (slopes, confidence intervals, adjusted p-values, change categories, and connected "
+            "findings) are unchanged. Running the analysis on a local computer without this limit computes "
+            "every band.")
 
 STATE_NAMES = {
     DETECTED: "Mutation detected",
@@ -569,7 +582,7 @@ def run_longitudinal_analysis(result, add_figure, note):
                 .str.split(" \\(").str[0].value_counts().head(6).to_dict(),
                 "budget_skipped": int(results["Reason_Not_Fitted"].str.startswith("Analysis budget").sum()),
             }
-            limit = band_time_limit()
+            limit, invalid_limit = band_time_limit()
             deadline = None if limit is None else time.monotonic() + limit
             time_limited = 0
             for position, key in enumerate(chosen_for_charts(results), start=1):
@@ -585,7 +598,8 @@ def run_longitudinal_analysis(result, add_figure, note):
                     except L.BandTimeLimit:
                         time_limited += 1
                         band = {"grid": None, "low": None, "high": None, "failures": 0,
-                                "rounds": L.BOOTSTRAP_ROUNDS, "time_limit": limit}
+                                "rounds": L.BOOTSTRAP_ROUNDS, "time_limit": limit,
+                                "invalid_limit": invalid_limit}
                 row = results[results["Variant_Key"].eq(key)].iloc[0].to_dict()
                 # Amino_Acid_Changes already reads "gene:change" (for example S:D614G), so the gene is not repeated.
                 change = str(row.get("Amino_Acid_Change") or "")
@@ -599,8 +613,12 @@ def run_longitudinal_analysis(result, add_figure, note):
                 summary["selector"].append({"figure": name, "label": label, "source": "Pooled samples",
                                             "category": row["Change_Category"]})
             summary["pooled"]["bands_time_limited"] = time_limited
+            summary["pooled"]["band_time_limit"] = limit
+            summary["pooled"]["band_limit_invalid"] = invalid_limit
             if time_limited:
-                summary["messages"].append(band_time_limit_note(time_limited, limit))
+                # First among the longitudinal notes, so the PDF and workbook (which keep the first notes) show it.
+                summary["band_note"] = band_time_limit_note(time_limited, limit, invalid_limit)
+                summary["messages"].insert(0, summary["band_note"])
             if summary["pooled"]["fitted"]:
                 add_figure(result, "longitudinal_estimates", "Estimated change per mutation",
                            f"Slope with 95% confidence interval for up to {ESTIMATE_FIGURE_LIMIT} modeled mutations "

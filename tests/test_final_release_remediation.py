@@ -685,16 +685,28 @@ class BandTimeLimitTest(unittest.TestCase):
         with self.assertRaises(L.BandTimeLimit):
             L.bootstrap_mean_band(data, rounds=15, deadline=time.monotonic() - 1)
 
+    def test_a_deadline_reached_partway_discards_the_band(self):
+        # The clock passes the deadline after three refits: no band is built from the finished ones.
+        data = pd.read_csv(self.FIXTURE)
+        ticks = iter([0.0, 1.0, 2.0] + [100.0] * 50)
+        with patch.object(L.time, "monotonic", lambda: next(ticks)):
+            with self.assertRaises(L.BandTimeLimit):
+                L.bootstrap_mean_band(data, rounds=15, seed=3, deadline=50.0)
+
     def test_the_limit_is_read_from_the_environment(self):
         from genomics.longitudinal_analysis import BAND_LIMIT_VARIABLE, band_time_limit
 
-        cases = {"": None, "60": 60.0, " 0 ": 0.0, "2.5": 2.5, "-1": None, "abc": None, "inf": None, "nan": None}
+        # Blank means no limit; a set value that is not a finite number >= 0 is invalid and skips the bands
+        # (never unlimited work on a server with a mistyped setting).
+        cases = {"": (None, False), "  ": (None, False), "60": (60.0, False), " 0 ": (0.0, False),
+                 "2.5": (2.5, False), "-1": (0.0, True), "abc": (0.0, True), "inf": (0.0, True),
+                 "-inf": (0.0, True), "nan": (0.0, True), "60s": (0.0, True)}
         for text, expected in cases.items():
             with self.subTest(text=text), patch.dict(os.environ, {BAND_LIMIT_VARIABLE: text}):
                 self.assertEqual(band_time_limit(), expected)
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop(BAND_LIMIT_VARIABLE, None)
-            self.assertIsNone(band_time_limit())
+            self.assertEqual(band_time_limit(), (None, False))
 
     def run_example(self, limit):
         from contextlib import redirect_stdout
@@ -715,12 +727,68 @@ class BandTimeLimitTest(unittest.TestCase):
         pd.testing.assert_frame_equal(bounded["tables"][name], reference["tables"][name])
         summary = bounded["longitudinal"]
         self.assertGreater(summary["pooled"]["bands_time_limited"], 0)
-        self.assertTrue(any("not computed on this server" in message for message in summary["messages"]))
+        self.assertEqual(summary["messages"][0], summary["band_note"])  # first, so the PDF and workbook keep it
+        self.assertIn("not computed", summary["band_note"])
+        self.assertIn("fitted trend results", summary["band_note"])
         charts = [figure for name, figure in bounded["figures"].items() if name.startswith("longitudinal_pooled_")]
         self.assertTrue(charts)
-        self.assertTrue(any("time limit of 0 s" in figure["caption"] for figure in charts))
+        self.assertTrue(any("was not computed within this server's time limit (0 s" in figure["caption"]
+                            for figure in charts))
+        for figure in charts:  # never worded as a model failure, "no change", or weak evidence
+            self.assertNotIn("resamples failed", figure["caption"])
+            self.assertNotIn("low confidence", figure["caption"].lower())
         self.assertFalse(any("dark line is the mixed-effects mean" in figure["caption"] for figure in charts))
         self.assertEqual(reference["longitudinal"]["pooled"]["bands_time_limited"], 0)
+        for name in ("longitudinal_observations.csv", "longitudinal_trajectories.csv",
+                     "longitudinal_model_diagnostics.csv"):
+            pd.testing.assert_frame_equal(bounded["tables"][name], reference["tables"][name])
+
+    def test_an_invalid_setting_skips_the_bands_and_says_why(self):
+        bounded = self.run_example("not-a-number")
+        summary = bounded["longitudinal"]
+        self.assertTrue(summary["pooled"]["band_limit_invalid"])
+        self.assertGreater(summary["pooled"]["bands_time_limited"], 0)
+        self.assertIn("is not a number of seconds", summary["band_note"])
+        charts = [figure for name, figure in bounded["figures"].items() if name.startswith("longitudinal_pooled_")]
+        self.assertTrue(all("setting is invalid" in figure["caption"] for figure in charts
+                            if "mixed-model confidence band" in figure["caption"]))
+
+    def test_the_pdf_longitudinal_section_records_the_omission(self):
+        from genomics.report_exports import longitudinal_section
+
+        class Page:
+            def __init__(self):
+                self.lines = []
+
+            def heading(self, text):
+                self.lines.append(text)
+
+            def write(self, text, **options):
+                self.lines.append(text)
+
+        info = {"pooled": {"fitted": 5, "mutations": 5, "tests": 5, "categories": {}},
+                "band_note": "4 optional mixed-model confidence band(s) were not computed: ..."}
+        page = Page()
+        page.y = 0.5
+        longitudinal_section(page, {}, info)
+        self.assertIn(info["band_note"], page.lines)
+
+    def test_the_hosted_example_releases_the_server_and_labels_the_bands(self):
+        import re
+        from contextlib import redirect_stdout
+
+        from genomics.longitudinal_analysis import BAND_LIMIT_VARIABLE
+
+        client = webapp.app.test_client()
+        with patch.dict(os.environ, {BAND_LIMIT_VARIABLE: "0"}), redirect_stdout(io.StringIO()):
+            review = client.post("/", data={"run_longitudinal_example": "1"}).get_data(as_text=True)
+            token = re.search(r'name="token" value="([^"]+)"', review).group(1)
+            page = client.post("/run", data={"token": token, "intended_mode": "pooled"}).get_data(as_text=True)
+        self.assertIn("Longitudinal Monitoring", page)
+        self.assertIn("optional mixed-model confidence band", page)
+        self.assertIn("fitted trend results", page)
+        self.assertTrue(webapp.ANALYSIS_SLOT.acquire(blocking=False))  # the busy state was released
+        webapp.ANALYSIS_SLOT.release()
 
 
 if __name__ == "__main__":

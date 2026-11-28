@@ -1,11 +1,20 @@
 # Manual demonstration checklist (final release candidate)
 
-Values below were measured on the release candidate (`fix/final-release-remediation`, November 27, 2026). No demonstration needs a paid Claude request.
+Values below were measured on the release candidate (`fix/final-release-remediation`, November 27–28, 2026). No demonstration needs a paid Claude request.
+
+**Hosted staging:** https://pathogen-clustering-2.onrender.com (Render service `Pathogen_Clustering-2`, branch `sprint5-finalization`; the deployed commit is in `FINAL_RELEASE_REPORT.md` §26). The free instance sleeps when idle: the first page can take about a minute. One analysis runs at a time; a second visitor sees "Another analysis is running". AI enrichment is off on staging.
 
 ## Before you start
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
+```
+
+Command Prompt (`cmd.exe`), one command per line:
+
+```bat
+set AI_ENRICHMENT_ENABLED=false
+.venv\Scripts\python.exe app.py
 ```
 
 Open http://127.0.0.1:5000. Keep `AI_ENRICHMENT_ENABLED` unset or `false`; MAFFT must be on `PATH` for individual sequences.
@@ -15,6 +24,8 @@ Create the SYNTHETIC audit files (invented data with independently calculated an
 ```powershell
 .\.venv\Scripts\python.exe validation\final_audit_data.py demo_files
 ```
+
+(Command Prompt: `.venv\Scripts\python.exe validation\final_audit_data.py demo_files`.)
 
 They are written to `demo_files\` (ignored by Git): `audit_reference.fasta`, `audit_reference.gb`, `audit_individual_sequences.fasta`, `audit_individual_metadata.csv`, `audit_pooled_snvs.csv`, `audit_pooled_base_counts.csv`.
 
@@ -70,11 +81,15 @@ To upload several files at once, choose **"Not sure? Detect my data automaticall
 | 210 T>C | Site trajectories differ (no common direction reported) | +0.391 (common slope, descriptive) |
 | 260 A>C | No supported change | +0.139 |
 
-Page tiles: 5 modeled, 1 / 1 increasing / decreasing, 1 site trajectories differ. Choose a mutation in the selector to show its chart and confidence band.
+Page tiles: 5 modeled, 1 / 1 increasing / decreasing, 1 site trajectories differ. Choose a mutation in the selector to show its chart: observed values per site, the count model's fitted site trajectories with their 95% confidence bands, and (when computed) the dark mixed-model mean with its bootstrap band.
+
+**Time:** about 30 s locally. On the free staging server about 3 minutes: the optional mixed-model bands share a 60 s budget there, so usually only the first one or two are drawn. The other charts say "The optional mixed-model confidence band (and its mean line) was not computed within this server's time limit … The fitted trend results are unchanged", and the longitudinal notes give the count. This is a computing-time limit, not weaker evidence: the categories and slopes above are identical locally and on staging (only the supplementary mixed-model slope of 260 A>C differs: 0.127 on Linux, 0.119 on Windows, finding F-43).
 
 **Explain:** model = binomial growth curve on read counts per sampling event (site and date), site baselines, one shared slope, Williams overdispersion, Benjamini–Hochberg across mutations; a mixed-effects model is added with 5+ sites having 3+ dates; when sites change differently, no common direction is claimed. Change monitoring, not a validated early-warning system; VAF is not prevalence.
 
 ## Demonstration E — Publication enrichment
+
+Three different things, never interchangeable: (1) **free publication discovery** (NCBI and PubTator, no AI, needs internet); (2) the **offline demonstration** (bundled example passages and a recorded example review; no network, no AI); (3) **real Claude inference** (a paid request, off on staging and locally by default; not verified in this release, see `FINAL_RELEASE_REPORT.md` §22).
 
 **Offline (no network, no AI):** homepage, "Run Literature Enrichment Example", then "Find and Check Publications", "Analyze Literature…" and "Run offline demonstration". Each proposal shows its quotation, the evidence-support score (for example "High — 98/100", not a probability), "Can be approved", and your decision. "Approve all verified proposals" selects the 7 approvable ones; "Save decisions and apply approved changes" applies them ("Seven changes applied"). The page says "Offline demonstration (no AI call)".
 
@@ -86,13 +101,13 @@ From Demonstration C: "Download results" gives `analysis_results.xlsx`; `analysi
 
 ## Your manual review (not yet done by a person)
 
-Please do these yourself; no human usability test has been performed.
+Please do these yourself, on staging or locally; no human usability test has been performed (the browser checks in the reports were automated).
 
-1. On a fresh browser window, open the homepage and, without reading this file, decide which files you would upload for each data type. Note anything unclear.
-2. Upload the six audit files by **dragging them onto the file box** (drag-and-drop could not be automated) and confirm the review page lists all six.
-3. Change one file's role to "Do not use this file", press "Update review", then restore it.
-4. Run the analysis; read only "Main findings". Can you say in one sentence what was found? Note jargon you did not understand.
-5. Open one figure's "About this chart" and one technical explanation; check they are understandable.
-6. Download the PDF and the workbook; open both.
-7. Repeat steps 4–6 on a phone (or a narrow window) and note anything hard to read.
-8. Run Demonstrations D and E once and note how long each takes.
+1. **Choose files.** In a fresh browser window, open the homepage and, without reading this file, decide which files you would upload for each data type. Note anything unclear.
+2. **Select them.** Choose "Not sure? Detect my data automatically" and add the six audit files by **dragging them onto the file box** (drag-and-drop could not be automated); confirm the review page lists all six with sensible roles.
+3. **Review.** Change one file's role to "Do not use this file", press "Update review", then restore it.
+4. **Run.** Press Run analysis and note how long it takes.
+5. **Interpret.** Read only "Main findings". Can you say in one sentence what was found (2 shared mutations, 1 potential cluster, 128 C>A increasing)? Open one chart's "About this chart"; note any jargon you did not understand.
+6. **Download.** Download the CSV for one table, `analysis_results.xlsx`, and `analysis_report.pdf`; open them and check that one value matches the page.
+7. **Narrow screen.** Repeat step 5 on a phone or a window about 375 px wide; check that nothing is cut off and that the page does not scroll sideways.
+8. **Longitudinal example on staging.** Run Demonstration D once on staging; check that charts without the mixed-model band say why, and that the categories match the table above.
