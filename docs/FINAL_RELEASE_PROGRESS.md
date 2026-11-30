@@ -88,3 +88,12 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
 - **Local validation:** audit `--full --offline` with MAFFT and every dataset: 151/151 PASS, inner suite 867 (866 passed, 1 skipped: optional NCBI files in the project folder). Reviewed copies in `validation/final_release_results/`. Commit `a20b194`.
 - **Staging (`a20b194`, deploy `dep-dc5d33dbedkc73ejd98g`):** longitudinal 200 in 185.7 s, 1 band drawn, 4 labelled; the workbook lacked the band note (longitudinal notes are not among the workbook's note sections). Fixed in `421f392` (band note as the first line of the workbook's limitations; PDF build test added; `BandTimeLimitTest` 10 OK; affected modules 126 OK; full suite 869, 868 passed, 1 skipped).
 - **Staging (`421f392`, deploy `dep-dc5ddhq9lscs73fas920`):** longitudinal 200 in 192.2 s, 67 downloads, note on page and in workbook, count model and findings identical to local (F-43 only difference); smoke checks all passed (report §26.5); offline review "Seven changes applied"; MN908947.3 → PMID 32015508; logs without errors or OOM. Verdict: READY FOR MANUAL REVIEW ON STAGING.
+
+## Wording cleanup (2026-11-29, branch feat/wording-cleanup)
+
+- Shortened the user-facing text across upload, settings, review, results, charts, downloads, and the
+  publication review; moved method detail into "Methods and limitations" and "About this chart › Method
+  details"; removed repeated text and rows for evidence that was not uploaded. Presentation only: no
+  calculation, threshold, or export column changed. Details: docs/WORDING_CLEANUP_REPORT.md.
+- Visible prose on the results pages fell 23–38% (36–38% on the Fontenele pages; up to 61% in the densest
+  sections). Suite: 878 tests OK, 1 skipped (optional NCBI files). Not committed, pushed, or deployed.

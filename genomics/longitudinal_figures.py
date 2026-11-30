@@ -27,30 +27,45 @@ def _top(values):
     return min(100.0, max(5.0, np.ceil(top * 1.15 / 5) * 5))
 
 
+MARKER_NOTE = ("Markers are observed VAF at each sampling event (filled: detected; open: supported non-detection), "
+               "with 95% Wilson read-sampling bars. Thin lines are the fitted site trajectories from the count model "
+               "with 95% confidence bands, drawn only within the observed dates; gray crosses are observations with "
+               "no known value (not 0%).")
+
+
 def caption(row, band):
-    parts = ["Markers are observed VAF at each sampling event (filled: detected; open: supported non-detection), "
-             "with 95% Wilson read-sampling bars. Thin lines are the fitted site trajectories from the count model "
-             "with 95% confidence bands, drawn only within the observed dates; gray crosses are observations with "
-             "no known value (not 0%)."]
+    """The short text under one mutation's chart: its result first, then whether the optional band is missing."""
+
+    parts = []
     if row.get("Status") == "Fitted":
-        parts.append(f"Slope {row['Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days (95% CI "
-                     f"{row['Slope_CI_Lower']:+.3f} to {row['Slope_CI_Upper']:+.3f}); fitted change "
+        parts.append(f"{row['Change_Category']}: slope {row['Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days "
+                     f"(95% CI {row['Slope_CI_Lower']:+.3f} to {row['Slope_CI_Upper']:+.3f}); fitted change "
                      f"{row['Fitted_Change_Percentage_Points']:+.1f} percentage points over the observed dates; "
-                     f"BH-adjusted p = {row['Q_Value_BH']:.3g}; category: {row['Change_Category']}.")
+                     f"BH-adjusted p = {row['Q_Value_BH']:.3g}.")
+    if band and band.get("low") is None:
+        if band.get("invalid_limit"):
+            parts.append("The optional mixed-model confidence band (and its mean line) was not computed because this "
+                         "server's band time-limit setting is invalid; the fitted trend results are unchanged.")
+        elif band.get("time_limit") is not None:
+            parts.append(f"The optional mixed-model confidence band (and its mean line) was not computed within this "
+                         f"server's time limit ({band['time_limit']:g} s shared by all bands of this analysis); the "
+                         "fitted trend results are unchanged.")
+        else:
+            parts.append(f"The mixed-effects bootstrap band is not drawn: {band['failures']} of {band['rounds']} site "
+                         "resamples failed (more than 10%).")
+    return " ".join(parts)
+
+
+def caption_details(band):
+    """How to read the chart (shown under "About this chart" and appended to the caption in the PDF)."""
+
+    parts = [MARKER_NOTE]
     if band and band.get("low") is not None:
         parts.append(f"The dark line is the mixed-effects mean trajectory with a site-level bootstrap band "
                      f"({band['rounds']} resamples of whole sites, {band['failures']} failed; empirical-logit scale "
                      "transformed to percent).")
-    elif band and band.get("invalid_limit"):
-        parts.append("The optional mixed-model confidence band (and its mean line) was not computed because this "
-                     "server's band time-limit setting is invalid. The fitted trend results are unchanged.")
-    elif band and band.get("time_limit") is not None:
-        parts.append(f"The optional mixed-model confidence band (and its mean line) was not computed within this "
-                     f"server's time limit ({band['time_limit']:g} s shared by all bands of this analysis). The "
-                     "fitted trend results are unchanged; a local run without the limit computes the band.")
-    elif band:
-        parts.append(f"The mixed-effects bootstrap band is not drawn: {band['failures']} of {band['rounds']} site "
-                     "resamples failed (more than 10%).")
+    elif band and band.get("time_limit") is not None and not band.get("invalid_limit"):
+        parts.append("A local run without the time limit computes the band.")
     return " ".join(parts)
 
 

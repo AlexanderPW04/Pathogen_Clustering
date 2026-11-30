@@ -21,7 +21,7 @@
       </div>
       <div class="meet">
         <strong>Shared reference genome = the connection</strong>
-        <span>Individual sequences are placed on the same numbered reference positions as the pooled variant calls. Each variant is then classed as <em>shared</em>, <em>individual only</em>, <em>pooled only</em>, <em>unresolved</em> (no usable coverage, so unknown) or <em>incomparable</em> (references not verified as the same).</span>
+        <span>Both sources are placed on the same numbered reference positions; each variant is then <em>shared</em>, <em>individual only</em>, <em>pooled only</em>, <em>unresolved</em> (no usable coverage) or <em>incomparable</em> (references not verified as the same).</span>
       </div>
       <div class="lane s4">
         <span class="lane-title">Optional · Publication-based metadata review</span>
@@ -33,13 +33,13 @@
       </div>
     </div>
     <details>
-      <summary>Why the files differ but the results connect</summary>
+      <summary>Individual versus pooled evidence</summary>
       <ul class="notes">
-        <li><strong>An individual sequence</strong> is one genome per sample, so each reference position has one observed base.</li>
-        <li><strong>A pooled sample</strong> mixes many genomes, so each position has an allele frequency and a read depth.</li>
-        <li>They are different measurements. They are compared only where both sit on one verified reference, by position and nucleotide change.</li>
-        <li>A missing pooled row is not 0%: without coverage information the result is "unknown".</li>
-        <li>Either source can be analyzed alone; one being unavailable never stops the other.</li>
+        <li><strong>An individual sequence</strong> is one genome: one observed base per position.</li>
+        <li><strong>A pooled sample</strong> mixes many genomes: an allele frequency and read depth per position.</li>
+        <li>They are compared only on one verified reference, by position and nucleotide change, and kept as separate measurements.</li>
+        <li>A missing pooled row is "unknown", not 0%, unless coverage shows the position was read.</li>
+        <li>Either source can be analyzed alone.</li>
       </ul>
     </details>
     <details>
@@ -48,10 +48,9 @@
     </details>
     <details>
       <summary>Technical notes</summary>
-      <p class="note">MAFFT aligns sequences within each pathogen and gene/segment group before genetic distances are calculated. With a reference FASTA, each sequence is also aligned to the reference so its differences receive true 1-based reference positions. MAFFT is for individual or consensus sequences; it does not process pooled short reads.</p>
-      <p class="note">When metadata has a location name but no coordinates, GeoNames may estimate them. These place coordinates can be approximate. State-only names such as USA: ND are too coarse for the kilometer cutoff or same-location fallback; their precision is reported in the pairwise output.</p>
-      <p class="note">Genomic regions come first from metadata, then explicit FASTA descriptions. MAFFT aligns only samples with the same resolved pathogen and region. An unknown region is an error unless you explicitly confirm that every sequence is a complete genome of one pathogen.</p>
-      <p class="note">Pooled variant tables list only the variants that were called. A variant missing from a pooled sample is "coverage unknown", never 0%, unless a per-position depth table shows the position was covered.</p>
+      <p class="note">MAFFT aligns individual or consensus sequences within each pathogen and gene/segment group (never pooled short reads); with a reference FASTA, each sequence also gets 1-based reference positions.</p>
+      <p class="note">GeoNames may estimate approximate coordinates for place names. State-only names such as USA: ND are too coarse for the kilometer cutoff or same-location fallback.</p>
+      <p class="note">Genomic regions come from metadata, then FASTA descriptions. An unknown region stops the comparison unless you confirm all sequences are complete genomes of one pathogen.</p>
     </details>
   </details>
 </section>

@@ -223,7 +223,7 @@ class ReadinessTest(unittest.TestCase):
         page, _ = self.review(sparse_metadata(), intended_mode="individual")
         readiness = self.readiness(page)
         self.assertNotIn("Could Sprint 4 help?", readiness)
-        self.assertIn("could look in linked publications for: collection date, collection location, latitude "
+        self.assertIn("could look for: collection date, collection location, latitude "
                       "and longitude, host or sample source", readiness)
 
     def test_gap_resolution_counts_only_gaps_that_are_gone(self):

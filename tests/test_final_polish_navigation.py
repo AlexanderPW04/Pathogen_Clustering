@@ -85,7 +85,7 @@ class NavigationTest(unittest.TestCase):
         self.assertEqual(re.findall(r'href="#([a-z-]+)"', nav), categories)
         for target in ["overview", "variation", "temporal", "quality", "advanced", "downloads"]:
             self.assertIn(target, categories)
-        self.assertIn("Individual sequences were uploaded, but the sequence comparison did not complete", page)
+        self.assertIn("The sequence comparison did not complete", page)
         self.assertIn('id="downloads"', page)
         self.assertIn('id="provenance"', page)  # old links to the provenance anchor still land
         # Jump targets inside Sprint 5 are panels, not sections: they need the same offset below the

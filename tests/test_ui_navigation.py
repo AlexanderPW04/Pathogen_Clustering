@@ -90,7 +90,7 @@ class UiNavigationTest(unittest.TestCase):
     def test_detected_mode_and_missing_files_for_the_chosen_mode(self):
         page, _ = self.review(INDIVIDUAL, "combined")
         self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
-        self.assertIn("You chose individual and pooled data, but these files were not found", page)
+        self.assertIn("Not found for individual and pooled data:", page)
         self.assertIn("reference genome FASTA, processed pooled SNV table", page)
         self.assertIn('name="intended_mode" value="combined"', page)  # kept for Update review / Run
 
@@ -148,16 +148,16 @@ class UiNavigationTest(unittest.TestCase):
         self.assertIn("Individual and Pooled Data", page)
         for finding in ["5 individual sequences analyzed; 4 placed on the reference genome",
                         "9 pooled samples analyzed (8 kept after quality control)",
-                        "2 variant(s) were observed in both sources",
-                        "Population structure: Paper method: Yue-Clayton PCoA"]:
+                        "2 reference-matched mutation(s) were seen in both individual sequences and pooled samples",
+                        "Paper method: Yue-Clayton PCoA"]:
             self.assertIn(finding, page)
-        self.assertIn("The invented inputs:</strong> 5 individual sequence records, 9 pooled sample records", page)
+        self.assertIn("5 individual sequence records and 9 pooled sample records", page)
         story = page[page.index('id="shared-variant-example"'):]
         story = story[:story.index("</div>")]
         for text in ["SYNREF.1:15:T&gt;C", "Position 15 of reference SYNREF.1 is <code>T</code>",
                      "IND_A (2026-03-02, Tempe, Arizona)", "WW_N1 (2026-03-01, North Synthetic Sewershed)",
                      "0.05 to 0.7 (median 0.175)", "Shared: observed in both sources",
-                     "pooled 1 day(s) earlier", "no kilometer distance can be computed"]:
+                     "pooled 1 day(s) earlier", "no kilometer distance (no precise coordinates)"]:
             self.assertIn(text, story)
         sections = re.findall(r'<section id="([a-z-]+)" class="result-section[^"]*"', page)
         # Results dashboard: categories that fit the run, cross-source evidence first.
@@ -167,7 +167,7 @@ class UiNavigationTest(unittest.TestCase):
         self.assertEqual(page.count("↑ Back to results overview"), 7)  # every category after the overview
         figures = page.count('<figure>')
         self.assertEqual(page.count("<summary>About this chart</summary>"), figures)
-        self.assertIn("In these results:</strong> 2 of 8 variants were observed in both sources", page)
+        self.assertIn('<p class="finding">2 of 8 variants were seen in both sources', page)
         self.assertIn("Additional figures", page)
         self.assertIn("Detailed tables", page)
         self.assertIn('<span class="badge origin">Faithful to Fontenele et al. (2021) Fig 2A</span>', page)
@@ -177,14 +177,14 @@ class UiNavigationTest(unittest.TestCase):
         result = self.run_reviewed(token)
         self.assertIn("Pooled Pathogen Sequencing", result)
         self.assertNotIn('id="shared-variant-example"', result)
-        self.assertIn("Individual-sequence and cross-source analyses", result)
+        self.assertNotIn("Individual-sequence and cross-source analyses", result)
         self.assertIn("Exploratory alternative (not the paper", result)
 
     def test_individual_only_results_label_the_mode(self):
         page, token = self.review(INDIVIDUAL)
         result = self.run_reviewed(token)
         self.assertIn("Individual Pathogen Sequences", result)
-        self.assertIn("Sequence screening:", result)
+        self.assertIn("sequence pair(s) met all screening criteria", result)
 
     def test_missing_optional_metadata_is_not_shown_as_zero(self):
         metadata = b"Accession,Pathogen\nIND_A,V\nIND_B,V\nIND_C,V\nIND_D,V\nIND_E,V\n"

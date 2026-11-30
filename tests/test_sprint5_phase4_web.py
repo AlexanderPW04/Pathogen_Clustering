@@ -106,7 +106,7 @@ class Phase4WebTest(unittest.TestCase):
         self.assertIn("Predicted from the reference annotation", text)
         self.assertIn("Distinct mutations evaluated for annotation: 7", text)
         self.assertIn("Successfully annotated: 7", text)
-        self.assertIn("does not show an effect on transmissibility", text)
+        self.assertIn("not effects on transmissibility", text)
         self.assertNotIn("could not be drawn", page)
         for name in ANNOTATION_TABLES:
             self.download(download_id, name)

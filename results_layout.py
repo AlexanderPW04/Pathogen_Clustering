@@ -13,26 +13,19 @@ where each piece is shown, using `genomics.result_availability`:
 No values are calculated here.
 """
 
+from genomics.result_availability import COVERAGE_MISSING
+
 CATEGORIES = {
     "overview": ("Overview", ""),
     "cross-source": ("Cross-Source Evidence",
-                     "Variants compared between individual sequences and pooled samples on one verified reference "
-                     "genome: seen in both, in one source only, or unresolved because coverage is missing."),
+                     "Compares variants in individual sequences and pooled samples on one verified reference."),
     "relationships": ("Sample Relationships",
-                      "MAFFT-aligned genetic distances among individual sequences, combined with collection dates "
-                      "and locations to screen for related pairs and potential clusters."),
-    "variation": ("Genetic Variation",
-                  "Observed SNVs, where they fall on the reference genome, and their predicted gene and protein "
-                  "consequences."),
-    "temporal": ("Changes Over Time",
-                 "Repeated observations of each mutation over time: growth-curve models where the data support "
-                 "them, descriptive trends otherwise, and when and where samples were collected."),
-    "quality": ("Sequencing Evidence",
-                "Read depth, quality control, variant allele frequency (VAF), and how precisely each frequency is "
-                "known."),
+                      "Screens individual sequences for related pairs by genetic distance, date, and location."),
+    "variation": ("Genetic Variation", "Shows where observed variants fall on the reference genome."),
+    "temporal": ("Changes Over Time", "Tracks mutation frequencies across collection dates."),
+    "quality": ("Sequencing Evidence", "Read depth, quality control, and how precisely each frequency is known."),
     "advanced": ("Advanced Analysis",
-                 "Population structure, experimental mutation-frequency profiles, and detailed statistical methods. "
-                 "These results are more method-dependent; read their labels and limitations."),
+                 "Population structure and experimental methods; these results depend strongly on the method."),
     "downloads": ("Downloads", ""),
 }
 ORDER = {
@@ -67,6 +60,18 @@ def category(identifier, **content):
             "secondary": [], "tables": [], "limitations": [], "notes": []}
     item.update(content)
     return item
+
+
+def unique(items, skip=()):
+    """Items in order without repeats, leaving out those already shown elsewhere (`skip`)."""
+
+    seen = set(skip)
+    kept = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            kept.append(item)
+    return kept
 
 
 def figures_in(view, roles, name_list, role):
@@ -118,9 +123,13 @@ def build_categories(view, availability):
     annotation = sections["depth-aware"].get("annotation")
     if available["variation"] or available["annotation"]:
         primary, secondary = figures("variation")
-        built["variation"] = category("variation", stats=variation["stats"], primary=primary, secondary=secondary,
+        built["variation"] = category("variation", stats=without(variation["stats"], "Distinct mutations after QC"),
+                                      primary=primary, secondary=secondary,
                                       tables=variation["tables"], limitations=variation["limitations"],
                                       annotation=annotation)
+        if available["annotation"]:
+            built["variation"]["purpose"] = ("Shows where observed variants fall on the reference genome and their "
+                                             "predicted protein changes.")
     elif annotation and availability["mode"] != "individual":
         # A pooled run without a usable annotation still says so once, under Genomic Variation.
         built["variation"] = category("variation", annotation=annotation)
@@ -139,17 +148,17 @@ def build_categories(view, availability):
                                      secondary=secondary, statements=statements,
                                      tables=temporal_tables + geography["tables"],
                                      longitudinal=temporal.get("longitudinal"),
-                                     limitations=temporal["limitations"] + geography["limitations"])
+                                     limitations=unique(temporal["limitations"] + geography["limitations"]))
 
     quality = sections["quality"]
     primary, secondary = figures("quality")
     coverage_statement = availability["suppressed_figures"].get("quality") or (
-        "Genome-wide coverage was not supplied, so coverage percentages could not be calculated."
-        if available["pooled"] and not available["coverage"] else None)
+        COVERAGE_MISSING if available["pooled"] and not available["coverage"] else None)
     quality_stats = without(quality["stats"], "Pooled samples with known genome coverage") if (
         available["pooled"] and not available["coverage"]) else quality["stats"]
     uncertainty_stats = [item for item in depth["stats"] if item["label"] in {
-        "Observations with calculated uncertainty", "Overdispersion (rho) estimated"}]
+        "Observations with calculated uncertainty", "Overdispersion (rho) estimated"}
+        and not (item["label"] == "Overdispersion (rho) estimated" and depth.get("uncertainty"))]
     quality_tables = quality["tables"] + [table for table in depth["tables"] if table["filename"] in {
         "sprint5_vaf_observations.csv", "sprint5_missing_information.csv", "sprint5_depth_dependence.csv"}]
     if primary or secondary or quality["stats"] or depth["stats"]:
@@ -159,7 +168,8 @@ def build_categories(view, availability):
                                     tables=quality_tables, regression=quality.get("regression"),
                                     uncertainty=depth.get("uncertainty"), depth_stats=depth["stats"],
                                     depth_messages=depth.get("messages", []),
-                                    limitations=quality["limitations"] + depth["limitations"])
+                                    limitations=unique(quality["limitations"] + depth["limitations"],
+                                                       skip=depth.get("messages", [])))
 
     population = sections["population"]
     primary, secondary = figures("advanced")

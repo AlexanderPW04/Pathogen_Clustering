@@ -144,7 +144,7 @@ class ModeUploadTest(unittest.TestCase):
         page, _ = self.review("combined", file_fasta=example("synthetic_individual_sequences.fasta"),
                               file_metadata=example("synthetic_individual_metadata.csv"),
                               file_snv=example("synthetic_pooled_snvs.csv"))
-        self.assertIn("these files were not found: reference genome FASTA", page)
+        self.assertIn("Not found for individual and pooled data: reference genome FASTA", page)
         page, token = self.review("combined", file_fasta=example("synthetic_individual_sequences.fasta"),
                                   file_metadata=example("synthetic_individual_metadata.csv"),
                                   file_reference=example("synthetic_reference.fasta"),

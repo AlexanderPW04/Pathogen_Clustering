@@ -180,8 +180,9 @@ class GeneTrackTest(unittest.TestCase):
         covered = [(start, end) for start, end in bands.values()]
         self.assertFalse(any(start <= 25389 < end for start, end in covered))  # 25385-25392 unannotated
         summary = pd.DataFrame({"Position": [25390], "Gene_Or_Annotation": ["UTR"]})
-        _, caption = gene_track(summary, annotation, "NC_045512.2")
-        self.assertIn("coding regions (CDS) from the uploaded annotation", caption)
+        _, caption, details = gene_track(summary, annotation, "NC_045512.2")
+        self.assertIn("Gene track: coding regions from", caption)
+        self.assertIn("outside coding regions are unannotated", details)
         self.assertEqual(annotation_file_bands(annotation, "OTHER.1"), [])
 
     def test_the_caption_names_the_uploaded_file_not_the_server_copy(self):
@@ -200,7 +201,7 @@ class GeneTrackTest(unittest.TestCase):
             result = run_integrated_analysis(reference_path=ANNOTATION / "NC_045512.2.fasta", snv_path=snvs,
                                              annotation_path=copy, input_labels={"annotation": "NC_045512.2.gb"})
         caption = result["figures"]["genome_positions"]["caption"]
-        self.assertIn("(NC_045512.2.gb)", caption)
+        self.assertIn("NC_045512.2.gb", caption)
         self.assertNotIn("annotation.txt", caption)
 
 

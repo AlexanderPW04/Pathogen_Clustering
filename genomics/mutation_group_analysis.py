@@ -31,8 +31,8 @@ from genomics.mutation_profiles import build_mutation_profiles
 from genomics.unified_schema import REFERENCE_OBSERVED, VARIANT_OBSERVED
 
 SECTION_TITLE = "Exploratory Mutation-Frequency Groups"
-EXPLANATION = ("Mutations with similar frequency patterns across samples may be grouped together for comparison. "
-               "These groups do not necessarily represent the same viral genome or lineage.")
+EXPLANATION = ("Groups mutations with similar frequency patterns across samples, for exploration only; a group is "
+               "not a genome or lineage.")
 LIMITATIONS = [
     "Exploratory only: a group means similar observed frequencies in the shared samples, not that the mutations "
     "sit on the same genome, form a lineage, or share ancestry. Read-level linkage is not used.",
@@ -53,17 +53,13 @@ VALIDATION_SUMMARY = (
     "groups were 69-100% pure. It did not meet the pre-set limit of 10% in every condition (more mutations, "
     "mixed depths, and missing coverage raised it), and it recovered planted groups well only at 100-300x with "
     "little missing coverage and no extra library variation; otherwise it mostly declined to group.")
-NOT_SHOWN_REASON = ("Exploratory groups are not shown by default because the grouping method did not meet its "
-                    "pre-set validation criteria (see below). The mutation profiles and eligibility table are "
-                    "available; groups can be shown as an experimental view in Advanced settings.")
+NOT_SHOWN_REASON = ("Groups are hidden because the method did not pass its validation criteria. Profiles and "
+                    "eligibility are available; Advanced settings can show groups as an experimental view.")
 # Pre-registered rule P6: detection-only input failed P1 for both methods.
 DEPTH_AWARE_DETECTION_ONLY_SUPPORTED = False
 DETECTION_ONLY_REASON = (
-    "No per-position A/C/G/T counts were supplied, so a mutation the caller did not report is unknown rather "
-    "than a measured 0. Frequency patterns are then compared only over samples where both mutations were "
-    "reported, which in the simulation study placed unrelated mutations in the same group too often "
-    "(see the mutation-grouping validation report in the project documentation). No exploratory groups are shown for this input; every other analysis is "
-    "unaffected.")
+    "No groups for this input: without per-position A/C/G/T counts, unreported mutations are unknown, and in the "
+    "simulation study comparing only reported values grouped unrelated mutations too often.")
 MIN_MINIMUM_SHARED, MAX_MINIMUM_SHARED = mg.DEFAULT_MINIMUM_SHARED, 20
 HEATMAP_ROWS = 60
 TRAJECTORY_GROUPS = 6
@@ -522,9 +518,8 @@ def add_profile_heatmap(result, output, add_figure):
     F = arrays["F"]
     add_figure(result, "mutation_profile_heatmap", "Mutation-frequency profiles (not grouped)",
                   f"{len(chosen)} of the {len(eligible)} mutations known in at least "
-                  f"{output['summary']['minimum_shared']} observation units (those with the most known values), in "
-                  "genome order; every profile is in sprint5_mutation_profiles.csv. Columns are observation units by "
-                  "date. Hatched gray cells are unknown, never 0. No groups are drawn: grouping did not meet its "
-                  "validation criteria and is only available as an experimental view.",
+                  f"{output['summary']['minimum_shared']} observation units, in genome order. Hatched gray cells are "
+                  "unknown, never 0. No groups are drawn (the grouping did not pass validation); every profile is in "
+                  "sprint5_mutation_profiles.csv.",
                   lambda: figures.mutation_group_heatmap_figure(F, list(chosen["Variant_Key"]), [""] * len(chosen),
                                                                 labels))

@@ -131,17 +131,24 @@ def _monitoring(findings, summary, source, unit_text, table_figure):
     down = categories.get("Decreasing", 0) + categories.get("Decreasing among known values", 0)
     if summary["fitted"] == 0:
         _finding(findings, "Changes over time",
-                 f"No {unit_text} had enough repeated observations for a longitudinal model; only descriptive "
-                 "summaries are available.", "Model eligibility", "", "longitudinal_model_diagnostics.csv", source,
+                 f"No {unit_text} had enough repeated observations to model; only descriptive summaries are "
+                 "shown.", "Model eligibility", "", "longitudinal_model_diagnostics.csv", source,
                  "Insufficient repeated observations is not evidence of stability.")
         return
     differ = categories.get("Site trajectories differ", 0)
-    _finding(findings, "Changes over time",
-             f"{summary['fitted']} of {summary['mutations']} {unit_text} with repeated observations were modeled: "
-             f"{up} increasing and {down} decreasing at a 5% false discovery rate across {summary['tests']} tests; "
-             + (f"{differ} changed differently between sites (no common direction is reported); " if differ else "")
-             + f"{summary['fitted'] - up - down - differ} showed no supported change.",
-             "Slope (log-odds per 30 days), Benjamini-Hochberg adjusted p-value", table_figure,
+    unchanged = summary["fitted"] - up - down - differ
+    scope = f"{summary['fitted']:,} of {summary['mutations']:,} {unit_text} with repeated observations were modeled."
+    if not (up or down or differ):
+        outcome = " None showed a statistically supported increase or decrease after multiple-testing correction."
+    else:
+        parts = [f"{up:,} showed a statistically supported increase", f"{down:,} a decrease"]
+        if differ:
+            parts.append(f"{differ:,} changed differently between sites (no common direction)")
+        outcome = (" After multiple-testing correction, " + ", ".join(parts[:-1]) + " and " + parts[-1]
+                   + f"; {unchanged:,} showed no supported change.")
+    _finding(findings, "Changes over time", scope + outcome,
+             f"Slope in log-odds per 30 days; Benjamini-Hochberg correction at a 5% false discovery rate across "
+             f"{summary['tests']} tests", table_figure,
              "longitudinal_model_results.csv", source,
              "Statistical change in an observed frequency, not a validated early-warning signal. " + NO_CLAIMS)
 
@@ -153,8 +160,8 @@ def build_findings(result, evidence):
     if len(evidence):
         shared = evidence[evidence["Evidence_Category"].eq(SHARED)]
         _finding(findings, "Cross-source evidence",
-                 f"{len(shared)} reference-matched mutation(s) were observed in both individual sequences and "
-                 "pooled samples. Individual and pooled measurements are shown separately.",
+                 f"{len(shared)} reference-matched mutation(s) were seen in both individual sequences and pooled "
+                 "samples; their measurements are kept separate.",
                  "Evidence category per mutation", "cross_source", "mutation_evidence_summary.csv",
                  "Individual sequences and pooled samples on one verified reference",
                  "Observation in both sources does not establish that the same infections were sampled. "
@@ -166,9 +173,8 @@ def build_findings(result, evidence):
             direction = "increased" if category.startswith("Increasing") else "decreased"
             qualifier = " (known values only)" if "known values" in category else ""
             _finding(findings, "Cross-source evidence",
-                     f"A reference-matched mutation ({row['Variant_Key'].split(':', 1)[1]}) was observed in both "
-                     f"sequencing sources. Its observed frequency {direction} across repeated pooled samples"
-                     f"{qualifier}. Individual and pooled measurements are shown separately.",
+                     f"{row['Variant_Key'].split(':', 1)[1]}, seen in both sources, {direction} in frequency "
+                     f"across repeated pooled samples{qualifier} (statistically supported).",
                      f"Pooled slope {row['Pooled_Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days, "
                      f"BH-adjusted p = {row['Pooled_Q_Value_BH']:.3g}", "longitudinal_estimates",
                      "mutation_evidence_summary.csv", "Individual sequences and pooled samples",
@@ -179,15 +185,15 @@ def build_findings(result, evidence):
         periods = shared["Collection_Periods"].str.startswith("Not compatible").sum()
         if len(shared) and periods == len(shared):
             _finding(findings, "Collection periods",
-                     "Individual and pooled samples carrying the compared mutations were not collected within the "
-                     "date window, so temporal correspondence cannot be established.", "Date pairs within window",
+                     "Individual and pooled samples with the shared mutations were not collected within the date "
+                     "window, so their timing cannot be compared.", "Date pairs within window",
                      "cross_source_timeline", "mutation_evidence_summary.csv", "Collection dates",
                      "Sampling periods that differ substantially limit any cross-source comparison.")
         broad = shared["Geographic_Correspondence"].str.startswith("Cannot be established").sum()
         if broad:
             _finding(findings, "Geography",
-                     f"Geographic correspondence cannot be established for {broad} of {len(shared)} mutation(s) "
-                     "seen in both sources: locations are missing, broad, or lack coordinates.", "Location precision",
+                     f"Locations are missing, broad, or lack coordinates for {broad} of {len(shared)} shared "
+                     "mutation(s), so their geography cannot be compared.", "Location precision",
                      "geography", "mutation_evidence_summary.csv", "Collection locations",
                      "Broad place names or their centroids are not precise collection coordinates.")
     _monitoring(findings, pooled, "Pooled samples (VAF at documented sites)", "pooled mutations",
@@ -196,8 +202,8 @@ def build_findings(result, evidence):
                 "")
     if pooled and pooled.get("unknown"):
         _finding(findings, "Completeness",
-                 f"{pooled['unknown']:,} pooled observation(s) of the monitored mutations have no known value "
-                 "(the variant was not reported and coverage was not supplied); they are not treated as 0%.",
+                 f"{pooled['unknown']:,} pooled observation(s) of the monitored mutations are unknown (not "
+                 "reported, coverage not supplied); they are not counted as 0%.",
                  "Observation state", "", "longitudinal_observations.csv", "Pooled samples",
                  "Trends from detections only can overstate frequencies; supply per-position depth or base "
                  "counts to confirm non-detections.")
@@ -206,10 +212,9 @@ def build_findings(result, evidence):
         # Only say that groups were calculated when a method actually ran (final audit).
         ran = any(method.get("ran") for method in grouping.get("methods", []))
         _finding(findings, "Experimental methods",
-                 ("Mutation-frequency groups were calculated as an experimental option and are not used by any "
-                  "finding above.") if ran else
-                 ("Mutation-frequency groups were requested as an experimental option but were not calculated "
-                  "for these data (see the grouping parameters table)."), "", "", "", "Pooled samples",
+                 ("Experimental mutation-frequency groups were calculated; no finding above uses them.") if ran else
+                 ("Experimental mutation-frequency groups were requested but could not be calculated for these "
+                  "data."), "", "", "sprint5_grouping_parameters.csv", "Pooled samples",
                  "The grouping method did not pass its predefined validation criteria.")
     return pd.DataFrame(findings, columns=FINDING_COLUMNS)
 

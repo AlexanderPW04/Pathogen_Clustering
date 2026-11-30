@@ -209,19 +209,18 @@ def annotation_file_bands(annotation, reference_id):
 
 
 def gene_track(summary, annotation, reference_id):
-    """(bands, caption) for the genome-position figure: the annotation file first, else source labels."""
+    """(bands, caption, details) for the genome-position figure: the annotation file first, else source labels."""
 
     bands = annotation_file_bands(annotation, reference_id)
     if bands:
         source = annotation.get("source_file") or "file"
-        return bands, (f"Gene track: coding regions (CDS) from the uploaded annotation ({source}); "
-                       "positions outside them are unannotated.")
+        return bands, f"Gene track: coding regions from {source}.", "Positions outside coding regions are unannotated."
     bands = annotation_ranges(summary)
     if bands:
-        return bands, ("Gene track: the source table's own annotation labels, drawn only where a label forms "
-                       "one uninterrupted run of annotated records (approximate extents, not verified gene "
-                       "boundaries; labels that recur in separate places, such as UTR, are left unannotated).")
-    return [], "No gene annotation is available, so no gene track is drawn."
+        return bands, "Region bands are approximate; gene boundaries were not verified.", (
+            "Bands use the source table's own annotation labels, drawn only where a label forms one uninterrupted "
+            "run of annotated records; labels that recur in separate places, such as UTR, are left unannotated.")
+    return [], "No gene track: no annotation was available.", ""
 
 
 def run_optional_step(result, name, section, function, *args):
@@ -249,11 +248,15 @@ def run_optional_step(result, name, section, function, *args):
     return False
 
 
-def add_figure(result, name, title, caption, make):
-    """Draw one figure; a drawing problem becomes a visible message, not a crash."""
+def add_figure(result, name, title, caption, make, details=""):
+    """Draw one figure; a drawing problem becomes a visible message, not a crash.
+
+    `caption` is the short text under the figure; `details` (optional) is the method detail shown under
+    "About this chart" on the website and appended to the caption in the PDF report.
+    """
 
     try:
-        result["figures"][name] = {"png": make(), "title": title, "caption": caption}
+        result["figures"][name] = {"png": make(), "title": title, "caption": caption, "details": details}
     except MemoryError:
         result["notes"].setdefault("figures", []).append(
             f"{title} could not be drawn because this server ran out of memory.")
@@ -394,15 +397,14 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         per_sample = variants_per_sample(variants, samples)
         result["tables"]["variants_per_sample.csv"] = per_sample
         add_figure(result, "variants_per_sample", "SNVs per pooled sample",
-                   "Analogue of the paper's Fig 2A. Hatched bars were excluded by quality control.",
+                   "Hatched bars were excluded by quality control.",
                    lambda: figures.variants_per_sample_figure(per_sample))
         add_figure(result, "qc_outcomes", "Quality checks applied to pooled records",
-                   "Each paper filter is applied only to values the files supply; hatched segments "
-                   "are checks that could not be verified, never counted as passes.",
+                   "Hatched segments are checks the files could not verify; they never count as passes.",
                    lambda: figures.qc_outcome_figure(variants))
         add_figure(result, "depth_distribution", "Read-depth distribution",
-                   "Depth at each reported variant (dashed line: the paper's 20x minimum)."
-                   + (" Right: depth at every position listed in the per-position table."
+                   "Dashed line: the paper's 20x minimum."
+                   + (" Right: depth at every position in the per-position table."
                       if pooled["position_table"] is not None else ""),
                    lambda: figures.depth_distribution_figure(
                        variants, settings["min_variant_depth"], pooled["position_table"]))
@@ -414,8 +416,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                             "three included pooled samples (from metadata or a depth table).")
         else:
             add_figure(result, "depth_vs_snvs", "Sequencing depth versus detected SNVs",
-                       "Analogue of the paper's Fig 2B. The band is a 95% bootstrap interval of "
-                       "the fitted line; the p-value is a permutation test.",
+                       "Band: 95% bootstrap interval of the fitted line; p-value from a permutation test.",
                        lambda: figures.depth_regression_figure(per_sample, fit))
 
         main_reference = (variants.loc[variants["Analysis_Included"], "Reference_ID"].mode()
@@ -427,10 +428,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                                        reference_id)
             result["tables"]["variant_positions.csv"] = summary
             if not summary.empty:
-                bands, track = gene_track(summary, annotation_model, reference_id)
-                add_figure(result, "genome_positions", "Variants along the reference genome",
-                           "Analogue of the paper's Fig 3. " + track,
-                           lambda: figures.genome_position_figure(summary, bands))
+                bands, track, track_details = gene_track(summary, annotation_model, reference_id)
+                add_figure(result, "genome_positions", "Variants along the reference genome", track,
+                           lambda: figures.genome_position_figure(summary, bands), details=track_details)
 
         matrix = observation_matrix(variants, samples, pooled["depth_lookup"],
                                     settings["min_variant_depth"], pooled["position_table"])
@@ -463,29 +463,28 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                 note("temporal", NO_DATES_MESSAGE)
             elif repeated:
                 add_figure(result, "trajectories", "Variant frequencies over time",
-                           "Lines join known frequencies: reported values and, when A/C/G/T counts were "
-                           "supplied, base-count values at covered unreported positions (open circles on "
-                           "0 = no alternative reads). Observations without a known frequency sit in the "
-                           "gray strip by reason; they are not plotted as 0%. Undated samples are not shown.",
-                           lambda: figures.trajectory_figure(matrix_for_figures, repeated))
+                           "Lines join known frequencies. The gray strip holds observations with no known "
+                           "frequency; they are not 0%.",
+                           lambda: figures.trajectory_figure(matrix_for_figures, repeated),
+                           details="Known frequencies are reported values and, when A/C/G/T counts were supplied, "
+                                   "base-count values at covered unreported positions (open circles on 0 = no "
+                                   "alternative reads). Undated samples are not shown.")
             else:
                 note("temporal", "No variant was reported in two or more dated, included pooled samples.")
             add_figure(result, "heatmap", "Sample-by-variant heatmap",
                        f"Up to {HEATMAP_VARIANTS} variants reported in the most samples.",
                        lambda: figures.heatmap_figure(matrix_for_figures, heatmap_keys))
             add_figure(result, "observation_status", "Missing and unknown observations",
-                       "Share of the analyzed variant positions with a reported frequency, adequate "
-                       "depth without a report, low or no coverage, unknown coverage, or a QC-excluded "
-                       "call. Unknown is never treated as 0%.",
+                       "Share of analyzed variant positions in each observation state. Unknown is never 0%.",
                        lambda: figures.observation_status_figure(matrix_for_figures))
             if trends["Change_In_Callable_Frequency"].notna().any():
                 add_figure(result, "frequency_changes", "Changes between collection dates",
-                           "First versus last known frequency for each variant with at least two known "
-                           "values at one site. Known values are reported frequencies and, when A/C/G/T "
-                           "counts were supplied, base-count values at covered unreported positions "
-                           "(0 = no alternative reads). Unknown coverage is never 0. Intervals are "
-                           "irregular, so the changes are not rates.",
-                           lambda: figures.frequency_change_figure(trends))
+                           "First versus last known frequency per variant and site; changes are not rates.",
+                           lambda: figures.frequency_change_figure(trends),
+                           details="Each series has at least two known values at one site. Known values are "
+                                   "reported frequencies and, when A/C/G/T counts were supplied, base-count values "
+                                   "at covered unreported positions (0 = no alternative reads). Unknown coverage "
+                                   "is never 0. Sampling intervals are irregular, so changes are not rates.")
             else:
                 note("temporal", "No variant has two known frequencies on different dates at the same "
                                  "site, so changes between dates cannot be shown.")
@@ -509,9 +508,12 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                                    "sum) show the distances are not exactly Euclidean; axes use "
                                    "positive eigenvalues only and no correction was applied.")
             add_figure(result, "pcoa", "Population structure (PCoA)",
-                       population["message"],
+                       ("Compares reported mutation sets only. An unreported mutation is not absence, so sequencing "
+                        "depth can drive these distances.") if exploratory else
+                       "Samples close together have similar nucleotide-frequency profiles.",
                        lambda: figures.pcoa_figure(population["coordinates"], pcoa,
-                                                   population["method"], exploratory))
+                                                   population["method"], exploratory),
+                       details=population["message"])
 
         # Sprint 5: depth-aware VAF, uncertainty, and mutation-frequency time series.
         run_optional_step(result, "Allele frequency and uncertainty", "depth_aware", run_depth_aware_analysis,
@@ -542,10 +544,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                              if pd.notna(row["Collection_Date"]) else str(row["Sample_ID"])
                              for row in pooled_rows.to_dict("records")]
             add_figure(result, "evidence_matrix", "Variant-overlap matrix across both sources",
-                       f"Up to {MATRIX_VARIANTS} comparable variants (shared first). Each column is "
-                       "one sample; pooled samples are ordered by collection date. Detection, "
-                       "non-detection with adequate coverage, and unknown coverage are drawn "
-                       "differently.",
+                       f"Up to {MATRIX_VARIANTS} comparable variants, shared first; one column per sample. "
+                       "Unknown coverage is drawn differently from a non-detection.",
                        lambda: figures.evidence_matrix_figure(
                            cells, matrix_keys, individual_ids, list(pooled_rows["Sample_ID"]),
                            pooled_labels))
@@ -583,17 +583,15 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     if individual is not None and pooled is None and not individual["variants"].empty:
         summary = position_summary(None, individual["variants"], reference["Reference_ID"])
         result["tables"]["variant_positions.csv"] = summary
-        bands, track = gene_track(summary, annotation_model, reference["Reference_ID"])
+        bands, track, track_details = gene_track(summary, annotation_model, reference["Reference_ID"])
         add_figure(result, "genome_positions", "Variants along the reference genome",
-                   "Variants carried by individual sequences at their reference positions. No "
-                   "pooled samples were supplied, so pooled occurrence is not shown. " + track,
-                   lambda: figures.genome_position_figure(summary, bands))
+                   "Variants carried by individual sequences. " + track,
+                   lambda: figures.genome_position_figure(summary, bands), details=track_details)
 
     if individual is not None and individual["calls"] is not None:
         add_figure(result, "callable_positions", "Callable and uncallable reference positions",
-                   "How each reference position was called in each individual sequence after "
-                   "alignment to the reference (N, ambiguity codes, deletions, and unsequenced ends "
-                   "are never treated as reference bases).",
+                   "How each reference position was called in each sequence; N, ambiguity codes, deletions, "
+                   "and unsequenced ends never count as reference bases.",
                    lambda: figures.callable_positions_figure(
                        individual["samples"], individual["calls"], reference["Length"]))
 
@@ -615,23 +613,21 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     if not located.empty:
         result["tables"]["sample_locations.csv"] = located
         add_figure(result, "geography", "Geographic precision",
-                   "Exact source-provided coordinates, approximate GeoNames place coordinates, broad "
-                   "administrative areas, named sites without coordinates, and missing locations. "
-                   "The coordinate panel is a plain latitude/longitude plot, not a map; broad areas "
-                   "are never drawn as points.",
-                   lambda: figures.geography_figure(located))
+                   "How precisely each sample's location is known. Broad areas are never drawn as points.",
+                   lambda: figures.geography_figure(located),
+                   details="Classes: exact source-provided coordinates, approximate GeoNames place coordinates, "
+                           "broad administrative areas, named sites without coordinates, and missing locations. "
+                           "The coordinate panel is a plain latitude/longitude plot, not a map.")
         if located["Collection_Date"].notna().any():
             add_figure(result, "sampling_timeline", "Sampling dates and sites",
-                       "Every sample at its collection date, grouped by site, for both sources. "
-                       "Gaps are real gaps in sampling; nothing is interpolated.",
+                       "Each sample at its collection date, by site. Gaps are real sampling gaps.",
                        lambda: figures.sampling_timeline_figure(located))
         else:
             note("temporal", "No collection dates were supplied, so no sampling timeline is drawn.")
     result["completeness"] = completeness_rows(individual_data, individual, pooled)
     if result["completeness"]:
         add_figure(result, "completeness", "Metadata completeness",
-                   "Share of samples in each source that carry each kind of information. Fields "
-                   "the uploaded files cannot provide are labeled instead of drawn as 0%.",
+                   "Fields the files cannot provide are labeled, not drawn as 0%.",
                    lambda: figures.completeness_figure(result["completeness"]))
     if relationship is not None and relationship.get("pairs") is not None:
         relationship_figures(result, relationship, note)
@@ -766,9 +762,8 @@ def relationship_figures(result, relationship, note):
         note("relationships", "Fewer than two comparable sequences: no pairwise distances.")
         return
     add_figure(result, "genetic_distances", "Genetic-distance distribution",
-               "Left: p-distance of every compared pair (dashed line: your cutoff). Right: genetic "
-               "versus temporal distance; the shaded box meets both the genetic and date cutoffs, "
-               "and the marker shows whether geography could be checked.",
+               "Left: p-distances (dashed line: your cutoff). Right: genetic versus temporal distance; the "
+               "shaded box meets both cutoffs.",
                lambda: figures.distance_figure(pairs, thresholds))
     if relationship.get("clusters") is None or relationship.get("candidates") is None:
         return  # no screening lists supplied, so no network is drawn
@@ -784,9 +779,8 @@ def relationship_figures(result, relationship, note):
         note("relationships", "The relationship network is drawn only for 40 or fewer sequences.")
         return
     add_figure(result, "relationship_network", "Sample-relationship network",
-               "Each point is an individual sequence. Solid lines join pairs that meet the genetic, "
-               "date, and distance cutoffs; dashed lines join pairs that meet the genetic and date "
-               "cutoffs but whose geography could not be checked. Screening signals only.",
+               "Solid lines: pairs meeting every cutoff. Dashed lines: genetic and date cutoffs met, geography "
+               "unchecked. Screening signals only.",
                lambda: figures.relationship_network_figure(samples, strict, candidates))
 
 

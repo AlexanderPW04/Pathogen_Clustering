@@ -80,7 +80,7 @@ class Phase2WebTest(unittest.TestCase):
     def test_technical_replicates_are_calibrated(self):
         _, page, download_id = self.upload([self.example(name) for name in REPLICATE_FILES])
         text = html_text(page)
-        self.assertIn("Sequencing Uncertainty and Variant Frequency", text)
+        self.assertIn("Frequency uncertainty", text)
         self.assertIn("Empirically calibrated", text)
         self.assertNotIn("could not be drawn", page)
         calibration = self.download(download_id, "sprint5_overdispersion_calibration.csv").set_index("Specimen_ID")
@@ -175,7 +175,7 @@ class Phase2WebTest(unittest.TestCase):
             [self.example("synthetic_individual_sequences.fasta"), self.example("synthetic_individual_metadata.csv"),
              self.example("synthetic_reference.fasta"), self.example("synthetic_pooled_snvs.csv"),
              self.example("synthetic_pooled_base_counts.csv")], mode="combined")
-        self.assertIn("Sequencing Uncertainty and Variant Frequency", page)
+        self.assertIn("Frequency uncertainty", page)
         self.assertIn("Sample Relationships", page)
         self.download(download_id, "cross_source_comparison.csv")
         self.download(download_id, "sprint5_uncertainty_models.csv")

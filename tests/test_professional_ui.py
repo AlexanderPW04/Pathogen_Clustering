@@ -224,8 +224,7 @@ class PageWordingTest(unittest.TestCase):
         self.assertIn('class="button-link primary-download no-print" href="#downloads">Download results', overview)
         nav = page[page.index('<nav class="sections"'):page.index("</nav>", page.index('<nav class="sections"'))]
         self.assertNotIn("Sprint", nav)
-        self.assertRegex(page, r'<details class="more" id="unavailable-analyses">\s*<summary>Analyses not available '
-                               r'for this dataset')
+        self.assertRegex(page, r'<details class="more" id="unavailable-analyses">\s*<summary>Unavailable analyses')
 
 
 if __name__ == "__main__":

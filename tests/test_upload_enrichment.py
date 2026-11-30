@@ -135,7 +135,7 @@ class UploadEnrichmentTest(unittest.TestCase):
         result = self.post("/enrich/run", {"token": token, **{f"review_{fact}": "approve" for fact in approvable}})
         self.assertIn('id="enrichment-report"', result)
         self.assertIn("Approved:</strong> 9", result)
-        self.assertIn("Sample information improved from publications: 9 of 9 proposed improvement(s) approved", result)
+        self.assertIn("Sample information from publications: 9 of 9 proposed improvement(s) approved", result)
         self.assertIn("Newly meets all screening criteria", result)
         comparison = self.download(result, "cross_source_comparison.csv").set_index("Variant_Key")
         self.assertAlmostEqual(comparison.loc["SYNREF.1:15:T>C", "Nearest_Km_Between_Carriers"], 2.495, places=2)

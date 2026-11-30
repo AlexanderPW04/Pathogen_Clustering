@@ -77,8 +77,9 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("9 pooled samples analyzed", page)
         self.assertIn("EXPLORATORY", page.upper())  # no base counts: not the paper's PCoA
         self.assertIn("cannot be computed", page)
-        self.assertIn("Individual-sequence and cross-source analyses", page)
-        self.assertIn("No individual sequences were uploaded.", page)
+        # Analyses for the source that was not uploaded are not listed as "unavailable" (not part of the run).
+        self.assertNotIn("Individual-sequence and cross-source analyses", page)
+        self.assertNotIn('id="cross-source"', page)
         self.assertNotIn("Potential clusters:</strong>", page)
 
     def test_individual_sequences_with_reference_get_variant_profiles(self):
@@ -89,7 +90,7 @@ class DashboardTest(unittest.TestCase):
         }, multipart=True)
         self.assertIn("5 individual sequences analyzed; 4 placed on the reference genome", page)
         self.assertIn("Reference mapping not established", page)
-        self.assertIn("Pooled-sequencing and cross-source analyses", page)
+        self.assertNotIn("Pooled-sequencing and cross-source analyses", page)
         self.assertTrue(any(link.endswith("individual_variants.csv") for link in links))
 
     def test_pooled_side_files_need_an_snv_table_and_bad_reference_is_reported(self):

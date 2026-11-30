@@ -21,11 +21,11 @@
     <li {% if current == 3 %}aria-current="step"{% endif %}><b>3</b> Apply supported improvements and continue</li>
   </ol>
   {% if lit.synthetic %}
-    <p class="synthetic-note statement"><strong>SYNTHETIC demonstration:</strong> the samples and the articles are invented, and the "model" answers are fixed fixture responses (some deliberately wrong, to show the checks). No AI model is called and nothing is billed.</p>
+    <p class="synthetic-note statement"><strong>SYNTHETIC demonstration:</strong> invented samples and articles, with fixed "model" answers (some deliberately wrong, to show the checks). No AI model is called and nothing is billed.</p>
   {% endif %}
 
   {% if not rv %}
-    <p>One free search: NCBI finds publications linked to your samples, PubTator retrieves their text, and each article is checked for collection details. Sample identifiers are sent to NCBI. No AI is used in this step.</p>
+    <p>A free search: NCBI finds publications linked to your samples and PubTator retrieves their text. Sample identifiers are sent to NCBI; no AI is used.</p>
     <form method="post" action="{{ url_for('literature_find') }}">
       <input type="hidden" name="token" value="{{ lit.token }}">
       <button type="submit" class="big">Find and Check Publications</button>
@@ -94,7 +94,7 @@
       <p>{{ lit.plan|length }} article(s) may hold collection details. Claude reads only the passages listed below and proposes values with exact quotations, which are then checked against the article.</p>
       {% if lit.explanation and lit.provider_name %}<p class="help"><strong>Extraction engine:</strong> {{ lit.explanation }}</p>
       {% elif lit.explanation %}<p class="note">{{ lit.explanation }} The genomic analysis can run without it.</p>{% endif %}
-      {% if lit.batches|length > 1 %}<p class="note">More articles have usable evidence than one paid run may analyze ({{ lit.batch_size }} per run), so they are split into {{ lit.batches|length }} batches. Each batch is estimated and approved separately; the per-run and per-day spending limits stay in force. Proposals from earlier batches are kept.</p>{% endif %}
+      {% if lit.batches|length > 1 %}<p class="note">The articles are split into {{ lit.batches|length }} batches of up to {{ lit.batch_size }}. Each batch is estimated and approved separately within the per-run and per-day spending limits; earlier proposals are kept.</p>{% endif %}
       {% if lit.stage in ['found', 'analyzed', 'applied'] and lit.provider_name %}
         {% if lit.confirm and lit.estimate %}
           <div class="card warn">
@@ -221,7 +221,7 @@
       <p class="note">No individual-sequence distances were available, so no screening result was recomputed. Download the enriched metadata to rerun the full analysis with it.</p>
     {% endif %}
     {% if lit.applied.log %}
-      <p class="statement" id="stale-results"><strong>Not updated here:</strong> changes over time (longitudinal models and descriptive trends), cross-source collection periods, and the connected findings were calculated with the original dates and places. Only the date and distance screening above was recomputed (genetic distances are reused, so nothing is realigned). To update the other results, run the analysis again with the enriched metadata; the publication review before the analysis applies approved values to every step in one run.</p>
+      <p class="statement" id="stale-results"><strong>Not updated here:</strong> changes over time, cross-source collection periods, and the connected findings still use the original dates and places; only the date and distance screening above was recomputed. To update everything, run the publication review before the analysis.</p>
     {% endif %}
     <details><summary>Geographic precision before and after</summary>
       <div class="scroll"><table><thead><tr><th>Geographic precision</th><th>Samples before</th><th>Samples after</th></tr></thead>
@@ -265,7 +265,7 @@
             </ul>
           </div>
         {% endfor %}
-        <p class="help">A shared study (for example the same BioProject) is not evidence about a particular sample. A publication can support a sample's metadata only when it names that sample (by accession, isolate, BioSample, or a sample-to-site table) or the sample's own record links it, and it was not published before the sample was collected. A study's general location is never given to every sample.</p>
+        <p class="help">A publication supports a sample only if it names that sample (accession, isolate, BioSample, or a sample-to-site table) or the sample's record links it, and it was not published before collection. A shared study alone is not evidence about a sample.</p>
       {% endif %}
       {% if lit.publications %}
         <details>

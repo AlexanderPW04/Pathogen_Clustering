@@ -75,6 +75,7 @@ def figure_view(result, name, download_id):
         "name": name,
         "title": figure["title"],
         "caption": figure["caption"],
+        "details": figure.get("details", ""),
         "data_uri": "data:image/png;base64," + b64encode(figure["png"]).decode("ascii"),
         "filename": f"{name}.png",
         "download_id": download_id,
@@ -110,28 +111,22 @@ SECTION_SPRINTS = {
 }
 
 DEPTH_AWARE_LIMITATIONS = [
-    "Higher sequencing depth generally makes a frequency more precise; low depth means more sampling "
-    "uncertainty. Depth alone does not show that a variant call is correct.",
-    "The 95% Wilson interval reflects read sampling only (a binomial model). It does not include "
-    "sequencing or amplification errors, primer bias, mapping errors, or differences between wastewater "
-    "samples, so the real uncertainty is usually larger.",
-    "A high frequency does not show that a mutation spreads more easily.",
-    "Similar frequencies do not show that two mutations are on the same viral genome: short reads rarely "
-    "connect distant positions.",
+    "Depth sets how precise a frequency is, not whether the variant call is correct.",
+    "The 95% Wilson interval covers read sampling only, not sequencing or amplification error, primer bias, "
+    "mapping errors, or differences between samples, so the real uncertainty is usually larger.",
+    "A high frequency does not show that a mutation spreads more easily, and similar frequencies do not show "
+    "that two mutations share a genome.",
     "Observations without quality information (base quality, strand balance, caller test) remain limited.",
-    "Changes and slopes are descriptive, not statistical tests. They do not identify lineages, outbreaks, "
-    "or transmission. Mutation-frequency grouping is exploratory and kept in its own panel.",
+    "The first-to-last frequency changes are descriptive, not trend tests (the models are under Longitudinal "
+    "Monitoring); none identifies a lineage, outbreak, or transmission.",
 ]
 
 OVERDISPERSION_LIMITATIONS = [
-    "Overdispersion (rho) is estimated only from technical replicates of the same specimen. Different "
-    "dates, sites, or mutations are never used instead, because real biological differences would be "
-    "mistaken for sequencing noise.",
-    "Calibrated beta-binomial intervals cover read sampling plus library-to-library variation. They do "
-    "not correct primer bias shared by every library, mapping or reference errors, contamination, or "
-    "biological differences between samples, and one rho is assumed for every site of a library.",
-    "Hypothetical rho values are sensitivity scenarios: they show how the uncertainty would change, not "
-    "what it is. A calibration on synthetic data does not show that real wastewater libraries are calibrated.",
+    "Overdispersion (rho) is estimated only from technical replicates of one specimen, never from different "
+    "dates, sites, or mutations, which would mistake biological differences for sequencing noise.",
+    "Calibrated intervals add library-to-library variation only: not shared primer bias, mapping or reference "
+    "errors, contamination, or biological differences; one rho is assumed per library.",
+    "Hypothetical rho values are sensitivity scenarios, not estimates.",
 ]
 
 
@@ -281,7 +276,7 @@ def annotation_view(annotation, figures, tables, available, messages=()):
     references = "; ".join(f"{item['Reference_ID']} ({item['Organism']}"
                            + (f", segment {item['Segment']}" if item["Segment"] else "") + ")"
                            for item in annotation["references"])
-    view["source"] = (f"{annotation['format']} {annotation['source_file']}: {references}. "
+    view["source"] = (f"{annotation['format']} {annotation['source_file']}: {references}; "
                       f"{annotation['cds_supported']} of {annotation['cds']} coding regions passed the structure "
                       "and translation checks.")
     if annotation["agreement"]:
@@ -305,28 +300,30 @@ def annotation_view(annotation, figures, tables, available, messages=()):
         "Reference_ID", "Segment", "Gene", "CDS_ID", "Product", "Strand", "Parts_1_Based", "Codons", "Structure",
         "Status", "Status_Detail", "Verification"], limit=40,
         title="Annotated coding regions and their checks", filename="sprint5_annotation_sources.csv")
-    view["figures"] = figures
+    # The consequence bar above the figure already gives these counts, so the figure's sentence is not repeated.
+    view["figures"] = [{**item, "interpretation": ""} for item in figures]
     view["downloads"] = [name for name in ANNOTATION_DOWNLOADS if name in tables
                          and (available is None or name in available)]
     return view
 
 
 LONGITUDINAL_LIMITATIONS = [
-    "Pooled models estimate change in the proportion of reads carrying a mutation (VAF) at documented sampling "
-    "sites. VAF is not the share of infected people, and it is never averaged with individual-sequence "
-    "carrier proportions.",
-    "A change category is a statistical description of observed frequencies (Benjamini-Hochberg false discovery "
-    "rate 5% within each source). It is not a validated early-warning or outbreak signal: no reference event "
-    "was available to measure lead time or false-alert rates.",
-    "Only known values enter a model. When non-detections cannot be confirmed (no per-position depth or base "
-    "counts), the trend describes the samples in which the mutation was reported (labelled 'among known values').",
-    "The count model gives each site its own baseline and one shared slope; extra variation between sampling "
-    "events is absorbed by a residual overdispersion (Williams' rho), which is not the technical-replicate "
+    "Pooled VAF is the share of reads carrying a mutation, not the share of infected people; it is never "
+    "averaged with individual-sequence carrier proportions.",
+    "A change category describes observed frequencies (5% false discovery rate within each source). It is not a "
+    "validated early-warning or outbreak signal: no reference event was available to measure lead time.",
+    "Only known values enter a model. Without per-position depth or base counts, a trend describes the samples "
+    "that reported the mutation ('among known values').",
+    "Williams' residual rho absorbs extra variation between sampling events; it is not the technical-replicate "
     "calibration. Serial correlation between nearby dates is not modeled.",
-    "The mixed-effects growth curve (random site intercepts and slopes) is fitted only with five or more sites "
-    "that each have three or more dates; otherwise it is reported as not fitted.",
-    "Fitted curves are drawn only within the observed dates; nothing is extrapolated or interpolated.",
+    "Curves are drawn only within the observed dates; nothing is extrapolated or interpolated.",
 ]
+# Short versions of the estimands for the page (the full wording stays in longitudinal_model_results.csv).
+SHORT_ESTIMANDS = {
+    "pooled": "Change in the share of reads carrying each mutation (VAF) at each site; not infection prevalence.",
+    "individual": "Change in the share of callable individual sequences carrying each mutation; not prevalence, "
+                  "and not comparable with pooled VAF.",
+}
 
 
 def longitudinal_view(result, download_id, tables):
@@ -355,7 +352,7 @@ def longitudinal_view(result, download_id, tables):
                                    "longitudinal_model_diagnostics.csv", "longitudinal_trajectories.csv",
                                    "longitudinal_individual_carriers.csv"] if name in tables]
     return {
-        "pooled": info.get("pooled"), "individual": info.get("individual"), "estimands": info["estimands"],
+        "pooled": info.get("pooled"), "individual": info.get("individual"), "estimands": SHORT_ESTIMANDS,
         "selector": selector, "estimates": figure_view(result, "longitudinal_estimates", download_id),
         "table": table_view(fitted.sort_values(["Q_Value_BH", "Variant_Key"]) if fitted is not None else None,
                             columns=columns, limit=15, expand=35, title="Modeled mutations",
@@ -387,7 +384,11 @@ def analysis_mode(result):
 
 
 def major_findings(result):
-    """Short plain-language findings built from the actual summary values."""
+    """Short plain-language findings built from the actual summary values.
+
+    The PDF report lists all of them; the results page drops those its headline counts, connected findings, or
+    limitations already state (`result_availability.distinct_findings`).
+    """
 
     summary = result["summary"]
     findings = []
@@ -407,15 +408,16 @@ def major_findings(result):
         findings.append(f"Population structure: {summary['population_method']}.")
     aware = result.get("depth_aware")
     if aware is not None:
-        findings.append(f"{aware['with_interval']:,} of {aware['observations_counted']:,} pooled observations have "
-                        "a read-sampling uncertainty interval; "
-                        f"{aware['eligible_series']:,} mutation-site series have known frequencies on two or "
-                        "more dates.")
+        missing = aware["observations_counted"] - aware["with_interval"]
+        findings.append(f"{missing:,} of {aware['observations_counted']:,} pooled observations lack the read counts "
+                        "needed for an uncertainty interval." if missing else
+                        f"All {aware['observations_counted']:,} pooled observations have a read-sampling "
+                        "uncertainty interval.")
         phase2 = aware.get("uncertainty")
         if phase2:
             findings.append(
-                f"Additional sequencing variation was estimated from repeated measurements (technical replicates) "
-                f"of {phase2['calibrated_specimens']} specimen(s), giving {phase2['calibrated_observations']} "
+                f"Additional sequencing variation was estimated from technical replicates of "
+                f"{phase2['calibrated_specimens']} specimen(s), giving {phase2['calibrated_observations']} "
                 "calibrated intervals."
                 if phase2["calibrated_specimens"] else
                 "Additional sequencing variation could not be estimated because repeated sequencing measurements "

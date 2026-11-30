@@ -130,9 +130,9 @@ class ResultsDashboardTest(unittest.TestCase):
         self.assertNotIn("Sample Relationships", page)
         self.assertNotIn("Cross-Source Variant Evidence", page)
         self.assertNotIn("Variants carried by individual sequences", page)
-        # One short line instead of empty Sprint 2 sections.
-        self.assertIn("Individual-sequence and cross-source analyses", text_of(page))
-        self.assertIn("Not part of this analysis", page)
+        # No line for the source that was not uploaded: it is not part of the selected analysis.
+        self.assertNotIn("Individual-sequence and cross-source analyses", text_of(page))
+        self.assertNotIn("Not part of this analysis", page)
 
     def test_individual_only_hides_pooled_and_sprint5_panels(self):
         page = self.pages["individual"]
@@ -143,7 +143,7 @@ class ResultsDashboardTest(unittest.TestCase):
         for panel in ['id="sequencing-uncertainty"', 'id="mutation-annotation"', 'id="mutation-frequency-groups"']:
             self.assertNotIn(panel, page)
         self.assertIn("Potential clusters:</strong>", section(page, "relationships"))
-        self.assertIn("Pooled-sequencing and cross-source analyses", text_of(page))
+        self.assertNotIn("Pooled-sequencing and cross-source analyses", text_of(page))
 
     def test_combined_puts_cross_source_evidence_first_after_the_overview(self):
         page = self.pages["combined"]
@@ -165,7 +165,7 @@ class ResultsDashboardTest(unittest.TestCase):
 
     def test_missing_coverage_replaces_the_empty_coverage_chart_with_a_sentence(self):
         page = self.pages["pooled"]
-        self.assertIn("Genome-wide coverage was not supplied, so coverage percentages could not be calculated.",
+        self.assertIn("Genome coverage was not supplied; read depth at the reported variants is shown instead.",
                       section(page, "quality"))
         self.assertNotIn("Sequencing quality by source", images(page))
         self.assertIn("Read-depth distribution", images(page))  # depth at the reported variants stays
@@ -174,7 +174,7 @@ class ResultsDashboardTest(unittest.TestCase):
     def test_named_places_without_coordinates_get_a_summary_not_a_blank_map(self):
         page = self.pages["pooled"]
         self.assertNotIn("Geographic precision", images(page))
-        self.assertIn("no map or coordinate plot is drawn", section(page, "temporal"))
+        self.assertIn("no map or kilometer distances are shown", section(page, "temporal"))
         self.assertIn("Named place or site, no coordinates:", section(page, "temporal"))
         # Coordinates in the individual metadata: the geography chart is shown.
         self.assertIn("Geographic precision", images(self.pages["combined"]))
@@ -201,14 +201,14 @@ class ResultsDashboardTest(unittest.TestCase):
 
     def test_mutation_table_is_collapsed_and_the_full_csv_is_offered(self):
         page = self.pages["annotated"]
-        self.assertRegex(page, r"<summary>Detailed mutation table \(first \d+ of \d+ mutations; the CSV has every row\)")
+        self.assertRegex(page, r"<summary>Mutation table \([\d,]+ mutations\)</summary>")
         annotated = pd.read_csv(io.BytesIO(self.download(page, "sprint5_annotated_mutations.csv")))
         self.assertGreater(len(annotated), 0)
 
     def test_hypothetical_rho_scenarios_are_behind_a_labelled_disclosure(self):
         quality = section(self.pages["pooled"], "quality")
         self.assertIn("Not calibrated", quality)
-        self.assertIn("<summary>Model comparison and hypothetical overdispersion scenarios</summary>", quality)
+        self.assertIn("<summary>Model comparison and hypothetical scenarios</summary>", quality)
 
     # --- every figure and file stays available ---------------------------------------------------
 
@@ -220,7 +220,7 @@ class ResultsDashboardTest(unittest.TestCase):
             hidden = figures - shown
             for figure in hidden:
                 self.assertRegex(downloads, rf"{figure}\.png\" title=\"{figure}\.png\">[^<]*</a> "
-                                            rf"<span class=\"help inline-help\">\(chart not shown",
+                                            rf"<span class=\"help inline-help\">\(not shown on this page\)",
                                  f"{name}: {figure}")
 
     def test_downloads_are_grouped_once_and_include_the_reports(self):

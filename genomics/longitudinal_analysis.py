@@ -609,7 +609,8 @@ def run_longitudinal_analysis(result, add_figure, note):
                            figures.caption(row, band),
                            lambda key=key, entry=entry, band=band, label=label: figures.pooled_trajectory_figure(
                                observations[observations["Variant_Key"].eq(key)], curves[curves["Variant_Key"].eq(key)],
-                               entry["mixed"], band, label))
+                               entry["mixed"], band, label),
+                           details=figures.caption_details(band))
                 summary["selector"].append({"figure": name, "label": label, "source": "Pooled samples",
                                             "category": row["Change_Category"]})
             summary["pooled"]["bands_time_limited"] = time_limited
@@ -621,10 +622,9 @@ def run_longitudinal_analysis(result, add_figure, note):
                 summary["messages"].insert(0, summary["band_note"])
             if summary["pooled"]["fitted"]:
                 add_figure(result, "longitudinal_estimates", "Estimated change per mutation",
-                           f"Slope with 95% confidence interval for up to {ESTIMATE_FIGURE_LIMIT} modeled mutations "
-                           "with the most repeated observations (selected by data quantity, not by effect size). "
-                           "Colors use Benjamini-Hochberg adjusted p-values across all "
-                           f"{summary['pooled']['tests']} pooled slope tests.",
+                           f"Up to {ESTIMATE_FIGURE_LIMIT} modeled mutations with the most data; colors use "
+                           f"Benjamini-Hochberg adjusted p-values across all {summary['pooled']['tests']} pooled "
+                           "slope tests.",
                            lambda: figures.estimate_figure(results, ESTIMATE_FIGURE_LIMIT))
 
     if individual is not None:
@@ -653,10 +653,8 @@ def run_longitudinal_analysis(result, add_figure, note):
                 row = results[results["Variant_Key"].eq(key)].iloc[0].to_dict()
                 label = key.split(":", 1)[1]
                 add_figure(result, name, f"Carrier proportion over time: {label}",
-                           "Each point is the share of callable individual sequences collected on that date that "
-                           "carry the mutation (bars: 95% Wilson interval; n under each point). The line is the "
-                           "fitted carrier proportion within the observed dates. This is not pooled VAF and not "
-                           "infection prevalence.",
+                           "Share of callable sequences carrying the mutation on each date (95% Wilson bars; n under "
+                           "each point), with the fitted proportion. Not pooled VAF and not infection prevalence.",
                            lambda key=key, label=label, curves=curves: figures.individual_trajectory_figure(
                                counts[counts["Variant_Key"].eq(key)], curves[curves["Variant_Key"].eq(key)], label))
                 summary["selector"].append({"figure": name, "label": label, "source": "Individual sequences",

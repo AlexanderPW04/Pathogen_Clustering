@@ -45,14 +45,10 @@ from genomics.snv_consequences import (
 )
 
 
-SECTION_TITLE = "Mutation Annotation and Protein Consequences"
-EXPLANATION = ("This panel shows where each observed mutation lies in the pathogen genome, which annotated gene or "
-               "coding region it affects, and whether that single nucleotide change is predicted to change the "
-               "encoded amino acid. Predictions come from the uploaded reference annotation, and each one is "
-               "shown with the strength of its sequencing evidence.")
-MISSING_ANNOTATION = ("No genome annotation (GenBank or GFF3) was uploaded, so coding consequences cannot be "
-                      "determined. Every other analysis ran normally. To add this panel, upload the annotation "
-                      "that matches the reference used for variant calling (for SARS-CoV-2, NCBI NC_045512.2).")
+SECTION_TITLE = "Genes and predicted protein changes"
+EXPLANATION = "Shows affected genes and predicted protein changes."
+MISSING_ANNOTATION = ("Protein effects unavailable. Upload a GenBank or GFF3 annotation matching your reference "
+                      "genome.")
 LIMITATIONS = [
     "Predicted consequences describe the change in the encoded amino acid only. A synonymous change can still "
     "have biological effects (for example on RNA structure or codon usage), and a missense change does not by "
@@ -336,16 +332,16 @@ def run_mutation_annotation(result, annotation_path, reference, pooled, individu
         cds_rows = [cds for cds in annotation["cds"] if cds["Reference_ID"] == main]
         length = annotation["records"][main]["Length"]
         other = sorted(set(plotted["Reference_ID"]) - {main})
-        add_figure(result, "mutation_annotation_overview", "Where the mutations fall and what they are predicted "
-                   "to change",
-                   f"Top: each distinct SNV at its position on {main} (one row per predicted category), over the "
-                   "annotated coding regions. Bottom: SNVs per coding region by predicted consequence; a base in "
-                   "two overlapping coding regions is counted in both. Predictions describe sequence changes only."
+        add_figure(result, "mutation_annotation_overview", "Mutation positions and predicted consequences",
+                   f"Top: each distinct SNV on {main} by predicted category. Bottom: SNVs per coding region."
                    + (" Other annotated references (" + ", ".join(other) + ") are in the tables only."
                       if other else ""),
                    lambda: figures.mutation_annotation_figure(plotted[plotted["Reference_ID"].eq(main)],
                                                               summary[summary["Reference_ID"].eq(main)],
-                                                              cds_rows, length))
+                                                              cds_rows, length),
+                   details="Top: one row per predicted category, over the annotated coding regions. Bottom: a base "
+                           "in two overlapping coding regions is counted in both. Predictions describe sequence "
+                           "changes only.")
         figure_name = "mutation_annotation_overview"
 
     columns = ["Variant_Key", "Genes", "Mature_Peptides", "Nucleotide_Change", "Amino_Acid_Changes",

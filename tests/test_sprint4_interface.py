@@ -260,7 +260,7 @@ class WorkflowTest(unittest.TestCase):
             token = re.search(r'name="token" value="([^"]+)"', page[page.index('id="literature"'):]).group(1)
             result = self.post("/enrich/run", {"token": token, "skip": "1"})
         self.assertIn("Pairwise comparisons:</strong> 2", result)
-        self.assertIn("Sample information (publication review before the analysis): 10 accession records searched. No supported location improvements.",
+        self.assertIn("Sample information from publications: 10 accession records searched. No supported location improvements.",
                       text(result).replace("  ", " "))
         self.assertIn("Original metadata unchanged.", text(result))
 

@@ -127,7 +127,10 @@ def report_summary(result, findings):
         "canonical": result.get("canonical"),
         "reference": result["summary"].get("reference"),
         "analyses": result.get("analyses", []),
-        "figures": {name: {"title": figure["title"], "caption": figure.get("caption", "")}
+        # The report has room for the method detail that the website keeps under "About this chart".
+        "figures": {name: {"title": figure["title"],
+                           "caption": " ".join(part for part in (figure.get("caption", ""), figure.get("details", ""))
+                                               if part)}
                     for name, figure in result["figures"].items()},
         # The same availability record the results page uses: title, headline counts, limitations,
         # and which figures are shown first, so the report and the website agree.

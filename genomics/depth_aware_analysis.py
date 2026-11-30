@@ -193,33 +193,31 @@ def run_depth_aware_analysis(result, pooled, matrix, reference, settings, add_fi
     chosen = choose_series(summary, TIME_SERIES_PANELS) if not summary.empty else []
 
     add_figure(result, "depth_dependence", "Same frequency, different sequencing depth",
-               "An illustration with exact counts, not uploaded data: each row is a VAF of 0.20 "
-               "observed with a different number of reads. The 95% Wilson interval narrows as depth "
-               "grows. It reflects read sampling only, not sequencing or amplification error.",
+               "Illustration, not uploaded data: a VAF of 0.20 at different read depths. The 95% Wilson "
+               "interval narrows as depth grows (read sampling only).",
                lambda: figures.depth_dependence_figure(demonstration))
     counted = evidence[evidence["Counted_Once"]]
     with_interval = counted["Wilson_Lower"].notna()
     if with_interval.any():
         approximate = counted.loc[with_interval, "Interval_Status"].str.startswith("Approximate").any()
         add_figure(result, "vaf_depth", "Sequencing depth and frequency uncertainty",
-                   "Each point is one observation with a read-count interval. Low-depth observations have "
-                   "wide intervals and should not carry the same weight as high-depth ones; depth alone "
-                   "does not show that a variant call is correct."
-                   + (" Counts here are reconstructed from reported frequencies, so widths are approximate."
+                   "Low-depth observations have wide intervals; depth alone does not show a call is correct."
+                   + (" Counts are reconstructed from reported frequencies, so widths are approximate."
                       if approximate else ""),
                    lambda: figures.vaf_depth_figure(counted, settings["min_variant_depth"]))
     if chosen:
         gaps = unknown_dates(matrix, chosen)
         add_figure(result, "vaf_time_series", "Mutation frequencies over time with uncertainty",
-                   f"Up to {TIME_SERIES_PANELS} mutation-site series with the most dated known values "
-                   "(then the most intervals and the largest change); every series is in "
-                   "sprint5_temporal_summary.csv. Bars are 95% read-sampling intervals"
-                   + (" (approximate: counts reconstructed from reported frequencies)"
+                   "Bars are 95% read-sampling intervals"
+                   + (" (approximate: counts reconstructed from frequencies)"
                       if details.get("used") and details.get("unique") else "")
-                   + ". Gray crosses are samples with no known value; they are not zeros."
-                   + (" Wide pale bands are calibrated beta-binomial intervals, shown only for samples with "
-                      "technical replicates." if rho_for_sample else ""),
-                   lambda: figures.vaf_time_series_figure(points, gaps, chosen))
+                   + ". Gray crosses have no known value; they are not zeros."
+                   + (" Wide pale bands are calibrated beta-binomial intervals (samples with technical "
+                      "replicates only)." if rho_for_sample else ""),
+                   lambda: figures.vaf_time_series_figure(points, gaps, chosen),
+                   details=f"Up to {TIME_SERIES_PANELS} mutation-site series with the most dated known values (then "
+                           "the most intervals and the largest change); every series is in "
+                           "sprint5_temporal_summary.csv.")
     elif included_samples["Collection_Date"].notna().any():
         note("depth_aware", "No mutation has known values on two or more dates at one site, so no time "
                             "series is drawn.")
@@ -230,10 +228,9 @@ def run_depth_aware_analysis(result, pooled, matrix, reference, settings, add_fi
         hypothetical = [rho for rho, source in uncertainty["scenarios"] if source == HYPOTHETICAL_SOURCE]
         reference_rho = (0.02 if 0.02 in hypothetical else (hypothetical[0] if hypothetical else None))
         add_figure(result, "uncertainty_models", "Binomial versus beta-binomial interval width",
-                   "Left: the 95% interval width at a frequency of 0.20. The binomial (Wilson) interval keeps "
-                   "narrowing with depth; with library-to-library variation (rho > 0) it cannot fall below a "
-                   "floor set by rho. Right: each uploaded observation's binomial width against its "
-                   "overdispersion-aware width"
+                   "Left: 95% interval width at a frequency of 0.20; with library variation (rho > 0) it "
+                   "stops narrowing at a floor. Right: each observation's binomial versus overdispersion-aware "
+                   "width"
                    + ((" (" + "; ".join(
                        (["blue: calibrated from technical replicates"] if calibrated_rhos else [])
                        + ([f"gray: hypothetical rho {reference_rho:g}, not an estimate"]
@@ -244,10 +241,9 @@ def run_depth_aware_analysis(result, pooled, matrix, reference, settings, add_fi
                                                              reference_rho))
     if len(uncertainty["sites"]) and uncertainty["sites"]["Used"].any():
         add_figure(result, "replicate_concordance", "Technical replicate agreement (overdispersion calibration)",
-                   "Each point is one allele measured in two separately prepared libraries of the same specimen "
-                   "(sites with depth above 100 in both and mean frequency 1% to 90%). Spread around the dotted "
-                   "line beyond what read counts explain is the overdispersion rho; the range is a site "
-                   "bootstrap. Biological differences between specimens or dates are not part of this estimate.",
+                   "Each point is one allele in two libraries of the same specimen; spread beyond read counts "
+                   "is the overdispersion rho (range: site bootstrap). Sites: depth above 100 in both, mean "
+                   "frequency 1% to 90%.",
                    lambda: figures.replicate_concordance_figure(uncertainty["sites"], uncertainty["calibration"]))
 
     # Phase 3: exploratory mutation-frequency groups (optional; never changes the results above).

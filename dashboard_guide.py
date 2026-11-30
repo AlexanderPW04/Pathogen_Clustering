@@ -238,7 +238,7 @@ FIGURE_GUIDE = {
                 "the amount of repeated data, not by the size of the change.",
         "colors": "Color = change category after the Benjamini-Hochberg correction across every pooled slope test "
                   "(gray = no supported change).",
-        "origin": "Project addition (growth-curve method adapted from Stegmann et al. 2020)",
+        "origin": "Project addition (adapted from Stegmann et al. 2020)",
         "limitation": "A statistical change in observed VAF, not infection prevalence and not a validated "
                       "early-warning signal.",
     },
@@ -249,12 +249,9 @@ POOLED_TRAJECTORY_GUIDE = {
                 "growth curve where the data support one.",
     "axes": "Horizontal axis: actual collection date. Vertical axis: VAF in percent (the axis range is printed in "
             "the label).",
-    "colors": "One color per site. Markers = observations with 95% Wilson read-sampling bars; thin lines with "
-              "shaded bands = fitted site trajectories and 95% confidence bands; the dark line, when present, is "
-              "the mixed-effects mean with a site bootstrap band; gray crosses = no known value.",
-    "origin": "Project addition (growth-curve method adapted from Stegmann et al. 2020)",
-    "limitation": "Fitted lines are drawn only within the observed dates and only where a model was estimated; "
-                  "Wilson bars cover read sampling only, the bands cover the fitted mean, not future samples.",
+    "colors": "One color per site; markers, lines, and bands are explained under Method details.",
+    "origin": "Project addition (adapted from Stegmann et al. 2020)",
+    "limitation": "Wilson bars cover read sampling only; bands cover the fitted mean, not future samples.",
 }
 INDIVIDUAL_TRAJECTORY_GUIDE = {
     "measures": "The share of callable individual sequences carrying one mutation on each collection date.",
@@ -299,16 +296,20 @@ def interpretation(result, name):
     if name in {"cross_source", "evidence_matrix"} and result.get("comparison") is not None:
         counts = summary.get("category_counts", {})
         total = sum(counts.values())
-        return (f"{summary.get('shared_variants', 0)} of {total} variants were observed in both sources; "
-                "the rest are source-specific, unresolved, or incomparable.")
+        return (f"{summary.get('shared_variants', 0)} of {total} variants were seen in both sources; the rest are "
+                "source-specific, unresolved, or incomparable.")
     if name == "genome_positions" and "variant_positions.csv" in tables:
         positions = tables["variant_positions.csv"]
         if positions.empty:
             return ""
         top = positions.sort_values(["Pooled_Samples", "Individual_Carriers"], ascending=False).iloc[0]
-        return (f"{len(positions)} distinct variants; the most widespread is {top['Ref']}>{top['Alt']} at "
-                f"position {top['Position']} ({count(top['Pooled_Samples'])} pooled samples, "
-                f"{count(top['Individual_Carriers'])} individual sequences).")
+        pooled, carriers = count(top["Pooled_Samples"]), count(top["Individual_Carriers"])
+        where = [text for value, text in ((pooled, f"{pooled:,} pooled sample{'s' if pooled != 1 else ''}"),
+                                          (carriers, f"{carriers:,} individual sequence{'s' if carriers != 1 else ''}"))
+                 if value]
+        # "Most widely reported" counts samples; it is not the highest mutation frequency.
+        return (f"{len(positions):,} distinct variants. {top['Ref']}>{top['Alt']} at position {top['Position']} was "
+                f"the most widely reported, appearing in {' and '.join(where) or 'no samples'}.")
     if name == "trajectories" and "temporal_trends.csv" in tables:
         trends = tables["temporal_trends.csv"]
         changes = trends["Change_In_Callable_Frequency"].dropna()
@@ -321,15 +322,10 @@ def interpretation(result, name):
     if name in {"quality", "qc_outcomes"} and "pooled_samples_included" in summary:
         return (f"{summary['pooled_samples_included']} of {summary['pooled_samples']} pooled samples and "
                 f"{summary.get('pooled_records_included', '—')} of {summary.get('pooled_records', '—')} "
-                "pooled variant records were kept after quality control.")
+                "pooled variant records passed quality control.")
     if name == "callable_positions" and "individual_mapped" in summary:
         return (f"{summary['individual_mapped']} of {summary['individual_samples']} individual sequences "
                 "were mapped to the reference.")
-    if name == "pcoa" and result.get("population") and result["population"].get("available"):
-        explained = result["population"]["pcoa"]["explained"]
-        if len(explained) >= 2:
-            return (f"Axes 1 and 2 summarize {explained[0] * 100:.1f}% and {explained[1] * 100:.1f}% of the "
-                    f"positive eigenvalues for {len(result['population']['coordinates'])} pooled samples.")
     if name == "genetic_distances" and "pairwise_distances.csv" in tables:
         pairs = tables["pairwise_distances.csv"]["P_Distance"].dropna()
         if not pairs.empty:
@@ -348,7 +344,7 @@ def interpretation(result, name):
             unknown = total - int(status.get("Variant observed", 0)) - int(
                 status.get("Adequate depth; variant not reported", 0))
             return (f"Of {total} sample-variant cells, {int(status.get('Variant observed', 0))} have a reported "
-                    f"frequency and {unknown} are low, unknown, or excluded coverage (not zeros).")
+                    f"frequency; {unknown} have low, unknown, or excluded coverage (not zeros).")
     annotation = result.get("annotation") or {}
     if name == "mutation_annotation_overview" and annotation.get("available"):
         return (f"Of {annotation['evaluated']} distinct SNVs, {annotation['missense']} are predicted missense, "

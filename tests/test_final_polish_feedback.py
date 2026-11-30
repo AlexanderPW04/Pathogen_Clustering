@@ -85,7 +85,7 @@ class ReportDownloadTest(unittest.TestCase):
         self.assertIn('id="working"', page)
         self.assertIn("Processing genomic data. Large sequencing datasets may take several minutes.", page)
         self.assertNotIn("up to two minutes", page)
-        self.assertIn("No progress percentage is shown", page)
+        self.assertIn("no progress percentage is available", page)
         template = (app_module.Path(app_module.__file__).parent / "templates" / "_review_import.html").read_text(
             encoding="utf-8")
         self.assertIn("data-no-busy", template)  # the profile download leaves the page usable

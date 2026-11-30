@@ -67,10 +67,10 @@ class GuidedWorkflowTest(unittest.TestCase):
         result = self.run_reviewed(token)
         self.assertIn("Cross-Source Evidence</h2>", result)
         self.assertIn("2 variants observed in both sources", result)
-        self.assertIn("How the two sources were connected", result)
+        self.assertIn("How the sources were connected", result)
         self.assertIn("Variant-overlap matrix across both sources", result)
         self.assertIn("Potential clusters:</strong>", result)  # Sprint 2 kept
-        self.assertIn("Analyses predicted in Step 2", result)
+        self.assertIn("Analyses predicted at review", result)
 
     def test_compressed_uploads_are_recognized(self):
         fasta = gzip.compress((EXAMPLE / "synthetic_individual_sequences.fasta").read_bytes())
@@ -117,7 +117,7 @@ class GuidedWorkflowTest(unittest.TestCase):
         result = self.run_reviewed(token)
         self.assertIn("3 pooled samples analyzed", result)
         self.assertIn("VCF (single-nucleotide entries converted", result)
-        self.assertIn("Individual-sequence and cross-source analyses", result)
+        self.assertNotIn("Individual-sequence and cross-source analyses", result)
         self.assertNotIn('id="relationships"', result)  # no empty Sprint 2 section
 
     def test_different_reference_label_is_never_forced_together(self):

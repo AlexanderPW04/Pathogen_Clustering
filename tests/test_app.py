@@ -152,8 +152,8 @@ class FlaskInterfaceTest(unittest.TestCase):
         self.assertIn("Pairwise comparisons:</strong> 1", page)
         self.assertIn("Strict related pairs:</strong> 1", page)
         self.assertNotIn("Synthetic example analysis", page)
-        self.assertIn("MAFFT aligns sequences", page)
-        self.assertIn("GeoNames may estimate them", page)
+        self.assertIn("MAFFT aligns individual or consensus sequences", page)
+        self.assertIn("GeoNames may estimate approximate coordinates", page)
 
     def test_missing_geonames_username_is_shown_on_page(self) -> None:
         metadata = pd.DataFrame(

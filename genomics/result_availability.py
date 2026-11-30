@@ -13,10 +13,8 @@ The result must stay JSON-serializable because the PDF report reads it back
 from ``analysis_summary.json``.
 """
 
-COVERAGE_MISSING = ("Genome-wide coverage was not supplied, so coverage percentages could not be calculated. "
-                    "Read depth at the reported variants is still shown.")
-NO_COORDINATES = ("Every located sample has a place or site name but no coordinates, so no map or "
-                  "coordinate plot is drawn and no kilometer distances are calculated.")
+COVERAGE_MISSING = "Genome coverage was not supplied; read depth at the reported variants is shown instead."
+NO_COORDINATES = "Samples have place or site names but no coordinates, so no map or kilometer distances are shown."
 NO_LOCATIONS = "No sample has a collection location, so no geographic chart is drawn."
 PRECISE = ["Source-provided coordinates", "Approximate (GeoNames place)"]
 
@@ -184,34 +182,69 @@ def key_metrics(result, available):
 
 
 def headline_limitations(result, available, mode):
-    """The few limitations a reader must see first; each section keeps its full list."""
+    """The few limitations a reader must see first, one short line each; `limitation_details` explains them."""
 
     items = []
-    if mode != "individual" and not available["coverage"]:
-        items.append("Genome-wide coverage unavailable: coverage percentages and the paper's >90% coverage "
-                     "filter could not be checked.")
-    if mode != "individual" and not available["position_depth"]:
-        items.append("Without per-position depth, a mutation missing from a pooled sample is unknown, not zero.")
+    pooled = mode != "individual" and available["pooled"]
+    if pooled and not available["coverage"] and not available["position_depth"]:
+        items.append("Genome coverage is unknown; unreported mutations are unknown, not 0%.")
+    elif pooled and not available["coverage"]:
+        items.append("Genome coverage is unknown, so the paper's >90% coverage filter was not checked.")
+    elif pooled and not available["position_depth"]:
+        items.append("Unreported mutations are unknown, not 0%: no per-position depth was supplied.")
+    aware = result.get("depth_aware")
+    if aware is not None:
+        approximate = bool(aware["reconstructed_counts"])
+        if not available["calibrated"]:
+            items.append("Uncertainty intervals are approximate and cover read sampling only." if approximate
+                         else "Uncertainty intervals cover read sampling only.")
+        elif approximate:
+            items.append("Uncertainty intervals are approximate: read counts were reconstructed.")
+    exploratory_population = available["population"] and not available["population_paper_method"]
+    if exploratory_population and available["grouping"]:
+        items.append("Population patterns are exploratory; mutation-frequency grouping did not pass validation.")
+    elif exploratory_population:
+        items.append("Population patterns are exploratory (not the paper's method).")
+    elif available["grouping"]:
+        items.append("Mutation-frequency grouping is experimental and did not pass validation.")
+    distance = next((row for row in result.get("analyses", []) if row["Analysis"] == "Geographic-distance screening"), None)
+    if distance is not None and distance["Status"] != "Completed":
+        items.append("Distance screening was limited: some locations are too broad or missing.")
+    if individual_upload_failed(result):
+        items.insert(0, "The uploaded individual sequences could not be compared, so no individual-sequence or "
+                        "cross-source results are shown.")
+    items.append("Results do not confirm transmission, outbreaks, or lineages.")
+    return items
+
+
+def limitation_details(result, available, mode):
+    """The longer explanation behind each headline limitation (shown under "Methods and limitations")."""
+
+    items = []
+    pooled = mode != "individual" and available["pooled"]
+    if pooled and not available["coverage"]:
+        items.append("Genome-wide coverage was not supplied, so coverage percentages and the paper's >90% "
+                     "coverage filter could not be checked.")
+    if pooled and not available["position_depth"]:
+        items.append("Without per-position depth or base counts, a mutation missing from a pooled sample is "
+                     "unknown, not a verified 0%.")
     aware = result.get("depth_aware")
     if aware is not None:
         if not available["calibrated"]:
             items.append("Additional sequencing uncertainty could not be estimated because repeated sequencing "
-                         "measurements were not provided; intervals reflect read sampling only.")
+                         "measurements (technical replicates) were not provided.")
         if aware["reconstructed_counts"]:
             items.append("Alternative read counts were reconstructed from frequency x depth, so intervals are "
                          "approximate.")
-    if available["grouping"]:
-        items.append("Mutation-frequency grouping remains experimental and did not meet its validation criteria.")
     if available["population"] and not available["population_paper_method"]:
-        items.append("Population structure uses an exploratory Jaccard PCoA, not the paper's Yue–Clayton method.")
+        items.append("Population structure uses an exploratory Jaccard PCoA of reported mutation sets, not the "
+                     "paper's Yue–Clayton method (which needs per-position A/C/G/T counts).")
+    if available["grouping"]:
+        items.append("Mutation-frequency grouping did not meet its predefined validation criteria; groups are "
+                     "never lineages.")
     distance = next((row for row in result.get("analyses", []) if row["Analysis"] == "Geographic-distance screening"), None)
     if distance is not None and distance["Status"] != "Completed":
-        items.append(f"Distance screening was limited because locations are too broad or missing: "
-                     f"{distance['Detail']}.")
-    if individual_upload_failed(result):
-        items.insert(0, "The uploaded individual sequences could not be compared, so no individual-sequence or "
-                        "cross-source results are shown.")
-    items.append("Results are screening signals; they do not confirm transmission, an outbreak, or a lineage.")
+        items.append(f"Distance screening: {distance['Detail']}.")
     return items
 
 
@@ -222,8 +255,32 @@ def individual_upload_failed(result):
     return "fasta" in labels and result.get("individual") is None and "pairwise_distances.csv" not in result["tables"]
 
 
+# How to enable an analysis that did not run (by the start of its name), when an upload can fix it.
+ENABLE_HINTS = {
+    "Paper coverage filter": "Add genome coverage at 10x to the pooled metadata.",
+    "Depth-versus-SNV regression": "Add mean genome depth for at least three pooled samples.",
+    "Overdispersion calibration": "Add technical replicates: the same Specimen_ID with distinct Library_IDs.",
+    "Coverage-aware non-detection": "Upload per-position depth or A/C/G/T base counts.",
+    "Mutation annotation": "Upload a GenBank or GFF3 annotation matching your reference genome.",
+    "Reference-coordinate variant profiles": "Upload the reference genome FASTA.",
+    "Pooled reference verification": "Upload the reference genome FASTA named in the variant table.",
+    "Temporal frequency trends": "Add collection dates.",
+    "Temporal screening of sequence pairs": "Add collection dates.",
+    "Geographic-distance screening": "Add coordinates or city-level locations.",
+    "Population structure": "Upload per-position A/C/G/T base counts.",
+}
+
+
+def enable_hint(name):
+    return next((hint for prefix, hint in ENABLE_HINTS.items() if name.startswith(prefix)), "")
+
+
 def unavailable_analyses(result, mode, suppressed):
-    """Short list of analyses that were skipped or limited, with the recorded reason."""
+    """Short list of analyses that were skipped or limited, with the recorded reason and how to enable them.
+
+    Analyses for an evidence source that was not uploaded, or that were switched off, are left out: they are
+    not part of the selected analysis (they stay in analysis_status.csv and the provenance table).
+    """
 
     rows = []
     for row in result.get("analyses", []):
@@ -235,21 +292,18 @@ def unavailable_analyses(result, mode, suppressed):
         if mode == "individual" and name.startswith(POOLED_ONLY):
             continue
         if mode in {"pooled", "individual"} and name.startswith("Cross-source"):
-            continue  # needs both sources; covered by the "not part of this analysis" line below
-        rows.append({"Analysis": name, "Status": row["Status"], "Reason": row["Detail"]})
-    if mode == "pooled" and individual_upload_failed(result):
+            continue  # needs both sources, which were not part of this analysis
+        if str(row["Detail"]).startswith(("Switched off in settings", "No hypothetical")):
+            continue
+        rows.append({"Analysis": name, "Status": row["Status"], "Reason": row["Detail"],
+                     "Enable": enable_hint(name)})
+    if individual_upload_failed(result):
         rows.append({"Analysis": "Individual-sequence and cross-source analyses", "Status": "Could not run",
-                     "Reason": "Individual sequences were uploaded, but the sequence comparison did not complete "
-                               "(see the message at the top of the page); only the pooled results are shown."})
-    elif mode == "pooled":
-        rows.append({"Analysis": "Individual-sequence and cross-source analyses",
-                     "Status": "Not part of this analysis", "Reason": "No individual sequences were uploaded."})
-    elif mode == "individual":
-        rows.append({"Analysis": "Pooled-sequencing and cross-source analyses",
-                     "Status": "Not part of this analysis", "Reason": "No processed pooled SNV table was uploaded."})
+                     "Reason": "The sequence comparison did not complete (see the message at the top of the page).",
+                     "Enable": ""})
     titles = {name: figure["title"] for name, figure in result["figures"].items()}
     for name, reason in suppressed.items():
-        rows.append({"Analysis": titles.get(name, name), "Status": "Chart not shown", "Reason": reason})
+        rows.append({"Analysis": titles.get(name, name), "Status": "Chart not shown", "Reason": reason, "Enable": ""})
     return rows
 
 
@@ -290,12 +344,17 @@ def denominators(result):
 
 
 def distinct_findings(findings):
-    """Main findings without the sample counts and date range that the headline counts already state."""
+    """Main findings the overview does not already state elsewhere.
 
-    # The "not estimated" uncertainty finding is stated once, under the important limitations.
+    Left out: sample counts and the date range (headline counts), the uncertainty-calibration status and the
+    population method (important limitations and Advanced Analysis), the cross-source category counts (the
+    connected findings and Cross-Source Evidence), and a complete set of uncertainty intervals (nothing to act on).
+    """
+
     return [text for text in findings
             if " records were analyzed;" not in text and not text.startswith("Collection dates run from")
-            and not text.startswith("Additional sequencing variation could not be estimated")]
+            and not text.startswith(("Additional sequencing variation could not", "Population structure:", "All "))
+            and " were observed in both sources" not in text]
 
 
 def analysis_availability(result):
@@ -355,6 +414,7 @@ def analysis_availability(result):
         "locations": locations,
         "key_metrics": key_metrics(result, available),
         "limitations": headline_limitations(result, available, mode),
+        "limitation_details": limitation_details(result, available, mode),
         "unavailable": unavailable_analyses(result, mode, suppressed),
         "suppressed_figures": suppressed,
         "figure_roles": {name: list(role) for name, role in roles.items()},

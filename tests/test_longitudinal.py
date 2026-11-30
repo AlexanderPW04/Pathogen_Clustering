@@ -383,7 +383,7 @@ class LongitudinalWebTest(unittest.TestCase):
         self.assertIn("Longitudinal Monitoring", page)
         self.assertIn("Changes Over Time", page)
         self.assertIn('id="longitudinal-select"', page)
-        self.assertIn("not a validated early-warning system", page)
+        self.assertIn("Not a validated early-warning system", page)
         self.assertIn("Connected findings", page)
         self.assertNotIn("Sprint", re.sub(r"<script.*?</script>", "", page, flags=re.S))
         self.assertNotIn('href="#relationships"', page)  # no empty individual-sequence panel
