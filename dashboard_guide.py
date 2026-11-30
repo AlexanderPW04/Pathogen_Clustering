@@ -245,13 +245,11 @@ FIGURE_GUIDE = {
 }
 
 POOLED_TRAJECTORY_GUIDE = {
-    "measures": "One mutation's observed frequency at every documented sampling site over time, with the fitted "
-                "growth curve where the data support one.",
-    "axes": "Horizontal axis: actual collection date. Vertical axis: VAF in percent (the axis range is printed in "
-            "the label).",
-    "colors": "One color per site; markers, lines, and bands are explained under Method details.",
+    "measures": "One mutation's observed frequency at each sampling site over time, with the fitted trend.",
+    "axes": "Collection date against VAF (%).",
+    "colors": "One color per site.",
     "origin": "Project addition (adapted from Stegmann et al. 2020)",
-    "limitation": "Wilson bars cover read sampling only; bands cover the fitted mean, not future samples.",
+    "limitation": "Bars cover read sampling only; bands cover the fitted mean, not future samples.",
 }
 INDIVIDUAL_TRAJECTORY_GUIDE = {
     "measures": "The share of callable individual sequences carrying one mutation on each collection date.",

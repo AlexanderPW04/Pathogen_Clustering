@@ -68,6 +68,7 @@ SHEETS = [
     ("Variant positions", "variant_positions.csv"),
     ("Temporal trends", "temporal_trends.csv"),
     ("VAF time series", "sprint5_temporal_summary.csv"),
+    ("Changes over time", "longitudinal_model_results.csv"),
     ("Uncertainty models", "sprint5_uncertainty_models.csv"),
     ("Overdispersion", "sprint5_overdispersion_sensitivity.csv"),
     ("Mutation eligibility", "sprint5_mutation_eligibility.csv"),

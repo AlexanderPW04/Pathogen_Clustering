@@ -179,14 +179,14 @@ class PageWordingTest(unittest.TestCase):
 
     def test_home_asks_what_data_and_names_no_sprint_in_the_choice(self):
         page = self.client.get("/").get_data(as_text=True)
-        self.assertIn("What data would you like to analyze?", page)
+        self.assertIn("Upload your data", page)
         self.assertIn("Analyze pathogen sequences, genetic variation, and sequencing evidence to support public health "
                       "surveillance.", page)
         choice = page[page.index('id="upload"'):page.index('id="examples"')]
         self.assertNotIn("Sprint", choice)
-        for level in ["Required", "Recommended", "Optional"]:
+        for level in ["Required", "Optional"]:
             self.assertIn(f">{level}</span>", choice)
-        self.assertIn("Not sure? <strong>Detect my data automatically.</strong>", page)
+        self.assertIn('value="auto" checked><span>Auto-detect</span>', page)
         progress = page[page.index('aria-label="Progress"'):page.index("</ol>", page.index('aria-label="Progress"'))]
         self.assertEqual(re.findall(r'step-number">(\d)</span> (\w+)', progress),
                          [("1", "Upload"), ("2", "Review"), ("3", "Analyze"), ("4", "Results")])
@@ -204,8 +204,8 @@ class PageWordingTest(unittest.TestCase):
                                 content_type="multipart/form-data").get_data(as_text=True)
         self.assertLess(page.index("Ready to analyze"), page.index("Files recognized</h3>"))
         self.assertLess(page.index(">Run analysis</button>"), page.index("Files recognized</h3>"))
-        self.assertIn("What can be analyzed", page)
-        self.assertRegex(page, r"<details class=\"more\"><summary>Not available with these files \(\d+\)</summary>")
+        self.assertIn("Analyses that will run", page)
+        self.assertRegex(page, r'<summary>Why each analysis runs, and \d+ not available</summary>')
         self.assertNotIn("Sprint 3 + 5)", page[page.index('id="analysis-readiness"'):page.index('id="readiness"')])
 
     def test_results_lead_with_the_data_type_numbers_and_one_download_action(self):

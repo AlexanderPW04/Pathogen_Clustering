@@ -59,7 +59,7 @@ class GuidedWorkflowTest(unittest.TestCase):
     def test_review_detects_every_role_and_run_builds_the_integrated_dashboard(self):
         page, token = self.review([example(name) for name in ALL_FILES])
         self.assertIn("Review your data</h2>", page)
-        self.assertEqual(page.count("badge completed\">Detected"), 6)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 6)
         for text in ["Reference compatibility", "Analysis plan by input file",
                      "SYNREF_B.1 versus SYNREF.1", "Will run"]:
             self.assertIn(text, page)
@@ -70,7 +70,7 @@ class GuidedWorkflowTest(unittest.TestCase):
         self.assertIn("How the sources were connected", result)
         self.assertIn("Variant-overlap matrix across both sources", result)
         self.assertIn("Potential clusters:</strong>", result)  # Sprint 2 kept
-        self.assertIn("Analyses predicted at review", result)
+        self.assertIn("Selected at review", result)
 
     def test_compressed_uploads_are_recognized(self):
         fasta = gzip.compress((EXAMPLE / "synthetic_individual_sequences.fasta").read_bytes())
@@ -79,7 +79,7 @@ class GuidedWorkflowTest(unittest.TestCase):
                                example("y", table, "pooled.csv.gz")])
         self.assertIn("gzip-compressed", page)
         self.assertIn("FASTA (5 records)", page)
-        self.assertEqual(page.count("badge completed\">Detected"), 2)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 2)
 
     def test_raw_reads_are_refused_and_nothing_can_run(self):
         page, token = self.review([example("r", b"@r1\nACGT\n+\nIIII\n", "reads.fastq")])

@@ -97,7 +97,7 @@ class UploadEnrichmentTest(unittest.TestCase):
     # Toggle OFF ---------------------------------------------------------------------------
     def test_toggle_off_keeps_the_normal_workflow(self):
         home = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Search publications for missing or more precise collection dates and locations", home)
+        self.assertIn("Find missing sample dates and locations", home)
         self.assertRegex(home, r'name="enrich" id="enrich" >')  # unchecked by default
         page, token = self.review([upload(INTEGRATED, name) for name in ALL_INTEGRATED])
         self.assertIn(">Run analysis</button>", page)
@@ -148,7 +148,7 @@ class UploadEnrichmentTest(unittest.TestCase):
         pooled = self.download(result, "pooled_samples_with_qc.csv").set_index("Sample_ID")
         self.assertAlmostEqual(pooled.loc["WW_N1", "Latitude"], 33.415)
         self.assertTrue(pd.isna(pooled.loc["WW_X1", "Latitude"]))  # no evidence, unchanged
-        self.assertIn("Revisit metadata enrichment", result)
+        self.assertIn("Revisit publication review", result)
         # The gaps listed at review are reported again: resolved, improved, or unresolved.
         gaps = text(result[result.index("Metadata gaps after enrichment"):result.index("Values used in this analysis")])
         self.assertIn("Collection location 10 8 1 1 Improved: IND_D (still: named place without coordinates) "

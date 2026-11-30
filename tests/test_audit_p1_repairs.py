@@ -190,11 +190,11 @@ class FailedRunKeepsUploadsTest(unittest.TestCase):
             page = self.client.post("/run", data=form).get_data(as_text=True)
         words = page_text(page)
         self.assertIn("The analysis could not be completed: Synthetic failure.", words)
-        self.assertIn("What can be analyzed", words)
+        self.assertIn("Analyses that will run", words)
         self.assertIn(token, STAGED)
         with redirect_stdout(io.StringIO()):
             page = self.client.post("/run", data=form).get_data(as_text=True)
-        self.assertIn("Results workbook (XLSX)", page)  # the same files run once the cause is gone
+        self.assertIn("Download tables (Excel)", page)  # the same files run once the cause is gone
         self.assertNotIn(token, STAGED)
 
 

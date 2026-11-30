@@ -162,28 +162,38 @@
 
           <h3>Files recognized</h3>
           <div class="scroll"><table class="files-table">
-            <thead><tr><th>File</th><th>Recognized as</th><th>Records</th><th>Role</th></tr></thead>
+            <thead><tr><th>File</th><th>Detected data</th><th>Contents</th></tr></thead>
             <tbody>
-            {% for entry in r.files %}{% set info = entry.info %}
+            {% for entry in r.files %}{% set info = entry.info %}{% set question = info|file_question(entry.role) %}
               <tr>
-                <td><strong>{{ info.name }}</strong>{% if info.declared_role %}<br><span class="help">uploaded as: {{ role_labels[info.declared_role] }}</span>{% endif %}{% if info.compressed %}<br><span class="help">gzip-compressed</span>{% endif %}</td>
-                <td>{{ info.format or info.kind }}
-                  <details class="cell-details"><summary>Why</summary><p class="help">{{ info.role_evidence }}</p>
+                <td><strong>{{ info.name }}</strong></td>
+                <td>{% if info.refused %}<span class="badge refused">Not accepted</span> <span class="help">{{ info.role_evidence }}</span>
+                  {% elif question %}
+                    <label class="file-question">{{ question }}
+                      <select name="role_{{ entry.index }}" aria-label="What {{ info.name }} contains">
+                        <option value="" {% if not entry.role %}selected{% endif %}>Choose…</option>
+                        {% for key in info.candidates %}<option value="{{ key }}" {% if entry.role == key %}selected{% endif %}>{{ key|detected_name }}</option>{% endfor %}
+                        <optgroup label="Other">{% for key, label in role_labels.items() if key not in info.candidates %}<option value="{{ key }}" {% if entry.role == key %}selected{% endif %}>{{ key|detected_name }}</option>{% endfor %}</optgroup>
+                      </select></label>
+                  {% else %}{{ entry.role|detected_name }}{% endif %}
+                  {% if not info.refused %}
+                  <details class="cell-details"><summary>File details</summary>
+                    {% if info.format %}<p class="help">Format: {{ info.format }}{% if info.compressed %} (gzip-compressed){% endif %}</p>{% endif %}
+                    <p class="help">{{ info.role_evidence }}</p>
                     {% if info.ids %}<p class="help">IDs: {{ info.ids[:8]|join(', ') }}{% if info.ids|length > 8 %}, … ({{ info.ids|length }} in total){% endif %}</p>{% endif %}
                     {% if info.reference_ids %}<p class="help">Reference: {{ info.reference_ids|join(', ') }}</p>{% endif %}
-                    {% if info.notes %}<ul class="notes">{% for item in info.notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</details>
-                  {% if info.problems %}<ul class="problems">{% for item in info.problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
-                <td>{{ info.records }}{% if info.ids %}<br><span class="help">{{ info.ids|length }} sample ID{{ 's' if info.ids|length != 1 }}</span>{% endif %}</td>
-                <td>
-                  {% if info.refused %}<span class="badge refused">Not accepted</span>
-                  {% else %}
-                    <select name="role_{{ entry.index }}" aria-label="Role of {{ info.name }}">
-                      {% if not entry.role %}<option value="" selected>Choose a role…</option>{% endif %}
-                      {% for key, label in role_labels.items() %}<option value="{{ key }}" {% if entry.role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                    </select>
-                    {% if info.role_status == 'clear' %}<span class="badge completed">Detected</span>{% elif info.role_status == 'declared' %}<span class="badge completed">Your choice</span>{% elif info.role_status == 'conflict' %}<span class="badge needs">Conflict — please choose</span>{% else %}<span class="badge needs">Please choose</span>{% endif %}
+                    {% if info.notes %}<ul class="notes">{% for item in info.notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+                    {% if not question %}
+                      <label class="inline">Wrong type? Use this file as
+                        <select name="role_{{ entry.index }}" aria-label="Correct the detected type of {{ info.name }}">
+                          {% for key, label in role_labels.items() %}<option value="{{ key }}" {% if entry.role == key %}selected{% endif %}>{{ key|detected_name }}</option>{% endfor %}
+                        </select></label>
+                      <span class="help">Then press <em>Update review</em>.</span>
+                    {% endif %}
+                  </details>
                   {% endif %}
-                </td>
+                  {% if info.problems %}<ul class="problems">{% for item in info.problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
+                <td>{{ info|contents_summary(entry.role) }}</td>
               </tr>
             {% endfor %}
             </tbody>
@@ -323,7 +333,7 @@
 
     {% macro show_figure(item) %}
       <figure>
-        <p class="figure-title"><strong>{{ item.title }}</strong>{% if item.guide %} <span class="badge origin">{{ item.guide.origin|plain }}</span>{% endif %}</p>
+        <p class="figure-title"><strong>{{ item.title }}</strong></p>
         {% if item.wide %}<div class="scroll wide-figure"><img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}"></div>
         <p class="help no-print">Wide figure: scroll sideways, or download the PNG.</p>
         {% else %}<img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}">{% endif %}
@@ -338,10 +348,11 @@
                 <dt>How to read it</dt><dd>{{ item.guide.axes }} {{ item.guide.colors }}</dd>
                 <dt>Limitation</dt><dd>{{ item.guide.limitation }}</dd>{% endif %}
                 {% if item.details %}<dt>Method details</dt><dd>{{ item.details }}</dd>{% endif %}
+                {% if item.guide %}<dt>Source</dt><dd>{{ item.guide.origin|plain }}</dd>{% endif %}
               </dl>
             </details>
           {% endif %}
-          <a class="no-print" href="{{ url_for('result_download', download_id=item.download_id, filename=item.filename) }}">Download PNG</a>
+          <a class="no-print" href="{{ url_for('result_download', download_id=item.download_id, filename=item.filename) }}">Download chart (PNG)</a>
         </figcaption>
       </figure>
     {% endmacro %}
@@ -632,6 +643,10 @@
             {% for table in c.tables %}{{ show_table(table) }}{% endfor %}
           </details>
         {% endif %}
+        {% if enrichment and not is_literature_example %}
+          <div class="revisit-line no-print" id="revisit-enrichment"><strong>Find missing sample dates and locations</strong> <span class="help inline-help">Optional publication search; only date and distance results would change.</span>
+            <form method="post" action="{{ url_for('literature_open') }}" class="inline-form"><input type="hidden" name="token" value="{{ enrichment.token }}"><button type="submit" class="secondary small">{% if enrichment_report %}Revisit publication review{% else %}Search publications{% endif %}</button></form></div>
+        {% endif %}
       </section>
     {% endmacro %}
 
@@ -639,51 +654,58 @@
       <section id="downloads" class="result-section downloads-bar" aria-labelledby="downloads-title">
         <h2 id="downloads-title">Downloads</h2>
         <span id="provenance"></span>
+        <p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>
         {% if dashboard.report_downloads %}
-          <p class="download-actions no-print"><strong>Download Results:</strong>
-            {% for name in dashboard.report_downloads %}<a class="button-link report-link" href="{{ url_for('result_download', download_id=download_id, filename=name) }}" data-filename="{{ name }}" data-label="{{ 'Excel workbook' if name.endswith('.xlsx') else 'PDF report' }}">{{ 'Results workbook (XLSX)' if name.endswith('.xlsx') else 'Analysis report (PDF)' }}</a> {% endfor %}</p>
-          <p class="report-status no-print" id="report-status" role="status" aria-live="polite"></p>
-          <p class="help">Same numbers as this page; prepared on the first click (a minute or more for a large analysis). The CSV and PNG files below are ready now.</p>
+          <div class="download-actions no-print">
+            {% for name in dashboard.report_downloads|sort %}{% set pdf = name.endswith('.pdf') %}
+              <a class="download-card report-link" href="{{ url_for('result_download', download_id=download_id, filename=name) }}" data-filename="{{ name }}" data-label="{{ 'report' if pdf else 'tables' }}" title="{{ name }}">
+                <strong>{{ 'Download report (PDF)' if pdf else 'Download tables (Excel)' }}</strong>
+                <span>{% if pdf %}Findings, key charts, and limitations.{% else %}Main result tables ({{ dashboard.workbook_sheets|length }} sheets){% if skipped_downloads or dashboard.workbook_left_out %}; larger tables are under Individual files{% endif %}.{% endif %}</span>
+              </a>
+            {% endfor %}
+          </div>
+          <div class="report-status no-print" id="report-status" role="status" aria-live="polite"></div>
+          <p class="help no-print">Each file is prepared on its first click, then reused for this result.</p>
         {% endif %}
-        {% if dashboard.export_notes or skipped_downloads %}
-          <ul class="warnings">
-            {% if skipped_downloads %}<li>Too large for the hosted download (also left out of the workbook): {% for name in skipped_downloads %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Run <code>run_integrated_analysis.py</code> locally to create {{ 'it' if skipped_downloads|length == 1 else 'them' }}.</li>{% endif %}
-            {% for item in dashboard.export_notes if not skipped_downloads %}<li>{{ item }}</li>{% endfor %}
-          </ul>
+        {% if skipped_downloads %}
+          <div class="exclusion-notice">
+            <p>{{ skipped_downloads|length|count_words|capitalize }} large table{{ 's are' if skipped_downloads|length != 1 else ' is' }} excluded from online downloads and the workbook.</p>
+            <details class="more"><summary>Which tables, and how to create them</summary>
+              <ul class="notes">{% for name in skipped_downloads %}<li><code>{{ name }}</code> ({{ name|file_label }})</li>{% endfor %}</ul>
+              <p class="help">They exceed the 8 MB online download limit. Run <code>run_integrated_analysis.py</code> on your own computer with the same files to create {{ 'it' if skipped_downloads|length == 1 else 'them' }} (see the README).</p>
+            </details>
+          </div>
         {% endif %}
         {% if dashboard.download_groups %}
+          <h3>Individual files</h3>
           <div class="download-groups no-print">
             {% for title, names in dashboard.download_groups %}
-              <details class="more"{% if loop.first %} open{% endif %}>
+              <details class="more">
                 <summary>{{ title }} ({{ names|length }} file{{ '' if names|length == 1 else 's' }})</summary>
-                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}" title="{{ name }}">{{ name|file_label }}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(not shown on this page)</span>{% endif %}</li>{% endfor %}</ul>
+                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}" title="{{ name }}">{{ name|file_label(dashboard.figure_titles) }}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(not shown on this page)</span>{% endif %}</li>{% endfor %}</ul>
               </details>
             {% endfor %}
           </div>
-          <p class="print-only">CSV tables, PNG figures, the XLSX workbook, and the PDF report can be downloaded from the results page.</p>
+          <p class="print-only">CSV tables, PNG charts, the Excel workbook, and the PDF report can be downloaded from the results page.</p>
         {% endif %}
-        <h3>Provenance</h3>
-        {% if analysis_plan %}
-          <details class="more"><summary>Analyses predicted at review</summary>
+        <details class="more" id="run-details"><summary>Run details</summary>
+          {% if analysis_plan %}
+            <h4>Selected at review</h4>
             <div class="scroll"><table><thead><tr><th>Analysis</th><th>Prediction</th><th>Reason</th></tr></thead>
               <tbody>{% for row in analysis_plan %}<tr><td>{{ row.Analysis }}</td><td>{{ row.Status }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
-          </details>
-        {% endif %}
-        {% if dashboard.readiness %}
-          <details class="more"><summary>Analyses supported by the data (before the run)</summary>
+          {% endif %}
+          {% if dashboard.readiness %}
+            <h4>Supported by the data (before the run)</h4>
             <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Why</th></tr></thead>
               <tbody>{% for row in dashboard.readiness %}<tr><td>{{ row.Analysis }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
-          </details>
-        {% endif %}
-        {% if dashboard.analysis_plan %}<details class="more"><summary>Pipeline stages in order</summary>{{ show_table(dashboard.analysis_plan) }}</details>{% endif %}
-        {% if dashboard.provenance %}<details class="more"><summary>Provenance record</summary>{{ show_table(dashboard.provenance) }}</details>{% endif %}
-        {% if dashboard.import_provenance %}<details class="more"><summary>How each file was read</summary>{{ show_table(dashboard.import_provenance) }}</details>{% endif %}
-        {% if dashboard.matching %}<details class="more"><summary>Sample metadata matching</summary>{{ show_table(dashboard.matching) }}</details>{% endif %}
-        {% if enrichment and not is_literature_example %}
-          <div class="revisit-line no-print" id="revisit-enrichment"><strong>Optional:</strong> search publications for missing or broad collection details; only date and distance results would change.
-            <form method="post" action="{{ url_for('literature_open') }}" class="inline-form"><input type="hidden" name="token" value="{{ enrichment.token }}"><button type="submit" class="secondary small">{% if enrichment_report %}Revisit metadata enrichment{% else %}Open metadata enrichment for these results{% endif %}</button></form></div>
-        {% endif %}
-        <p class="note">Results stay on the server for up to 10 minutes (less if newer analyses run); uploads are already deleted. Anyone with this page's link can download them until then.</p>
+          {% endif %}
+          {% if dashboard.analysis_plan %}<h4>Executed: pipeline stages in order</h4>{{ show_table(dashboard.analysis_plan) }}{% endif %}
+          {% if dashboard.import_provenance %}<h4>How each file was read</h4>{{ show_table(dashboard.import_provenance) }}{% endif %}
+          {% if dashboard.matching %}<h4>Sample metadata matching</h4>{{ show_table(dashboard.matching) }}{% endif %}
+          {% if dashboard.provenance %}{{ show_table(dashboard.provenance) }}{% endif %}
+          <h4>Data handling</h4>
+          <p class="help">Uploaded files were deleted when the analysis ran (uploads are otherwise kept for at most 30 minutes). Results are held in server memory only; a newer analysis can remove them before 10 minutes.</p>
+        </details>
         <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a> · <a href="{{ url_for('index') }}">Start a new analysis</a></p>
       </section>
     {% endmacro %}
@@ -707,7 +729,7 @@
           <div class="selector-row no-print">
             <label for="longitudinal-select">Mutation</label>
             <select id="longitudinal-select" aria-controls="longitudinal-figures">
-              {% for item in l.selector %}<option value="{{ item.figure }}">{{ item.label }} — {{ item.source|lower }} — {{ item.category|lower }}</option>{% endfor %}
+              {% for item in l.selector %}<option value="{{ item.figure }}">{{ item.label }} — {{ item.source|lower }}</option>{% endfor %}
             </select>
           </div>
           <div id="longitudinal-figures">
@@ -842,7 +864,7 @@
         <section id="provenance">
           <h2>Downloads</h2>
           {% if downloads %}
-            <p class="note">Results stay on the server for up to 10 minutes (less if newer analyses run); uploads are already deleted. Anyone with this page's link can download them until then.</p>
+            <p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>
             <ul class="downloads">{% for name in downloads %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}">{{ name }}</a></li>{% endfor %}</ul>
           {% endif %}
           <p class="back-top"><a href="{{ url_for('index') }}">Start a new analysis</a></p>
@@ -862,7 +884,8 @@
     <span class="spinner" aria-hidden="true"></span>
     <div>
       <p><strong id="working-text">Working…</strong> <span id="working-clock"></span></p>
-      <p class="working-help">Keep this page open; it updates when the server finishes (no progress percentage is available). If an error page appears, go back: uploads stay on the server for 30 minutes.</p>
+      <p id="working-stage" hidden></p>
+      <p class="working-help">Keep this page open. Stages come from the server; there is no percentage. If an error page appears, go back: uploads stay on the server for 30 minutes.</p>
     </div>
   </div>
   <script nonce="{{ csp_nonce }}">
@@ -915,6 +938,36 @@
         var seconds = Math.round((Date.now() - started) / 1000);
         clock.textContent = "(elapsed " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + ")";
       }
+      // Requests that run an analysis report their stage to /progress/<id> while the page waits.
+      var analysisPaths = ["/run", "/", "/enrich/run", "/literature/apply"];
+      var stageLine = document.getElementById("working-stage");
+      var poller = null;
+      function watchProgress(form) {
+        if (!window.fetch || !stageLine) { return; }
+        var id = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+        var input = form.querySelector("input[name=progress_id]");
+        if (!input) {
+          input = document.createElement("input");
+          input.type = "hidden";
+          input.name = "progress_id";
+          form.appendChild(input);
+        }
+        input.value = id;
+        stageLine.hidden = false;
+        stageLine.textContent = "Waiting for the server to start the analysis…";
+        poller = window.setInterval(function () {
+          fetch("/progress/" + id, {cache: "no-store", credentials: "same-origin"}).then(function (response) {
+            return response.ok ? response.json() : null;
+          }).then(function (item) {
+            if (!item) { return; }
+            if (item.stage) {
+              var seconds = item.elapsed_seconds || 0;
+              stageLine.textContent = "Now: " + item.stage + " (analysis running " + Math.floor(seconds / 60) + ":" +
+                String(seconds % 60).padStart(2, "0") + ")";
+            }
+          }).catch(function () {});
+        }, 2000);
+      }
       document.addEventListener("submit", function (event) {
         var button = event.submitter;
         if (button && button.hasAttribute("data-no-busy")) { return; }  // a file download: the page stays
@@ -925,6 +978,7 @@
         tick();
         timer = window.setInterval(tick, 1000);
         banner.hidden = false;
+        if (analysisPaths.indexOf(pathOf(event)) >= 0) { watchProgress(event.target); }
         // After the browser has collected this form's data, mark every button as unavailable.
         window.setTimeout(function () {
           document.querySelectorAll("button, input[type=submit]").forEach(function (item) {
@@ -968,6 +1022,8 @@
         busy = false;
         banner.hidden = true;
         window.clearInterval(timer);
+        window.clearInterval(poller);
+        if (stageLine) { stageLine.hidden = true; }
         document.querySelectorAll(".is-busy").forEach(function (item) {
           item.classList.remove("is-busy");
           item.removeAttribute("aria-disabled");
@@ -986,7 +1042,7 @@
         link.classList.add("is-busy");
         var label = link.dataset.label || "file";
         status.className = "report-status";
-        status.textContent = "Preparing " + label + "… this can take a minute or more for a large analysis; the download starts by itself.";
+        status.textContent = "Preparing " + label + "… The download starts by itself (up to a minute for a large analysis).";
         fetch(link.href, {credentials: "same-origin"}).then(function (response) {
           if (!response.ok) {
             return response.text().then(function (html) {
@@ -1006,7 +1062,13 @@
           status.textContent = label.charAt(0).toUpperCase() + label.slice(1) + " ready: the download has started.";
         }).catch(function (error) {
           status.className = "report-status failed";
-          status.textContent = "The " + label + " could not be prepared: " + error.message + " You can try again; the CSV files hold the same values.";
+          status.textContent = "The " + label + " could not be prepared: " + error.message + " ";
+          var retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "secondary small";
+          retry.textContent = "Try again";
+          retry.addEventListener("click", function () { link.click(); });
+          status.appendChild(retry);
         }).then(function () {
           link.dataset.state = "";
           link.classList.remove("is-busy");

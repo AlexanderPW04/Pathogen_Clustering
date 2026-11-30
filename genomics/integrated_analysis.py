@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from geocode_locations import is_state_only_location
-from genomics import figures
+from genomics import figures, progress
 from genomics.depth_aware_analysis import run_depth_aware_analysis
 from genomics.mutation_group_analysis import add_individual_overlap
 from genomics.canonical_model import add_canonical_tables
@@ -297,6 +297,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         note("quality", text)
 
     # 1. Reference genome.
+    progress.stage('Checking the reference genome')
     reference = None
     registry = {}
     if reference_path:
@@ -316,6 +317,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
             annotation_model = None
 
     # 2. Individual sequences -> reference-coordinate profiles.
+    progress.stage('Placing individual sequences on the reference')
     individual = None
     if individual_data is not None:
         if reference is None:
@@ -339,6 +341,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                 result["tables"]["individual_indels.csv"] = individual["indels"]
 
     # 3. Pooled observations and quality control.
+    progress.stage('Reading the variant table and applying quality control')
     pooled = None
     if snv_path:
         snv_data, warnings = load_processed_snvs(snv_path, pooled_metadata_path,
@@ -391,6 +394,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         result["tables"]["paper_method_reproduction.csv"] = report
 
     # 4. Pooled analyses.
+    progress.stage('Summarizing pooled samples and drawing their charts')
     if pooled is not None:
         variants = pooled["variants"]
         samples = pooled["samples"]
@@ -516,10 +520,12 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                        details=population["message"])
 
         # Sprint 5: depth-aware VAF, uncertainty, and mutation-frequency time series.
+        progress.stage('Calculating frequency uncertainty')
         run_optional_step(result, "Allele frequency and uncertainty", "depth_aware", run_depth_aware_analysis,
                           result, pooled, matrix, reference, settings, add_figure, note)
 
     # 5. Cross-source comparison.
+    progress.stage('Comparing individual and pooled evidence')
     if individual is not None and pooled is not None:
         cells = []
         comparison = compare_evidence(individual, pooled, reference, registry,
@@ -575,6 +581,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                              "reference FASTA and a pooled SNV table on a compatible reference.")
 
     # Sprint 5 Phase 4: predicted coding consequences of the observed SNVs (optional annotation file).
+    progress.stage('Predicting protein changes')
     if pooled is not None or individual is not None:
         run_optional_step(result, "Mutation and protein annotation", "annotation", run_mutation_annotation,
                           result, annotation_path, reference, pooled, individual, add_figure, note,
@@ -634,6 +641,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
 
     # Longitudinal Monitoring: growth-curve models of repeated observations. It reads the outputs above
     # (observation matrix, VAF evidence, annotation, individual calls) and changes none of them.
+    progress.stage('Fitting changes-over-time models')
     if pooled is not None or individual is not None:
         run_optional_step(result, "Longitudinal monitoring", "longitudinal", run_longitudinal_analysis,
                           result, add_figure, note)
@@ -654,6 +662,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         result["analyses"], columns=["Analysis", "Status", "Detail"])
     result["tables"]["provenance.csv"] = provenance(result, settings, labels, mafft_path)
     # Unified findings and the analysis plan read the finished outputs only.
+    progress.stage('Writing findings')
     run_optional_step(result, "Unified findings", "quality", add_surveillance_findings, result)
     run_optional_step(result, "Analysis plan", "quality", lambda: result["tables"].__setitem__(
         "analysis_plan.csv", build_analysis_plan(result)))

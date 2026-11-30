@@ -105,12 +105,14 @@ class ChartWordingTest(unittest.TestCase):
                "Q_Value_BH": 0.993}
         band = {"low": None, "failures": 0, "rounds": 200, "time_limit": 60.0, "invalid_limit": False}
         caption = longitudinal_figures.caption(row, band)
-        self.assertTrue(caption.startswith("No supported change: slope +0.003 log-odds per 30 days"))
+        row["Variant_Key"] = "R:14408:C>T"
+        caption = longitudinal_figures.caption(row, band)
+        self.assertTrue(caption.startswith("14408:C>T: No statistically supported change over time (adjusted p = 0.993)."))
         self.assertIn("was not computed within this server's time limit (60 s", caption)
-        self.assertIn("fitted trend results are unchanged", caption)
-        self.assertNotIn("Markers are", caption)  # the marker legend moved to the details
-        details = longitudinal_figures.caption_details(band)
-        self.assertIn("gray crosses are observations with no known value (not 0%)", details)
+        self.assertIn("trend results are unchanged", caption)
+        self.assertNotIn("Filled markers", caption)  # the marker legend is in the details
+        details = longitudinal_figures.caption_details(band, row)
+        self.assertIn("Slope +0.003 log-odds per 30 days", details)
         self.assertIn("A local run without the time limit computes the band.", details)
 
 

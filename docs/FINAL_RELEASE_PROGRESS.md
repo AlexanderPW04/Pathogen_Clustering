@@ -97,3 +97,13 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   calculation, threshold, or export column changed. Details: docs/WORDING_CLEANUP_REPORT.md.
 - Visible prose on the results pages fell 23–38% (36–38% on the Fontenele pages; up to 61% in the densest
   sections). Suite: 878 tests OK, 1 skipped (optional NCBI files). Not committed, pushed, or deployed.
+
+## Usability and performance pass (2026-11-30, branch feat/usability-performance)
+
+- Upload: one Auto-detect · Individual sequences · Pooled data · Both selector, one requirements line, one
+  limits line, a compact publication option, and one "Try an example" row. Review: File · Detected data ·
+  Contents, corrections under File details, plain questions for ambiguous files, a short list of analyses
+  that will run. Charts: result-first trend takeaways; numbers and method under About this chart. Downloads:
+  two main actions, one exclusion notice, Individual files, Run details; export and run stages shown.
+- Measured locally (Fontenele mmc2 + FASTA + GenBank): run 22.9 → 19.3 s, peak memory 404 → 410 MB, every CSV
+  download byte-identical. Details: docs/USABILITY_PERFORMANCE_REPORT.md. Not committed, pushed, or deployed.

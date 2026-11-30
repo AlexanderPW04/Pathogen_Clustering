@@ -605,7 +605,7 @@ def apply_declared_role(info, role):
     info["suggested_role"] = None
     info["role_status"] = "conflict"
     info["role_evidence"] = (f"Uploaded as '{label}', but the content looks like: {detected}. "
-                             "Choose the correct role.")
+                             "Say what the file contains.")
     return info
 
 
@@ -701,7 +701,7 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
         if info["refused"]:
             continue
         if role is None:
-            entry["problems"].append("Choose a role for this file (or 'Do not use this file').")
+            entry["problems"].append("Say what this file contains (in the Files recognized table), or choose 'Not used'.")
             continue
         if role == "ignore":
             continue
@@ -779,7 +779,7 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
         pooled_validation_review(review, staged, options)
         review["ready"] = not review["problems"]
     if not review["by_role"]:
-        review["problems"].append("No file has been assigned a role yet.")
+        review["problems"].append("No file has been identified yet.")
     return review
 
 

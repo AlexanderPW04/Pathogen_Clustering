@@ -19,7 +19,8 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.dates import AutoDateLocator, ConciseDateFormatter, date2num, num2date  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from matplotlib.patches import Patch, Rectangle  # noqa: E402
+from matplotlib.patches import Patch, PathPatch, Rectangle  # noqa: E402
+from matplotlib.path import Path as MplPath  # noqa: E402
 from matplotlib.ticker import PercentFormatter  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -76,6 +77,18 @@ def style_axis(axis):
     axis.title.set_color(TEXT)
     axis.xaxis.label.set_color(TEXT)
     axis.yaxis.label.set_color(TEXT)
+
+
+def cell_path(cells):
+    """One compound path of unit squares whose lower-left corners are `cells` [(x, y), ...].
+
+    Filling or hatching it draws exactly the squares a Rectangle((x, y), 1, 1) per cell would.
+    """
+
+    corners = np.asarray(cells, dtype=float).reshape(-1, 1, 2)
+    square = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], dtype=float)
+    codes = np.tile([MplPath.MOVETO, MplPath.LINETO, MplPath.LINETO, MplPath.LINETO, MplPath.CLOSEPOLY], len(corners))
+    return MplPath((corners + square).reshape(-1, 2), codes)
 
 
 def to_png(figure):
@@ -325,6 +338,7 @@ def heatmap_figure(matrix, variant_keys):
     # Only the displayed variants: the full matrix can have hundreds of thousands of rows.
     shown = matrix[matrix["Variant_Key"].isin(variant_keys)]
     lookup = {(row["Sample_ID"], row["Variant_Key"]): row for row in shown.to_dict("records")}
+    plain_cells, plain_colors, hatched_cells = [], [], {}
     for row_index, sample_id in enumerate(sample_ids):
         for column_index, key in enumerate(variant_keys):
             cell = lookup.get((sample_id, key))
@@ -339,8 +353,18 @@ def heatmap_figure(matrix, variant_keys):
                 color, hatch = UNKNOWN_FILL, ".."
             else:
                 color, hatch = LOW_COVERAGE_FILL, "///"
-            axis.add_patch(Rectangle((column_index, row_index), 1, 1, facecolor=color,
-                                     edgecolor=SURFACE, linewidth=2, hatch=hatch))
+            if hatch is None:
+                plain_cells.append((column_index, row_index))
+                plain_colors.append(color)
+            else:
+                hatched_cells.setdefault((color, hatch), []).append((column_index, row_index))
+    # Same cells as one Rectangle each, drawn as a few batches: thousands of separately hatched
+    # patches took about 2 s on the paper's workbook.
+    if plain_cells:
+        axis.add_collection(PatchCollection([Rectangle(xy, 1, 1) for xy in plain_cells], facecolors=plain_colors,
+                                            edgecolors=SURFACE, linewidths=2))
+    for (color, hatch), cells in hatched_cells.items():
+        axis.add_patch(PathPatch(cell_path(cells), facecolor=color, edgecolor=SURFACE, linewidth=2, hatch=hatch))
     axis.set_xlim(0, len(variant_keys))
     axis.set_ylim(len(sample_ids), 0)
     axis.set_xticks([index + 0.5 for index in range(len(variant_keys))])
@@ -1305,10 +1329,11 @@ def mutation_group_heatmap_figure(F, row_labels, row_groups, unit_labels):
     axis.set_xlim(-0.5, columns - 0.5)
     axis.set_ylim(rows - 0.5, -0.5)  # first row at the top, as in a table
     # One collection for every unknown cell (thousands of separate patches cost ~20 MB on mmc2).
-    unknown = [Rectangle((j - 0.5, i - 0.5), 1, 1) for i, j in zip(*np.nonzero(~np.isfinite(F)))]
+    # One compound path: hatching thousands of separate cells took over a second on mmc2.
+    unknown = [(j - 0.5, i - 0.5) for i, j in zip(*np.nonzero(~np.isfinite(F)))]
     if unknown:
-        axis.add_collection(PatchCollection(unknown, facecolor=UNKNOWN_FILL, edgecolor=GRID, hatch="///",
-                                            linewidth=0))
+        axis.add_patch(PathPatch(cell_path(unknown), facecolor=UNKNOWN_FILL, edgecolor=GRID, hatch="///",
+                                 linewidth=0))
     boundaries = [i for i in range(1, rows) if row_groups[i] != row_groups[i - 1]]
     for boundary in boundaries:
         axis.axhline(boundary - 0.5, color=TEXT, linewidth=1.2)

@@ -605,12 +605,14 @@ def run_longitudinal_analysis(result, add_figure, note):
                 change = str(row.get("Amino_Acid_Change") or "")
                 detail = change or str(row.get("Gene") or "")
                 label = key.split(":", 1)[1] + (f" ({detail})" if detail else "")
+                unknown = bool((observations["Variant_Key"].eq(key) & observations["Collection_Date"].notna()
+                                & observations["Model_Use"].eq("Not modeled: no known value (not treated as 0)")).any())
                 add_figure(result, name, f"Changes over time: {label}",
-                           figures.caption(row, band),
+                           figures.caption(row, band, unknown),
                            lambda key=key, entry=entry, band=band, label=label: figures.pooled_trajectory_figure(
                                observations[observations["Variant_Key"].eq(key)], curves[curves["Variant_Key"].eq(key)],
                                entry["mixed"], band, label),
-                           details=figures.caption_details(band))
+                           details=figures.caption_details(band, row))
                 summary["selector"].append({"figure": name, "label": label, "source": "Pooled samples",
                                             "category": row["Change_Category"]})
             summary["pooled"]["bands_time_limited"] = time_limited

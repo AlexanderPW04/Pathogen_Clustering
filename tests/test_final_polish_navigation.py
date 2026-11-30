@@ -27,18 +27,16 @@ class NavigationTest(unittest.TestCase):
         # Homepage + Sprint 4 UI pass (2026-11-16): the three analysis cards come first, then the
         # files of the chosen analysis; examples and "How this works" follow the upload.
         page = self.client.get("/").get_data(as_text=True)
-        order = [page.index(text) for text in ['class="mode-cards"', 'id="files"', 'fieldset class="enrich-toggle"',
+        order = [page.index(text) for text in ['class="mode-switch"', 'id="files"', 'class="enrich-toggle"',
                                                "Review files</button>", 'id="examples"', 'id="file-details"',
                                                'id="how-it-works"']]
         self.assertEqual(order, sorted(order))
         self.assertIn("Analyze pathogen sequences, genetic variation, and sequencing evidence to support public "
                       "health surveillance.", page)
-        cards = page[page.index('class="mode-cards"'):page.index('id="files"')]
-        for text in ["Individual pathogen sequences", "Pooled sequencing data", "Individual and pooled data",
-                     "Compare pathogen genomes and examine genetic relationships between samples.",
-                     "<li>Align sequences</li>", "<li>Analyze mutations</li>", "<li>Compare evidence</li>",
-                     "Detect my data automatically"]:
-            self.assertIn(text, cards)
+        cards = page[page.index('class="mode-switch"'):page.index('id="files"')]
+        for text in ["Auto-detect", "Individual sequences", "Pooled data", "Both"]:
+            self.assertIn(f"<span>{text}</span>", cards)
+        self.assertNotIn("mini-flow", page)  # the page's step indicator already shows the workflow
         self.assertNotIn("Sprint", cards)  # the choice names the data, not the project sprint
         for question in ["FASTA — what is this?", "Variant table — what is this?", "Sample metadata — what is this?",
                          "Reference genome — what is this?", "Gene annotation — what is this?"]:

@@ -13,7 +13,7 @@ import pandas as pd
 
 from dashboard_guide import FIGURE_GUIDE, interpretation
 from results_layout import build_categories, download_groups
-from genomics.report_exports import PDF_NAME, SUMMARY_NAME, XLSX_NAME, summary_json
+from genomics.report_exports import PDF_NAME, SHEETS, SUMMARY_NAME, WORKBOOK_TABLE_ROWS, XLSX_NAME, summary_json
 from genomics.result_availability import analysis_availability, distinct_findings
 from genomics.spreadsheet_safety import escape_csv_bytes, safe_csv
 
@@ -838,6 +838,11 @@ def build_dashboard(result, download_id, available=None):
     view["categories"] = build_categories(view, view["availability"])
     stored = available if available is not None else set(view["downloads"])
     view["download_groups"] = download_groups(view, view["availability"], stored)
+    view["figure_titles"] = {f"{name}.png": figure["title"] for name, figure in result["figures"].items()}
+    # What the workbook will hold: the listed tables that are stored and short enough (report_exports.build_workbook).
+    listed = [(sheet, name) for sheet, name in SHEETS if name in tables and name in stored]
+    view["workbook_sheets"] = [sheet for sheet, name in listed if len(tables[name]) <= WORKBOOK_TABLE_ROWS]
+    view["workbook_left_out"] = [name for sheet, name in listed if len(tables[name]) > WORKBOOK_TABLE_ROWS]
     return view
 
 

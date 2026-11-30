@@ -27,43 +27,60 @@ def _top(values):
     return min(100.0, max(5.0, np.ceil(top * 1.15 / 5) * 5))
 
 
-MARKER_NOTE = ("Markers are observed VAF at each sampling event (filled: detected; open: supported non-detection), "
-               "with 95% Wilson read-sampling bars. Thin lines are the fitted site trajectories from the count model "
-               "with 95% confidence bands, drawn only within the observed dates; gray crosses are observations with "
-               "no known value (not 0%).")
+MARKER_NOTE = ("Filled markers: detected; open markers: supported non-detection; bars: 95% Wilson read-sampling "
+               "intervals. Lines: count-model site fits with 95% confidence bands, drawn only within the observed "
+               "dates.")
+# One short takeaway per change category; "no supported change" is never shortened to "no change".
+TAKEAWAYS = {"No supported change": "No statistically supported change over time",
+             "Increasing": "Statistically supported increase over time",
+             "Decreasing": "Statistically supported decrease over time",
+             "Increasing among known values": "Statistically supported increase among known values",
+             "Decreasing among known values": "Statistically supported decrease among known values",
+             "Site trajectories differ": "Sites changed differently; no common direction"}
+READING_NOTE = "Point bars show read-sampling uncertainty; shaded bands are model confidence bands."
+UNKNOWN_NOTE = "Crosses mean unknown, not 0%."
 
 
-def caption(row, band):
-    """The short text under one mutation's chart: its result first, then whether the optional band is missing."""
+def caption(row, band, unknown=False):
+    """The short text under one mutation's chart: the result, how to read it, and whether the optional band is missing.
+
+    `unknown` says whether the chart draws unknown observations (gray crosses).
+    """
 
     parts = []
     if row.get("Status") == "Fitted":
-        parts.append(f"{row['Change_Category']}: slope {row['Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days "
-                     f"(95% CI {row['Slope_CI_Lower']:+.3f} to {row['Slope_CI_Upper']:+.3f}); fitted change "
-                     f"{row['Fitted_Change_Percentage_Points']:+.1f} percentage points over the observed dates; "
-                     f"BH-adjusted p = {row['Q_Value_BH']:.3g}.")
+        mutation = str(row.get("Variant_Key", "")).split(":", 1)[-1]
+        category = row["Change_Category"]
+        q = row["Q_Value_BH"]  # the exact value is in longitudinal_model_results.csv
+        shown = "< 0.001" if q < 0.001 else f"= {q:.3g}"
+        parts.append(f"{mutation}: {TAKEAWAYS.get(category, category)} (adjusted p {shown}).")
+    parts.append(READING_NOTE + (" " + UNKNOWN_NOTE if unknown else ""))
     if band and band.get("low") is None:
         if band.get("invalid_limit"):
-            parts.append("The optional mixed-model confidence band (and its mean line) was not computed because this "
-                         "server's band time-limit setting is invalid; the fitted trend results are unchanged.")
+            parts.append("The optional mixed-model band was not computed (invalid server time-limit setting); "
+                         "the trend results are unchanged.")
         elif band.get("time_limit") is not None:
-            parts.append(f"The optional mixed-model confidence band (and its mean line) was not computed within this "
-                         f"server's time limit ({band['time_limit']:g} s shared by all bands of this analysis); the "
-                         "fitted trend results are unchanged.")
+            parts.append(f"The optional mixed-model band was not computed within this server's time limit "
+                         f"({band['time_limit']:g} s for all bands); the trend results are unchanged.")
         else:
-            parts.append(f"The mixed-effects bootstrap band is not drawn: {band['failures']} of {band['rounds']} site "
+            parts.append(f"The mixed-effects band is not drawn: {band['failures']} of {band['rounds']} site "
                          "resamples failed (more than 10%).")
     return " ".join(parts)
 
 
-def caption_details(band):
-    """How to read the chart (shown under "About this chart" and appended to the caption in the PDF)."""
+def caption_details(band, row=None):
+    """The numbers and method behind one chart (under "About this chart"; appended to the caption in the PDF)."""
 
-    parts = [MARKER_NOTE]
+    parts = []
+    if row is not None and row.get("Status") == "Fitted":
+        parts.append(f"Slope {row['Slope_Log_Odds_Per_30_Days']:+.3f} log-odds per 30 days (95% CI "
+                     f"{row['Slope_CI_Lower']:+.3f} to {row['Slope_CI_Upper']:+.3f}); fitted change "
+                     f"{row['Fitted_Change_Percentage_Points']:+.1f} percentage points over the observed dates. "
+                     "Benjamini-Hochberg adjusted p-value (5% false discovery rate).")
+    parts.append(MARKER_NOTE)
     if band and band.get("low") is not None:
-        parts.append(f"The dark line is the mixed-effects mean trajectory with a site-level bootstrap band "
-                     f"({band['rounds']} resamples of whole sites, {band['failures']} failed; empirical-logit scale "
-                     "transformed to percent).")
+        parts.append(f"Dark line: mixed-effects mean with a site bootstrap band ({band['rounds']} resamples, "
+                     f"{band['failures']} failed).")
     elif band and band.get("time_limit") is not None and not band.get("invalid_limit"):
         parts.append("A local run without the time limit computes the band.")
     return " ".join(parts)
@@ -120,6 +137,8 @@ def pooled_trajectory_figure(observations, curves, mixed, band, label):
         handles.append(Line2D([], [], linestyle="", label=f"+{len(sites) - 8} more sites"))
     handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor=SURFACE, color=MUTED_TEXT,
                           label="Supported non-detection"))
+    handles.append(Line2D([], [], marker="|", linestyle="", markersize=9, markeredgewidth=1.2, color=MUTED_TEXT,
+                          label="95% read-sampling interval"))
     if len(curves):  # the count-model entries only when its curves are drawn
         handles += [Line2D([], [], color=MUTED_TEXT, linewidth=1.6, label="Fitted site trajectory (count model)"),
                     Patch(color=MUTED_TEXT, alpha=0.15, label="95% confidence band (count model)")]

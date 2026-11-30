@@ -1,4 +1,4 @@
-{# Upload: the visitor picks the kind of data they have (or automatic detection), then adds only the files it needs. #}
+{# Upload: one data-type selector (auto-detect by default), then only the files that type needs. #}
 {% if previous_files or info %}
   <section class="notice-box" role="status">
     {% if info %}<p>{{ info }}</p>{% endif %}
@@ -7,11 +7,6 @@
 {% endif %}
 {% set mode = intended_mode or 'auto' %}
 {% set level_names = {'required': 'Required', 'recommended': 'Recommended', 'optional': 'Optional'} %}
-{% macro data_icon(key) %}
-  {% if key == 'individual' %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3c0 6 10 6 10 12s-10 6-10 6M17 3c0 6-10 6-10 12M8 6h8M8 18h8M9.5 9h5M9.5 15h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-  {% elif key == 'pooled' %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 15h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  {% else %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>{% endif %}
-{% endmacro %}
 {% macro upload_field(field) %}
   {% set level = field.modes.get(mode, 'optional') %}
   <div class="upload-field" data-modes="{{ field.modes|join(' ') }}" data-status="{{ field.modes|tojson|forceescape }}" {% if mode not in field.modes %}hidden{% endif %}>
@@ -28,33 +23,27 @@
 {% endmacro %}
 <section class="panel" id="upload" aria-labelledby="data-question">
   <form id="upload-form" method="post" action="{{ url_for('review_upload') }}" enctype="multipart/form-data">
+    <h2 class="question" id="upload-title">Upload your data</h2>
+    <p class="upload-lead">We’ll identify your files and show which analyses they support.</p>
     <fieldset class="modes">
-      <legend id="data-question" class="question">What data would you like to analyze?</legend>
-      <div class="mode-cards">
-        {% for key in ['individual', 'pooled', 'combined'] %}{% set item = modes[key] %}
-          <div class="mode-card m-{{ key }}">
-            <label for="mode_{{ key }}"><input id="mode_{{ key }}" type="radio" name="intended_mode" value="{{ key }}" {% if mode == key %}checked{% endif %} aria-describedby="mode_{{ key }}_text">
-              {{ data_icon(key) }}<span>{{ item.title }}</span></label>
-            <p class="mode-summary" id="mode_{{ key }}_text">{{ item.summary }}{% if item.example %} <span class="mode-example">{{ item.example }}</span>{% endif %}</p>
-            <ul class="mode-inputs" aria-label="Files for {{ item.title|lower }}">{% for name, level in item.inputs %}<li><span class="level {{ level }}">{{ level_names[level] }}</span> {{ name }}</li>{% endfor %}</ul>
-            <ol class="mini-flow" aria-label="{{ item.title }} workflow">{% for part in item.flow %}<li>{{ part }}</li>{% endfor %}</ol>
-          </div>
+      <legend class="visually-hidden">Data type</legend>
+      <div class="mode-switch" role="radiogroup" aria-label="Data type">
+        {% for key, name in [('auto', 'Auto-detect'), ('individual', 'Individual sequences'), ('pooled', 'Pooled data'), ('combined', 'Both')] %}
+          <label class="mode-option"><input type="radio" name="intended_mode" value="{{ key }}" {% if mode == key %}checked{% endif %}><span>{{ name }}</span></label>
         {% endfor %}
       </div>
-      <label class="mode-auto"><input type="radio" name="intended_mode" value="auto" {% if mode == 'auto' %}checked{% endif %}>
-        <span>Not sure? <strong>Detect my data automatically.</strong> <span class="help inline-help">Upload any mix of files; each one is recognized from its content.</span></span></label>
     </fieldset>
 
     <div class="files-step">
-      <h2 class="step-title" id="files-heading">Add your files</h2>
-      <p class="mode-hint" data-modes="individual" {% if mode != 'individual' %}hidden{% endif %}>You need the sequences and their sample metadata. A reference genome adds genome positions.</p>
-      <p class="mode-hint" data-modes="pooled" {% if mode != 'pooled' %}hidden{% endif %}>You need a processed variant table. A reference genome and gene annotation are recommended: they verify positions and predict protein changes.</p>
-      <p class="mode-hint" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}>You need the files of both sources and the one reference genome both use.</p>
+      <p class="mode-hint" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>Upload any mix of files; each one is recognized from its contents.</p>
+      <p class="mode-hint" data-modes="individual" {% if mode != 'individual' %}hidden{% endif %}><strong>Needs:</strong> sequences (FASTA) and sample metadata. Optional: a reference genome for genome positions.</p>
+      <p class="mode-hint" data-modes="pooled" {% if mode != 'pooled' %}hidden{% endif %}><strong>Needs:</strong> a processed variant table. Recommended: the reference genome and gene annotation.</p>
+      <p class="mode-hint" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}><strong>Needs:</strong> sequences, sample metadata, a variant table, and the one reference genome both sources use (cross-source comparison needs a matching reference).</p>
       <div class="upload-fields">
         <div class="upload-field" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>
           <div class="field-head"><label for="files">Your files</label> <span class="level required" data-badge>Required</span></div>
           <input id="files" type="file" name="files" multiple {% if mode == 'auto' %}required{% endif %} accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gz,.gb,.gbk,.gff,.gff3">
-          <p class="help">Select all files at once (up to 20 files, 10 MB in total). You can correct any detected role on the next page.</p>
+          <p class="help">Select all files at once.</p>
         </div>
         {% for key, title in upload_groups %}
           {% set group_fields = upload_fields|selectattr('group', 'equalto', key)|list %}
@@ -69,35 +58,35 @@
                 <div class="field-grid">{% for field in group_fields if field.advanced %}{{ upload_field(field) }}{% endfor %}</div>
               </details>
             {% endif %}
-            {% if key == 'pooled' %}<p class="help">Upload results that were already called from sequencing reads (for example iVar or VCF output). Raw FASTQ reads are not accepted.</p>{% endif %}
+            {% if key == 'pooled' %}<p class="help">Processed variant calls only (for example iVar or VCF); raw FASTQ reads are not accepted.</p>{% endif %}
           </div>
         {% endfor %}
         <p class="warnings" id="other-mode-files" role="status" hidden></p>
       </div>
+      <p class="help upload-limits">Up to {{ upload_limits.files }} files, {{ upload_limits.megabytes }} MB in total.</p>
       <noscript><style>.upload-fields [hidden], .mode-hint[hidden] { display: block !important; }</style><p class="help">JavaScript is off, so every upload field is shown; leave the ones you do not need empty.</p></noscript>
     </div>
 
-    <fieldset class="enrich-toggle">
-      <legend>Optional: improve sample information</legend>
-      <label class="check"><input type="checkbox" name="enrich" id="enrich" {% if enrich %}checked{% endif %}> <span><strong>Search publications for missing or more precise collection dates and locations</strong> <span class="help inline-help">Free publication search; an AI review runs only if you approve its cost.</span></span></label>
+    <div class="enrich-toggle">
+      <label class="check"><input type="checkbox" name="enrich" id="enrich" {% if enrich %}checked{% endif %}> <span><strong>Find missing sample dates and locations</strong> <span class="help inline-help">Free publication search. An optional AI review runs only after you approve its cost.</span></span></label>
       <div data-enrich {% if not enrich %}hidden{% endif %}>
-        <label>Publication or study identifiers for the whole dataset (optional)
+        <label>Publication or study identifiers (optional)
           <input type="text" name="publication_ids" value="{{ publication_ids }}" maxlength="500" placeholder="a PMID, PMCID, DOI, or BioProject (PRJNA…)"></label>
-        <details class="field-help"><summary>What happens to my data?</summary>
+        <details class="field-help"><summary>What is sent where?</summary>
           <ul class="notes">
-            <li>Sample or study identifiers are sent to NCBI and PubTator to find linked publications.</li>
-            <li>An AI model (Claude) reads only selected passages, and only after you approve the cost; it never receives your sequences.</li>
-            <li>Every suggested value needs your approval. If nothing is found, or you skip, your original metadata is used.</li>
+            <li>Sample or study identifiers go to NCBI and PubTator to find linked publications.</li>
+            <li>The AI model (Claude) reads selected passages only after you approve the cost; it never receives your sequences.</li>
+            <li>You approve every suggested value; otherwise your original metadata is used.</li>
           </ul>
         </details>
       </div>
-    </fieldset>
+    </div>
     <div class="form-actions">
       <button type="submit" class="big">Review files</button>
-      <span class="help">Nothing is analyzed yet: the next page shows what was recognized.</span>
+      <span class="help">Nothing is analyzed yet.</span>
     </div>
   </form>
-  <p class="note" id="data-suitability">For public or de-identified research data only: no accounts or permanent storage, and not built for confidential clinical or patient-identifiable information (no HIPAA compliance is claimed).</p>
+  <p class="note" id="data-suitability">Public or de-identified research data only. No accounts or permanent storage.</p>
   <script nonce="{{ csp_nonce }}">
     // Show the upload fields of the selected data type. Fields of other types keep
     // their files but are disabled, so they are not uploaded.
@@ -139,33 +128,21 @@
 </section>
 
 <section class="panel example-card" id="examples" aria-labelledby="examples-title">
-  <h2 id="examples-title">No data yet? Try an example</h2>
-  <p class="help">Invented data with known answers — not real surveillance data, NCBI records, or outbreaks.</p>
+  <h2 id="examples-title">Try an example</h2>
+  <p class="help">Simulated data with known answers; not real surveillance data.</p>
   <form method="post" action="{{ url_for('index') }}">
-    <div class="example-choices">
-      <div class="example-choice">
-        <button type="submit" name="run_integrated_example" value="1" class="big" formnovalidate>Run Integrated Example</button>
-        {% if example_facts %}<p class="help"><strong>Recommended first.</strong> Individual and pooled data: {{ example_facts.individual }} sequences, {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites, and one shared {{ example_facts.reference_length }}-base reference genome.</p>{% endif %}
-        <label class="check"><input type="checkbox" name="enrich_example"> <span>Include the publication review (offline demonstration; no AI call)</span></label>
-      </div>
-      <div class="example-choice">
-        <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Run Example Analysis (individual sequences only)</button>
-        <p class="help">Individual pathogen sequences with sample records; one place name has no coordinates.</p>
-      </div>
-      <div class="example-choice">
-        <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Run Longitudinal Example (changes over time)</button>
-        <p class="help">Pooled samples from 6 invented sites on 8 irregular dates each, with known increasing, decreasing, stable, and site-dependent mutations.</p>
-      </div>
-      <div class="example-choice">
-        <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Run Literature Enrichment Example (offline, no AI call)</button>
-        <p class="help">The publication review on its own: invented articles and fixed answers; nothing is sent to Claude.</p>
-      </div>
+    <div class="example-buttons">
+      <button type="submit" name="run_integrated_example" value="1" formnovalidate title="{% if example_facts %}{{ example_facts.individual }} sequences and {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites on one shared reference{% endif %}">Integrated (both sources)</button>
+      <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Individual sequences</button>
+      <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Changes over time</button>
+      <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Publication review (offline)</button>
     </div>
+    <label class="check example-option"><input type="checkbox" name="enrich_example"> <span>Add the offline publication review to the integrated example</span></label>
     {{ settings_fields(values) }}
   </form>
 </section>
 
-<details id="file-details" class="panel more-detail"><summary>File formats, examples, and what optional files add</summary>
+<details id="file-details" class="panel more-detail"><summary>Accepted file formats and what optional files add</summary>
   <div class="grid-2">
     <div>
       <h3>Accepted files</h3>

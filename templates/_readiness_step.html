@@ -1,17 +1,28 @@
-{# What the reviewed data support: Available, Limited, Experimental shown first; Not available collapsed.
+{# What the reviewed data support: a short list of the analyses that will run; reasons and unavailable analyses in
+   details, except an unavailable analysis the chosen data type depends on, which stays visible with what it needs.
    States come from genomics/analysis_readiness.py (decided from the mapped values, never from a file name). #}
 {% if r.analysis_readiness %}
   {% set state_names = {'Available': 'Available', 'Partially available': 'Limited', 'Unavailable': 'Not available', 'Experimental': 'Experimental'} %}
+  {% set core = {'individual': ['Sequence comparison (MAFFT, p-distance)'],
+                 'pooled': ['All pooled-sample analyses'],
+                 'combined': ['Sequence comparison (MAFFT, p-distance)', 'All pooled-sample analyses', 'Cross-Source Evidence']}.get(intended_mode, []) %}
   {% set shown = r.analysis_readiness|rejectattr('Status', 'equalto', 'Unavailable')|list %}
   {% set missing = r.analysis_readiness|selectattr('Status', 'equalto', 'Unavailable')|list %}
-  <h3 id="analysis-readiness">What can be analyzed</h3>
-  <ul class="analysis-list">
-    {% for row in shown %}<li class="state-{{ row.Status|lower|replace(' ', '-') }}"><span class="state">{{ state_names[row.Status] }}</span> <span class="analysis-name">{{ row.Analysis|plain }}</span> <span class="help inline-help">{{ row.Reason }}</span></li>{% endfor %}
-  </ul>
-  {% if missing %}
-    <details class="more"><summary>Not available with these files ({{ missing|length }})</summary>
-      <ul class="analysis-list">{% for row in missing %}<li class="state-unavailable"><span class="state">Not available</span> <span class="analysis-name">{{ row.Analysis|plain }}</span> <span class="help inline-help">{{ row.Reason }}</span>{% if row.Needs %} <span class="help inline-help">Needs: {{ row.Needs }}</span>{% endif %}</li>{% endfor %}</ul>
-    </details>
+  {% set blocked = missing|selectattr('Analysis', 'in', core)|list %}
+  <h3 id="analysis-readiness">Analyses that will run</h3>
+  {% if shown %}
+    <ul class="run-list">
+      {% for row in shown %}<li>{{ row.Analysis|plain }}{% if row.Status != 'Available' %} <span class="state-tag state-{{ row.Status|lower|replace(' ', '-') }}">{{ state_names[row.Status] }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+  {% else %}<p class="note">None with these files yet.</p>{% endif %}
+  {% if blocked %}
+    <ul class="problems blocked-analyses">{% for row in blocked %}<li><strong>{{ row.Analysis|plain }} cannot run.</strong> {{ row.Reason }}{% if not row.Reason.endswith('.') %}.{% endif %}{% if row.Needs and not row.Reason.startswith('Needs') %} Needs: {{ row.Needs }}.{% endif %}</li>{% endfor %}</ul>
   {% endif %}
-  <p class="help">Limited: a result with a stated limit. Experimental: the method has not met its validation criteria.</p>
+  <details class="more" id="readiness-details"><summary>Why each analysis runs{% if missing %}, and {{ missing|length }} not available{% endif %}</summary>
+    <ul class="analysis-list">
+      {% for row in shown %}<li class="state-{{ row.Status|lower|replace(' ', '-') }}"><span class="state">{{ state_names[row.Status] }}</span> <span class="analysis-name">{{ row.Analysis|plain }}</span> <span class="help inline-help">{{ row.Reason }}</span></li>{% endfor %}
+      {% for row in missing %}<li class="state-unavailable"><span class="state">Not available</span> <span class="analysis-name">{{ row.Analysis|plain }}</span> <span class="help inline-help">{{ row.Reason }}</span>{% if row.Needs %} <span class="help inline-help">Needs: {{ row.Needs }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+    <p class="help">Limited: a result with a stated limit. Experimental: the method has not met its validation criteria.</p>
+  </details>
 {% endif %}

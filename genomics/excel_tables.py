@@ -11,8 +11,13 @@ When several worksheets look like data, nothing is chosen for the user: the
 review page asks which one to use.
 """
 
+import hashlib
 import os
 import zipfile
+from collections import OrderedDict
+from copy import deepcopy
+from threading import Lock
+from time import monotonic
 from datetime import date, datetime, time
 
 import openpyxl
@@ -200,7 +205,61 @@ def repeated_header_problem(columns, names, what):
             "file on the website, where you can choose which column to use.")
 
 
+# Parsed worksheets, reused while the same unchanged file is read again (the review reads an upload
+# several times and the run once more). Bounded: a few entries, a size cap, and a short lifetime.
+SHEET_CACHE = OrderedDict()
+SHEET_CACHE_LOCK = Lock()
+SHEET_CACHE_ENTRIES = 2
+SHEET_CACHE_MAX_CELLS = 3_000_000
+SHEET_CACHE_SECONDS = 600
+
+
+def file_identity(path):
+    """The file's SHA-256: the same bytes match wherever the upload was copied; changed bytes never match."""
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def read_sheet(path, sheet=None, nrows=None, header_row=None):
+    """`read_worksheet`, reusing an earlier parse of the same unchanged file (a copy is returned)."""
+
+    key = (file_identity(path), sheet, nrows, header_row, max_cells())
+    now = monotonic()
+    with SHEET_CACHE_LOCK:
+        for stale in [name for name, (stored, _) in SHEET_CACHE.items() if now - stored > SHEET_CACHE_SECONDS]:
+            del SHEET_CACHE[stale]
+        cached = SHEET_CACHE.get(key)
+        if cached is not None:
+            SHEET_CACHE.move_to_end(key)
+    if cached is not None:
+        return copy_table(cached[1])
+    table = read_worksheet(path, sheet, nrows, header_row)
+    if table.size <= SHEET_CACHE_MAX_CELLS:
+        with SHEET_CACHE_LOCK:
+            SHEET_CACHE[key] = (now, copy_table(table))
+            while len(SHEET_CACHE) > SHEET_CACHE_ENTRIES:
+                SHEET_CACHE.popitem(last=False)
+    return table
+
+
+def copy_table(table):
+    """A copy whose cells and attrs can be changed without touching the cached parse."""
+
+    copied = table.copy()
+    copied.attrs = deepcopy(table.attrs)
+    return copied
+
+
+def clear_sheet_cache():
+    with SHEET_CACHE_LOCK:
+        SHEET_CACHE.clear()
+
+
+def read_worksheet(path, sheet=None, nrows=None, header_row=None):
     """One worksheet as a text DataFrame; attrs say which sheet and header row were used.
 
     Fully blank rows are skipped: they are spacing, not records. `header_row`

@@ -105,11 +105,12 @@ class ModeUploadTest(unittest.TestCase):
     def test_individual_required_files_only(self):
         page, token = self.review("individual", file_fasta=example("synthetic_individual_sequences.fasta"),
                                   file_metadata=example("synthetic_individual_metadata.csv"))
-        self.assertEqual(page.count("Your choice"), 2)
-        self.assertIn("uploaded as: Individual sequences (FASTA)", page)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 2)
+        self.assertNotIn("uploaded as:", page)
+        self.assertIn('<option value="fasta" selected>Individual sequences</option>', page)
         self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
         self.assertIn("Ready to analyze", page)
-        self.assertIn("5 sample IDs", page)
+        self.assertIn("5 sequences", page)
         self.assertNotIn("disabled>Run analysis", page)
         result = self.run_reviewed(token)
         self.assertIn("Pairwise comparisons:</strong> 6", result)
@@ -119,7 +120,7 @@ class ModeUploadTest(unittest.TestCase):
         page, token = self.review("individual", file_fasta=example("synthetic_individual_sequences.fasta"),
                                   file_metadata=example("synthetic_individual_metadata.csv"),
                                   file_reference=example("synthetic_reference.fasta"))
-        self.assertEqual(page.count("Your choice"), 3)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 3)
         result = self.run_reviewed(token)
         self.assertIn("4 placed on the reference genome", result)
 
@@ -135,7 +136,7 @@ class ModeUploadTest(unittest.TestCase):
                                   file_pooled_metadata=(io.BytesIO(POOLED_METADATA), "pooled_meta.csv"),
                                   file_positions=example("synthetic_pooled_base_counts.csv"),
                                   file_signatures=example("synthetic_variant_signatures.csv"))
-        self.assertEqual(page.count("Your choice"), 5)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 5)
         result = self.run_reviewed(token)
         self.assertIn("Paper method: Yue-Clayton PCoA", result)
 
@@ -159,9 +160,9 @@ class ModeUploadTest(unittest.TestCase):
     def test_a_file_in_the_wrong_field_is_a_conflict_not_a_guess(self):
         page, _ = self.review("individual", file_fasta=example("synthetic_individual_metadata.csv"),
                               file_metadata=example("synthetic_individual_sequences.fasta"))
-        self.assertEqual(page.count("Conflict — please choose"), 2)
+        self.assertEqual(page.count("but the contents look like"), 2)  # one plain question per file
         self.assertIn("Uploaded as &#39;Individual sequences (FASTA)&#39;, but the content looks like", page)
-        self.assertIn("Choose a role for this file", page)
+        self.assertIn("Say what this file contains", page)
         self.assertIn("disabled>Run analysis", page)
 
     def test_declared_role_is_kept_when_the_content_fits(self):
@@ -174,22 +175,22 @@ class ModeUploadTest(unittest.TestCase):
         self.assertEqual((info["suggested_role"], info["role_status"]), (None, "conflict"))
         page, _ = self.review("pooled", file_reference=example("synthetic_reference.fasta"),
                               file_snv=example("synthetic_pooled_snvs.csv"))
-        self.assertEqual(page.count("Your choice"), 2)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 2)
 
     def test_ambiguous_files_in_the_automatic_box_still_need_a_choice(self):
         lone = (io.BytesIO(b">S1 sample\nACGTACGTACGTACGTACGT\n"), "one.fasta")
         page, _ = self.review("auto", files=[lone])
-        self.assertIn("Please choose", page)
+        self.assertIn("One sequence: is it the reference genome or one individual sequence?", page)
         self.assertIn("could be the reference genome or a single individual sequence", page)
         # The same file in a role field is not ambiguous.
         page, _ = self.review("individual", file_reference=(io.BytesIO(b">S1 sample\nACGTACGTACGTACGTACGT\n"), "one.fasta"))
-        self.assertIn("Your choice", page)
+        self.assertIn("Wrong type? Use this file as", page)
+        self.assertNotIn("is it the reference genome or one individual sequence", page)
 
     def test_automatic_box_and_role_fields_are_combined(self):
         page, token = self.review("auto", files=[example("synthetic_individual_sequences.fasta")],
                                   file_metadata=example("synthetic_individual_metadata.csv"))
-        self.assertIn("Detected</span>", page)
-        self.assertIn("Your choice", page)
+        self.assertEqual(page.count("Wrong type? Use this file as"), 2)
         self.assertIn("recognized as <strong>individual pathogen sequences</strong>", page)
 
 

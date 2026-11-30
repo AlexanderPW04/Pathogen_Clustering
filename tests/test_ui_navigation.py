@@ -68,13 +68,13 @@ class UiNavigationTest(unittest.TestCase):
         for text in ["How this works", "Individual sequences", "Pooled sequencing (for example wastewater)",
                      "Shared reference genome = the connection", "Optional · Publication-based metadata review",
                      "done before upload, offline", "Processed SNV table <em>(you upload this)</em>",
-                     "Detect my data automatically", "Individual pathogen sequences", "Pooled sequencing data",
-                     "Individual and pooled data", "What optional information adds", "Per-position depth or counts",
-                     "Raw FASTQ reads are not accepted", "Genetic p-distance", "Unresolved evidence"]:
+                     "Auto-detect", "Individual sequences", "Pooled data", "Both",
+                     "What optional information adds", "Per-position depth or counts",
+                     "raw FASTQ reads are not accepted", "Genetic p-distance", "Unresolved evidence"]:
             self.assertIn(text, page)
         self.assertRegex(page, r'value="auto" checked')
         # Example facts come from the bundled files, not from fixed text.
-        self.assertIn("5 sequences, 9 pooled samples from 2 sites, and one shared 120-base", page)
+        self.assertIn("5 sequences and 9 pooled samples from 2 sites on one shared reference", page)
         # Legacy pages stay reachable but are not prominent.
         self.assertIn("<summary>Legacy single-source pages</summary>", page)
 
@@ -170,7 +170,7 @@ class UiNavigationTest(unittest.TestCase):
         self.assertIn('<p class="finding">2 of 8 variants were seen in both sources', page)
         self.assertIn("Additional figures", page)
         self.assertIn("Detailed tables", page)
-        self.assertIn('<span class="badge origin">Faithful to Fontenele et al. (2021) Fig 2A</span>', page)
+        self.assertIn('<dt>Source</dt><dd>Faithful to Fontenele et al. (2021) Fig 2A</dd>', page)  # in About this chart
 
     def test_pooled_only_results_label_the_mode_and_exploratory_pcoa(self):
         page, token = self.review(["synthetic_pooled_snvs.csv"])
@@ -208,7 +208,8 @@ class UiNavigationTest(unittest.TestCase):
         page = self.integrated_example()
         # Enrichment was not chosen: no empty Sprint 4 section, only a link to revisit it.
         self.assertNotIn('id="literature"', page)
-        self.assertIn("Open metadata enrichment for these results", page)
+        self.assertIn("Find missing sample dates and locations", page)
+        self.assertIn(">Search publications</button>", page)
         self.assertNotIn("Surveillance context", page)
         self.assertNotIn("literature_surveillance_context.csv", page)
 

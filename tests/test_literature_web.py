@@ -63,7 +63,7 @@ class LiteratureWebTest(unittest.TestCase):
 
     def test_example_button_and_section_appear_without_any_model_call(self):
         home = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Run Literature Enrichment Example", home)
+        self.assertIn("Publication review (offline)", home)
         # Four stages (Upload, Review, Analyze, Results); the publication review is part of Review.
         self.assertIn('<span class="step-number">4</span> Results', home)
         with patch("literature.providers.MockProvider.run") as mock_run, \

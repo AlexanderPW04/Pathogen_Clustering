@@ -30,7 +30,7 @@ from threading import BoundedSemaphore, Lock
 from time import monotonic, time
 
 import pandas as pd
-from flask import Flask, abort, g, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.datastructures import FileStorage
 
 from compare_genetic_distances import TEXT_LABEL_COLUMNS, read_pair_table
@@ -44,6 +44,7 @@ from genomics.file_formats import (
     ANNOTATION_EXTENSIONS, EXCEL_KIND, FASTA_KIND, MAX_DECOMPRESSED_BYTES, VCF_KIND, detect_kind, plain_copy,
     read_table, split_name,
 )
+from genomics import progress
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
 from genomics.mutation_group_analysis import PROFILES_MODE, parse_grouping_mode, parse_minimum_shared
@@ -1144,8 +1145,10 @@ def run_analyses(paths, names, values, thresholds, date_window, temporary_folder
         page["error"] = ("Another analysis is running on this server. Your files are still here: "
                          "wait a minute, then try again.")
         return page
+    tracking = progress.track(progress_id_from_form())
     try:
         run_genomic_analyses(paths, names, values, thresholds, date_window, temporary_folder, page, outcome)
+        progress.stage("Preparing the publication review")
         attach_enrichment(page, paths, thresholds, outcome)
     except MemoryError:
         app.logger.exception("Analysis stopped: out of memory")
@@ -1155,9 +1158,30 @@ def run_analyses(paths, names, values, thresholds, date_window, temporary_folder
         page["error"] = (f"The analysis stopped because of an unexpected server error "
                          f"({type(problem).__name__}). The details were written to the server log.")
     finally:
+        progress.finish(tracking)
         ANALYSIS_SLOT.release()
         release_memory()
     return page
+
+
+PROGRESS_ID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+
+
+def progress_id_from_form():
+    """The page's random progress ID for this run, or None (scripts and tests send none)."""
+
+    value = request.form.get("progress_id", "") if request else ""
+    return value if PROGRESS_ID.match(value) else None
+
+
+@app.route("/progress/<progress_id>")
+def analysis_progress(progress_id):
+    """The current stage and server-measured elapsed time of a running analysis (polled by the page)."""
+
+    item = progress.snapshot(progress_id) if PROGRESS_ID.match(progress_id) else None
+    response = jsonify(item or {"stage": None, "elapsed_seconds": None, "done": False})
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def import_details(review, names):
@@ -1220,6 +1244,7 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
     page["step"] = 3
     relationship = None
     if "fasta" in paths:
+        progress.stage("Aligning and comparing individual sequences (MAFFT)")
         relationship = run_relationship_analysis(
             paths["fasta"], paths["metadata"], thresholds,
             values["genomic_region_mode"] == "complete_genomes", temporary_folder,
@@ -1279,6 +1304,7 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         )
     else:
         outcome["result"] = result
+        progress.stage("Preparing downloads and the results page")
         files, skipped = download_files(result, relationship_files)
         page["download_id"] = store_result_files(files)
         page["dashboard"] = build_dashboard(result, page["download_id"], set(files))
@@ -1302,6 +1328,66 @@ def render_page(values, page):
                            **page)
 
 
+# Plain names for what a recognized file contains (the review page's "Detected data").
+DETECTED_NAMES = {"fasta": "Individual sequences", "metadata": "Sample metadata (individual sequences)",
+                  "reference": "Reference genome", "annotation": "Gene annotation",
+                  "snv": "Pooled variant table", "pooled_metadata": "Pooled-sample metadata",
+                  "positions": "Per-position depth or base counts", "masked_sites": "Masked sites",
+                  "signatures": "Variant profiles", "ignore": "Not used"}
+
+
+@app.template_filter("detected_name")
+def detected_name(role):
+    return DETECTED_NAMES.get(role, "Not identified")
+
+
+@app.template_filter("file_question")
+def file_question(info, role):
+    """A specific question when a file's type is ambiguous or conflicts with its contents; else ''.
+
+    The type is never guessed: the file stays unused until the person answers.
+    """
+
+    status = info.get("role_status")
+    if info.get("refused") or (status in ("clear", "declared") and role):
+        return ""
+    if status == "conflict":
+        detected = " or ".join(DETECTED_NAMES[name].lower() for name in info["candidates"]) or "an unsupported file"
+        declared = DETECTED_NAMES.get(info.get("declared_role"), "another type").lower()
+        return f"Uploaded as {declared}, but the contents look like {detected}. What does it contain?"
+    if set(info.get("candidates", [])) == {"reference", "fasta"}:
+        return "One sequence: is it the reference genome or one individual sequence?"
+    if set(info.get("candidates", [])) == {"metadata", "pooled_metadata"}:
+        return "Which samples does this metadata describe: individual sequences or pooled samples?"
+    if not role:
+        return "What does this file contain?"
+    return ""
+
+
+@app.template_filter("contents_summary")
+def contents_summary(info, role):
+    """A short summary from the uploaded file, such as "7,973 rows · 52 sample IDs"."""
+
+    records = int(info.get("records") or 0)
+    lengths = info.get("lengths") or []
+    if info.get("kind") == FASTA_KIND:
+        text = f"{records:,} sequence{'s' if records != 1 else ''}"
+        return text + (f" · {lengths[0]:,} bases" if records == 1 and lengths else "")
+    if role == "annotation" or info.get("candidates") == ["annotation"]:
+        return f"{records:,} record{'s' if records != 1 else ''}" + (f" · {lengths[0]:,} bases" if records == 1 and lengths and lengths[0] else "")
+    text = f"{records:,} row{'s' if records != 1 else ''}"
+    ids = len(info.get("ids") or [])
+    return text + (f" · {ids:,} sample ID{'s' if ids != 1 else ''}" if ids else "")
+
+
+@app.context_processor
+def upload_limits():
+    """The configured upload limits, for the one-line notice on the upload page."""
+
+    return {"upload_limits": {"files": MAX_GUIDED_FILES,
+                              "megabytes": f"{app.config['MAX_CONTENT_LENGTH'] / (1024 * 1024):g}"}}
+
+
 EXAMPLE_FACTS = {}
 
 
@@ -1313,6 +1399,43 @@ PLAIN_NAMES = {"Sprint 2 + 3 cross-source comparisons": "Shared-variant comparis
 
 
 FILE_LABELS = {
+    "pooled_variants_with_qc.csv": "Variants after quality control",
+    "pooled_samples_with_qc.csv": "Pooled samples after quality control",
+    "variant_positions.csv": "Variant positions",
+    "variants_per_sample.csv": "Variants per pooled sample",
+    "pooled_observation_matrix.csv": "Sample-by-variant observation matrix",
+    "temporal_trends.csv": "Frequency changes between dates (descriptive)",
+    "site_date_summary.csv": "Samples per site and date",
+    "pcoa_coordinates.csv": "Population structure coordinates (PCoA)",
+    "dissimilarity_matrix.csv": "Sample dissimilarity matrix",
+    "yue_clayton_pairs.csv": "Yue-Clayton sample pairs",
+    "nucleotide_diversity.csv": "Nucleotide diversity",
+    "cross_source_comparison.csv": "Cross-source comparison",
+    "cross_source_evidence_by_sample.csv": "Cross-source evidence by sample",
+    "reference_verification.csv": "Reference base checks",
+    "paper_method_reproduction.csv": "Paper quality-control criteria applied",
+    "canonical_samples.csv": "Samples (standard format)",
+    "canonical_variant_observations.csv": "Variant observations (standard format)",
+    "canonical_coverage.csv": "Coverage (standard format)",
+    "individual_samples.csv": "Individual sequences",
+    "individual_variants.csv": "Individual-sequence variants",
+    "individual_indels.csv": "Individual-sequence insertions and deletions",
+    "pairwise_distances.csv": "Pairwise genetic distances",
+    "sample_locations.csv": "Sample locations",
+    "geographic_context.csv": "Geographic context",
+    "analysis_status.csv": "Analyses that ran",
+    "analysis_readiness.csv": "Analyses supported before the run",
+    "import_provenance.csv": "How each file was read",
+    "metadata_matching.csv": "Sample metadata matching",
+    "provenance.csv": "Provenance record",
+    "variant_signature_overlap.csv": "Variant-profile overlap",
+    "sprint5_mutation_eligibility.csv": "Mutation eligibility for uncertainty models",
+    "sprint5_overdispersion_sensitivity.csv": "Overdispersion scenarios",
+    "sprint5_mutation_profiles.csv": "Mutation-frequency profiles",
+    "sprint5_grouping_parameters.csv": "Grouping settings and validation",
+    "sprint5_annotation_sources.csv": "Annotation sources",
+    "sprint5_annotation_comparison.csv": "Annotation comparison",
+    "sprint5_annotated_observations.csv": "Annotated observations",
     "sprint5_vaf_observations.csv": "VAF, read counts, and uncertainty per observation",
     "sprint5_temporal_summary.csv": "Mutation frequency series by site (descriptive)",
     "sprint5_missing_information.csv": "Missing information and what it prevents",
@@ -1332,15 +1455,27 @@ FILE_LABELS = {
 
 
 @app.template_filter("file_label")
-def file_label(name):
-    """A readable label for a download; the file keeps its stable name (shown on hover and when saved)."""
+def file_label(name, figure_titles=None):
+    """A readable label with its format, such as "Variant positions (CSV)"; the file keeps its stable name
+    (shown on hover and when saved). A chart is labelled with its title when `figure_titles` has it."""
 
+    extension = str(name).rpartition(".")[2].upper()
     if name in FILE_LABELS:
-        return FILE_LABELS[name]
+        return f"{FILE_LABELS[name]} ({extension})"
+    if figure_titles and name in figure_titles:
+        return f"{figure_titles[name]} (PNG)"
     stem, dot, extension = str(name).rpartition(".")
     stem = re.sub(r"^sprint\d+_", "", stem or name).replace("_", " ")
     label = stem[:1].upper() + stem[1:]
     return f"{label} ({extension.upper()})" if dot else label
+
+
+@app.template_filter("count_words")
+def count_words(number):
+    """'two' for 2 (up to ten), otherwise the digits."""
+
+    words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+    return words[number] if 0 <= number < len(words) else f"{number:,}"
 
 
 @app.template_filter("plain")

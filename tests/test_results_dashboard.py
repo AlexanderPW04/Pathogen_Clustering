@@ -216,7 +216,7 @@ class ResultsDashboardTest(unittest.TestCase):
         for name, page in self.pages.items():
             downloads = section(page, "downloads")
             figures = set(re.findall(r'/results/[^"]+/([a-z_0-9]+)\.png"', downloads))
-            shown = set(re.findall(r'href="/results/[^"]+/([a-z_0-9]+)\.png">Download PNG', page))
+            shown = set(re.findall(r'href="/results/[^"]+/([a-z_0-9]+)\.png">Download chart \(PNG\)', page))
             hidden = figures - shown
             for figure in hidden:
                 self.assertRegex(downloads, rf"{figure}\.png\" title=\"{figure}\.png\">[^<]*</a> "
@@ -230,8 +230,8 @@ class ResultsDashboardTest(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))  # each file listed once
         all_files = set(re.findall(r'href="/results/[^"]+/([^"/]+\.(?:csv|png))"', page))
         self.assertEqual(all_files, set(names))  # nothing that exists is missing from the grouped list
-        self.assertIn("Results workbook (XLSX)", downloads)
-        self.assertIn("Analysis report (PDF)", downloads)
+        self.assertIn("Download tables (Excel)", downloads)
+        self.assertIn("Download report (PDF)", downloads)
         self.assertNotIn('class="section-downloads"', page)  # no scattered per-section lists
 
     # --- counts and their denominators -------------------------------------------------------------
