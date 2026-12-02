@@ -40,6 +40,7 @@ COPY genomics/ ./genomics/
 COPY literature/ ./literature/
 COPY wastewater/ ./wastewater/
 COPY templates/ ./templates/
+COPY static/ ./static/
 COPY examples/ ./examples/
 
 RUN useradd --create-home --shell /usr/sbin/nologin appuser

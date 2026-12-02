@@ -452,6 +452,67 @@
     .box { font-size: 0.82rem; }
   }
 
+  /* Interactive charts (static/charts): one compact toolbar per chart; the static PNG is the print version */
+  .ichart { margin: 0 0 var(--space-3); }
+  .ichart h4 { color: var(--heading); font-size: 0.98rem; margin: var(--space-3) 0 0.35rem; }
+  .ichart-toolbar { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 0.5rem 0.85rem; margin: 0 0 0.45rem; }
+  .ichart-field { display: grid; gap: 0.15rem; min-width: 0; }
+  .ichart-field > span, .ichart-field > label { color: var(--ink-muted); font-size: 0.76rem; font-weight: 600; }
+  .ichart-toolbar select, .ichart-toolbar input[type="search"], .ichart-toolbar input[type="date"],
+  .ichart-toolbar input[type="number"], .ichart-settings input, .ichart-settings select {
+    background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small); color: var(--ink);
+    font-size: 0.88rem; max-width: 100%; min-height: 2.1rem; padding: 0.2rem 0.45rem; width: auto; }
+  .ichart-toolbar input[type="search"] { min-width: 13rem; }
+  .ichart-toolbar input[type="number"] { width: 6.5rem; }
+  .ichart-check { align-items: center; color: var(--ink); display: inline-flex; font-size: 0.86rem; gap: 0.3rem; min-height: 2.1rem; }
+  .ichart-toolbar button, .ichart-actions button, .ichart-settings button, .ichart-picker > summary {
+    font-size: 0.85rem; min-height: 2.1rem; padding: 0.25rem 0.7rem; }
+  .ichart-plot { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-small); min-height: 300px;
+    position: relative; width: 100%; }
+  .ichart-scroll { max-height: 620px; overflow-x: hidden; overflow-y: auto; }
+  .ichart-plot.compact { min-height: 0; }
+  .ichart-checks { display: inline-flex; flex-wrap: wrap; gap: 0 0.7rem; }
+  .ichart-scope { color: var(--ink-muted); font-size: 0.82rem; margin: 0.3rem 0; }
+  .ichart-scope.partial { color: var(--warn-ink); font-weight: 600; }
+  .ichart-empty { align-items: center; background: rgba(255, 255, 255, 0.94); display: flex; flex-direction: column; gap: 0.5rem;
+    inset: 0; justify-content: center; padding: 1rem; position: absolute; text-align: center; z-index: 5; }
+  .ichart-actions { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.85rem; gap: 0.35rem 0.9rem; margin: 0.4rem 0; }
+  .ichart-actions button.linklike, .ichart-selection button.linklike { background: none; border: 0; color: var(--accent);
+    font-weight: 600; min-height: 0; padding: 0; text-decoration: underline; }
+  .ichart-selection { background: var(--surface-alt); border-radius: var(--radius-small); font-size: 0.88rem; margin: 0.4rem 0;
+    padding: 0.5rem 0.75rem; }
+  .ichart-selection dl, .model-summary dl { display: grid; gap: 0.3rem 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    margin: 0.3rem 0 0; }
+  .ichart-selection dt, .model-summary dt { color: var(--ink-muted); font-size: 0.74rem; font-weight: 600; }
+  .ichart-selection dd, .model-summary dd { font-variant-numeric: tabular-nums; margin: 0; }
+  .model-summary { background: var(--surface-alt); border-left: 4px solid var(--accent); border-radius: var(--radius-small);
+    margin: 0.4rem 0 0.6rem; padding: 0.55rem 0.8rem; }
+  .model-summary .takeaway { font-weight: 600; margin: 0; }
+  .ichart-notice { background: var(--warn-bg); border-left: 4px solid var(--warn-border); border-radius: var(--radius-small);
+    font-size: 0.88rem; margin: 0.4rem 0; padding: 0.45rem 0.75rem; }
+  .ichart-notice.rerun { background: var(--accent-soft); border-color: var(--accent); }
+  .ichart-picker { position: relative; }
+  .ichart-picker > summary { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small);
+    color: var(--heading); cursor: pointer; display: inline-flex; font-weight: 600; list-style: none; }
+  .ichart-picker > summary::-webkit-details-marker { display: none; }
+  .ichart-picker .picker-list { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small);
+    box-shadow: var(--shadow); display: grid; gap: 0.15rem; max-height: 17rem; min-width: 15rem; overflow: auto; padding: 0.5rem;
+    position: absolute; z-index: 20; }
+  .ichart-picker .picker-tools { display: flex; gap: 0.6rem; margin-bottom: 0.2rem; }
+  .ichart-swatch { border-radius: 2px; display: inline-block; flex: none; height: 0.7rem; width: 0.7rem; }
+  .ichart-grid { display: grid; gap: 0 var(--space-4); grid-template-columns: minmax(0, 1fr); }
+  .ichart-settings { border: 1px solid var(--border); border-radius: var(--radius-small); margin: var(--space-3) 0; padding: 0.3rem 0.8rem; }
+  .ichart-settings > summary { color: var(--accent); cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
+  .ichart-settings .settings-grid { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin: 0.4rem 0; }
+  .ichart-table { font-size: 0.8rem; }
+  @media (max-width: 640px) {
+    .ichart-toolbar { gap: 0.4rem 0.6rem; }
+    .ichart-toolbar input[type="search"] { min-width: 0; width: 100%; }
+    .ichart-toolbar .ichart-field { flex: 1 1 45%; }
+    .ichart-plot { min-height: 260px; }
+    .ichart-selection dl, .model-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
   /* Print: the report-like page without controls ------------------------------------------- */
   @media print {
     body { background: #fff; color: #000; font-size: 10pt; }
@@ -475,5 +536,6 @@
     a { color: inherit; text-decoration: none; }
     .summary-grid { grid-template-columns: repeat(3, 1fr); }
     .print-only { display: block; }
+    .static-figure[hidden] { display: block !important; }  /* printing shows the static chart of the full analysis */
   }
 </style>

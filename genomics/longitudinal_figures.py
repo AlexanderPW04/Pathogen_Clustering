@@ -86,6 +86,22 @@ def caption_details(band, row=None):
     return " ".join(parts)
 
 
+def mixed_mean_band(band, mixed, first_date):
+    """The mixed-effects mean and its site-bootstrap band in percent, on actual dates (drawn, never refitted).
+
+    Used by the static chart and by the interactive chart data, so both show the same values.
+    """
+
+    grid = np.asarray(band["grid"], dtype=float)
+
+    def percent(values):
+        return 100 / (1 + np.exp(-np.asarray(values, dtype=float)))
+
+    return pd.DataFrame({"Date": first_date + pd.to_timedelta(grid, unit="D"),
+                         "Mean_Percent": percent(mixed["intercept"] + mixed["slope"] * grid / 30),
+                         "Lower_Percent": percent(band["low"]), "Upper_Percent": percent(band["high"])})
+
+
 def pooled_trajectory_figure(observations, curves, mixed, band, label):
     figure = new_figure(9.0, 4.2)
     axis = figure.subplots()
@@ -117,16 +133,10 @@ def pooled_trajectory_figure(observations, curves, mixed, band, label):
         axis.scatter(gaps["Collection_Date"], [-0.07 * top] * len(gaps), marker="x", s=22, color=OTHER_GRAY,
                      linewidth=1.0, zorder=3)
     if band and band.get("low") is not None and mixed.get("fitted"):
-        first = known["Collection_Date"].min()
-        dates = first + pd.to_timedelta(band["grid"], unit="D")
-        mean = mixed["intercept"] + mixed["slope"] * np.asarray(band["grid"]) / 30
-
-        def percent(values):
-            return 100 / (1 + np.exp(-np.asarray(values)))
-
-        axis.fill_between(dates, percent(band["low"]), percent(band["high"]), color=TEXT, alpha=0.10,
+        curve = mixed_mean_band(band, mixed, known["Collection_Date"].min())
+        axis.fill_between(curve["Date"], curve["Lower_Percent"], curve["Upper_Percent"], color=TEXT, alpha=0.10,
                           linewidth=0, zorder=1)
-        axis.plot(dates, percent(mean), color=TEXT, linewidth=2.6, zorder=4)
+        axis.plot(curve["Date"], curve["Mean_Percent"], color=TEXT, linewidth=2.6, zorder=4)
     axis.axhline(0, color=MUTED_TEXT, linewidth=0.8)
     axis.set_ylim(-0.12 * top, top)
     axis.set_ylabel(f"VAF (%), axis 0 to {top:g}%")

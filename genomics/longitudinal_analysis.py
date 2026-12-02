@@ -600,6 +600,10 @@ def run_longitudinal_analysis(result, add_figure, note):
                         band = {"grid": None, "low": None, "high": None, "failures": 0,
                                 "rounds": L.BOOTSTRAP_ROUNDS, "time_limit": limit,
                                 "invalid_limit": invalid_limit}
+                # Kept for the interactive chart (genomics.chart_data); nothing is recomputed there.
+                result.setdefault("chart_inputs", {}).setdefault("longitudinal_bands", {})[key] = {
+                    "band": band, "mixed": entry["mixed"],
+                    "first_date": entry["frame"]["Collection_Date"].min()}
                 row = results[results["Variant_Key"].eq(key)].iloc[0].to_dict()
                 # Amino_Acid_Changes already reads "gene:change" (for example S:D614G), so the gene is not repeated.
                 change = str(row.get("Amino_Acid_Change") or "")
@@ -614,7 +618,7 @@ def run_longitudinal_analysis(result, add_figure, note):
                                entry["mixed"], band, label),
                            details=figures.caption_details(band, row))
                 summary["selector"].append({"figure": name, "label": label, "source": "Pooled samples",
-                                            "category": row["Change_Category"]})
+                                            "category": row["Change_Category"], "key": key})
             summary["pooled"]["bands_time_limited"] = time_limited
             summary["pooled"]["band_time_limit"] = limit
             summary["pooled"]["band_limit_invalid"] = invalid_limit
@@ -660,7 +664,7 @@ def run_longitudinal_analysis(result, add_figure, note):
                            lambda key=key, label=label, curves=curves: figures.individual_trajectory_figure(
                                counts[counts["Variant_Key"].eq(key)], curves[curves["Variant_Key"].eq(key)], label))
                 summary["selector"].append({"figure": name, "label": label, "source": "Individual sequences",
-                                            "category": row["Change_Category"]})
+                                            "category": row["Change_Category"], "key": key})
 
     if all_results:
         model_results = join_tables(all_results, RESULT_COLUMNS)
@@ -683,3 +687,77 @@ def run_longitudinal_analysis(result, add_figure, note):
 def carrier_wilson(counts):
     lower, upper = wilson_interval(counts["Carriers"].astype(float), counts["Callable_Sequences"].astype(float))
     return lower, upper
+
+
+# ----------------------------------------------------------------------------
+# Re-running the models with explicit analysis settings (interactive results page)
+# ----------------------------------------------------------------------------
+
+BELOW_RERUN_DEPTH = "Not modeled: below the re-run's minimum read depth (a known value, not treated as 0)"
+
+
+def rerun_inputs(observations, counts, sites=None, start=None, end=None, min_depth=None):
+    """The stored model inputs restricted by the re-run settings; returns (observations, counts, removed).
+
+    Sites and dates remove observations from the fit. The minimum read depth keeps a shallower
+    observation in the table but marks it as not modeled (it is never turned into 0). Individual
+    carrier counts use the date range only (they have no site or per-observation depth).
+    """
+
+    removed = {"site": 0, "date": 0, "depth": 0, "individual_date": 0}
+    frame = observations.copy() if observations is not None else None
+    if frame is not None and len(frame):
+        if sites is not None:
+            keep = frame["Location_Name"].astype(str).isin(set(map(str, sites)))
+            removed["site"] = int((~keep).sum())
+            frame = frame[keep]
+        dates = pd.to_datetime(frame["Collection_Date"])
+        keep = pd.Series(True, index=frame.index)
+        if start is not None:
+            keep &= dates.ge(start)
+        if end is not None:
+            keep &= dates.le(end)
+        if start is not None or end is not None:
+            keep &= dates.notna()
+            removed["date"] = int((~keep).sum())
+            frame = frame[keep]
+        if min_depth is not None:
+            shallow = frame["Model_Use"].eq("Included") & frame["Usable_Depth"].lt(min_depth)
+            removed["depth"] = int(shallow.sum())
+            frame = frame.copy()
+            frame.loc[shallow, "Model_Use"] = BELOW_RERUN_DEPTH
+        frame = frame.reset_index(drop=True)
+    carriers = counts.copy() if counts is not None else None
+    if carriers is not None and len(carriers) and (start is not None or end is not None):
+        dates = pd.to_datetime(carriers["Collection_Date"])
+        keep = pd.Series(True, index=carriers.index)
+        if start is not None:
+            keep &= dates.ge(start)
+        if end is not None:
+            keep &= dates.le(end)
+        removed["individual_date"] = int((~keep).sum())
+        carriers = carriers[keep].reset_index(drop=True)
+    return frame, carriers, removed
+
+
+def rerun_models(observations, counts, annotation, sites=None, start=None, end=None, min_depth=None):
+    """Fit the same models again on the restricted inputs: new slopes, intervals, p-values, and a new
+    Benjamini-Hochberg family per source (the tests of this re-run only). The optional bootstrap bands
+    are not computed here."""
+
+    frame, carriers, removed = rerun_inputs(observations, counts, sites, start, end, min_depth)
+    results, curves, families = [], [], {}
+    if frame is not None and len(frame) and frame["Model_Use"].eq("Included").any():
+        table, _, curve, _ = model_pooled(frame, annotation)
+        results.append(table)
+        curves.append(curve)
+        families["Pooled samples"] = int(table["Tests_In_Family"].max()) if len(table) else 0
+    if carriers is not None and len(carriers):
+        table, _, curve, _ = model_individual(carriers, annotation)
+        results.append(table)
+        curves.append(curve)
+        families["Individual sequences"] = int(table["Tests_In_Family"].max()) if len(table) else 0
+    model_results = join_tables(results, RESULT_COLUMNS)
+    curves = [item for item in curves if len(item)]
+    return {"results": model_results, "curves": pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(),
+            "families": families, "removed": removed}

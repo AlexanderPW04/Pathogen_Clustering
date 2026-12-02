@@ -287,7 +287,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     result = {"tables": {}, "figures": {}, "notes": {}, "summary": {}, "reference": None,
               "individual": None, "pooled": None, "population": None, "comparison": None,
               "depth_aware": None, "annotation": None, "longitudinal": None,
-              "metadata_overrides": dict(pooled_overrides or {}),
+              "metadata_overrides": dict(pooled_overrides or {}), "chart_inputs": {},
               "settings": settings, "relationship": relationship, "input_labels": labels}
 
     def note(section, text):
@@ -433,6 +433,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
             result["tables"]["variant_positions.csv"] = summary
             if not summary.empty:
                 bands, track, track_details = gene_track(summary, annotation_model, reference_id)
+                result["chart_inputs"]["genome_bands"] = bands
                 add_figure(result, "genome_positions", "Variants along the reference genome", track,
                            lambda: figures.genome_position_figure(summary, bands), details=track_details)
 
@@ -591,6 +592,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         summary = position_summary(None, individual["variants"], reference["Reference_ID"])
         result["tables"]["variant_positions.csv"] = summary
         bands, track, track_details = gene_track(summary, annotation_model, reference["Reference_ID"])
+        result["chart_inputs"]["genome_bands"] = bands
         add_figure(result, "genome_positions", "Variants along the reference genome",
                    "Variants carried by individual sequences. " + track,
                    lambda: figures.genome_position_figure(summary, bands), details=track_details)

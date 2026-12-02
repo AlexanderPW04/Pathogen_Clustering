@@ -188,6 +188,7 @@ def run_depth_aware_analysis(result, pooled, matrix, reference, settings, add_fi
                                       np.where(np.isfinite(rho), rho, 0.0))
         points["BetaBinomial_Lower"], points["BetaBinomial_Upper"] = lower, upper
     summary = series_summary(matrix, points) if not points.empty else pd.DataFrame()
+    result.setdefault("chart_inputs", {})["vaf_points"] = points  # drawn again by the interactive chart
     if not summary.empty:
         tables["sprint5_temporal_summary.csv"] = summary
     chosen = choose_series(summary, TIME_SERIES_PANELS) if not summary.empty else []

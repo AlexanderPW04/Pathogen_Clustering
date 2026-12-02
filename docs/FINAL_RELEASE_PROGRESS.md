@@ -107,3 +107,18 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   two main actions, one exclusion notice, Individual files, Run details; export and run stages shown.
 - Measured locally (Fontenele mmc2 + FASTA + GenBank): run 22.9 → 19.3 s, peak memory 404 → 410 MB, every CSV
   download byte-identical. Details: docs/USABILITY_PERFORMANCE_REPORT.md. Not committed, pushed, or deployed.
+
+## Interactive results charts (2026-11-30, branch feat/interactive-charts)
+
+- Plotly.js 2.35.2 (basic bundle, MIT, served from `static/vendor/`) draws interactive versions of eight results
+  charts from values the analysis already produced (`genomics/chart_data.py`; no new calculation). The two Sprint 6
+  charts are linked: choosing a mutation in "Estimated change per mutation" opens its time course and a model
+  summary (estimated slope, 95% CI, trend p-value, BH-adjusted p-value with the number of tests, status). View
+  controls never change a result. "Re-run analysis" refits the change-over-time models on the server for chosen
+  sites, dates, and a minimum read depth, forms a new BH family, and labels the results with their settings; the
+  report and workbook keep the original analysis. Static PNGs remain for print and the PDF; their log axes now read
+  1, 10, 100, 1,000.
+- Verified: chart data equals the downloaded tables (all 1,057 Fontenele model rows, 0 mismatches), the
+  re-run without restrictions reproduces the original results exactly, browser checks on desktop and at 375 px.
+  Fontenele locally: chart data 0.53 s and 1.7 MB compressed per result; charts draw in 37–424 ms; interactions
+  9–515 ms. Details: docs/INTERACTIVE_CHARTS_REPORT.md. Not committed, pushed, or deployed.

@@ -165,7 +165,7 @@ class UiNavigationTest(unittest.TestCase):
                                     "quality", "advanced", "downloads"])
         self.assertEqual(page.count('<p class="sprint-tag">'), 1)
         self.assertEqual(page.count("↑ Back to results overview"), 7)  # every category after the overview
-        figures = page.count('<figure>')
+        figures = len(re.findall(r'<figure[ >]', page))  # including figures with an interactive chart
         self.assertEqual(page.count("<summary>About this chart</summary>"), figures)
         self.assertIn('<p class="finding">2 of 8 variants were seen in both sources', page)
         self.assertIn("Additional figures", page)

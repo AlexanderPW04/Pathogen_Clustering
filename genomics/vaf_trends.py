@@ -174,5 +174,6 @@ def unknown_dates(matrix, chosen):
     wanted = pd.DataFrame(chosen, columns=["Variant_Key", "Location_Name"])
     rows = matrix.merge(wanted, on=["Variant_Key", "Location_Name"])
     value = rows["Callable_Frequency"] if "Callable_Frequency" in rows else pd.Series(np.nan, index=rows.index)
-    return rows[value.isna() & rows["Collection_Date"].notna()][
-        ["Variant_Key", "Location_Name", "Collection_Date", "Status"]]
+    columns = ["Variant_Key", "Location_Name", "Collection_Date", "Status"]
+    columns += ["Sample_ID"] if "Sample_ID" in rows else []  # named in the interactive chart's hover
+    return rows[value.isna() & rows["Collection_Date"].notna()][columns]

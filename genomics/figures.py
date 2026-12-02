@@ -21,7 +21,7 @@ from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch, PathPatch, Rectangle  # noqa: E402
 from matplotlib.path import Path as MplPath  # noqa: E402
-from matplotlib.ticker import PercentFormatter  # noqa: E402
+from matplotlib.ticker import FuncFormatter, NullFormatter, PercentFormatter  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -77,6 +77,20 @@ def style_axis(axis):
     axis.title.set_color(TEXT)
     axis.xaxis.label.set_color(TEXT)
     axis.yaxis.label.set_color(TEXT)
+
+
+def plain_tick(value, _position=None):
+    """1, 10, 100, 1,000 (and 0.01, 0.1) instead of powers of ten written as math text."""
+
+    return f"{value:,.0f}" if abs(value) >= 1 else f"{value:g}"
+
+
+def plain_log_ticks(axis, which="x"):
+    """Readable labels on a log or symlog axis; only the labels change, never the scale or the data."""
+
+    target = axis.xaxis if which == "x" else axis.yaxis
+    target.set_major_formatter(FuncFormatter(plain_tick))
+    target.set_minor_formatter(NullFormatter())
 
 
 def cell_path(cells):
@@ -648,6 +662,7 @@ def depth_distribution_figure(variants, minimum_depth, position_table=None):
                   color=[CATEGORICAL[0], "#c9c8c3"], label=["Retained records", "Excluded by QC"],
                   edgecolor=SURFACE, linewidth=0.5)
         axis.set_xscale("log")
+        plain_log_ticks(axis)
         axis.axvline(minimum_depth, color=TEXT, linestyle="--", linewidth=1)
         axis.text(minimum_depth, axis.get_ylim()[1] * 0.95, f" {minimum_depth}x paper minimum",
                   fontsize=7, color=TEXT, va="top")
@@ -667,6 +682,7 @@ def depth_distribution_figure(variants, minimum_depth, position_table=None):
             axis.hist(positive, bins=np.logspace(0, np.log10(positive.max()) + 0.05, 30),
                       color=CATEGORICAL[0], edgecolor=SURFACE, linewidth=0.5)
             axis.set_xscale("log")
+            plain_log_ticks(axis)
         axis.axvline(10, color=TEXT, linestyle="--", linewidth=1)
         axis.set_xlabel("Read depth per listed position (reads, log scale)")
         axis.set_ylabel("Sample-positions")
@@ -1175,6 +1191,7 @@ def vaf_depth_figure(evidence, minimum_depth):
     for axis in (left, right):
         style_axis(axis)
         axis.set_xscale("log")
+        plain_log_ticks(axis)
         axis.axvline(minimum_depth, color=MUTED_TEXT, linewidth=0.8, linestyle=":")
     left.scatter(data["Depth"], data["Interval_Width"], s=8, color=OTHER_GRAY, alpha=0.5, linewidth=0,
                  label="Observations")
@@ -1193,6 +1210,7 @@ def vaf_depth_figure(evidence, minimum_depth):
         right.scatter(chosen["Depth"], chosen["VAF"], s=10, color=color, edgecolor=MUTED_TEXT,
                       linewidth=0.2, label=str(label))
     right.set_yscale("symlog", linthresh=0.01)
+    plain_log_ticks(right, "y")
     right.set_ylim(0, 1.05)
     right.set_xlabel("Total depth (reads, log scale)")
     right.set_ylabel("Observed VAF")
@@ -1255,6 +1273,7 @@ def uncertainty_models_figure(evidence, scenarios, calibrated_rhos, reference_rh
         left.plot(depths, expected_score_width(0.2, depths, rho), color=color, linewidth=1.8, linestyle=style,
                   label=label)
     left.set_xscale("log")
+    plain_log_ticks(left)
     left.set_xlabel("Sequencing depth (reads, log scale)")
     left.set_ylabel("Width of the 95% interval at VAF 0.20")
     left.set_title("More reads narrow the binomial interval;\nlibrary variation sets a floor", fontsize=9)

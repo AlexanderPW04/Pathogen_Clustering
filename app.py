@@ -13,6 +13,7 @@ from it changes an analysis until a person approves each proposal.
 """
 
 import ctypes
+import pickle
 import re
 import gc
 import zlib
@@ -45,6 +46,8 @@ from genomics.file_formats import (
     read_table, split_name,
 )
 from genomics import progress
+from genomics.chart_data import CHART_PREFIX, RERUN_INPUTS, RESULT_FIELDS, chart_files, columns as chart_columns
+from genomics.longitudinal_analysis import rerun_models
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
 from genomics.mutation_group_analysis import PROFILES_MODE, parse_grouping_mode, parse_minimum_shared
@@ -87,7 +90,8 @@ app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB per request.
 
 # Security headers (final release, audit F-33). The pages use only this server's own content, base64
 # figures, inline styles, and three inline scripts that carry a per-request nonce.
-CONTENT_SECURITY_POLICY = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+# blob: images let the interactive charts (Plotly.js, served from this server) save a chart as PNG.
+CONTENT_SECURITY_POLICY = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
                            "script-src 'self' 'nonce-{nonce}'; connect-src 'self'; form-action 'self'; "
                            "base-uri 'none'; object-src 'none'; frame-ancestors 'none'")
 
@@ -112,7 +116,14 @@ def security_headers(response):
     response.headers.setdefault("Content-Security-Policy",
                                 CONTENT_SECURITY_POLICY.format(nonce=getattr(g, "csp_nonce", "")))
     # Results are temporary and private to their link: never stored by browsers or shared caches.
-    response.headers["Cache-Control"] = "no-store"
+    # The chart library has its version in its file name and never changes, so browsers may keep it;
+    # the chart scripts are checked for changes on every page load.
+    if request.path.startswith("/static/vendor/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    else:
+        response.headers["Cache-Control"] = "no-store"
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     if request.is_secure:  # HSTS only means something over HTTPS; localhost over HTTP is unaffected
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
@@ -909,6 +920,147 @@ def build_report_once(download_id, filename):
     return send_file(BytesIO(content), mimetype=mimetype, as_attachment=True, download_name=filename)
 
 
+# ----------------------------------------------------------------------------
+# Interactive charts: data from the stored result, and the explicit model re-run
+# ----------------------------------------------------------------------------
+
+# Static figure name -> interactive chart (genomics.chart_data); the static PNG stays for print and the PDF.
+INTERACTIVE_FIGURES = {"genome_positions": "genome_positions", "sampling_timeline": "sampling_timeline",
+                       "depth_distribution": "depth_distribution", "vaf_depth": "vaf_depth",
+                       "vaf_time_series": "vaf_series", "pcoa": "pcoa",
+                       "longitudinal": "longitudinal"}  # the whole Changes-over-time panel, not one figure
+RERUN_MAX_SITES = 500
+
+
+def interactive_chart_files(result):
+    """Chart data for the interactive charts; a failure here never affects the analysis or its downloads."""
+
+    try:
+        return chart_files(result)
+    except MemoryError:
+        app.logger.exception("Interactive chart data skipped: out of memory")
+    except Exception:
+        app.logger.exception("Interactive chart data could not be prepared")
+    return {}
+
+
+def interactive_figures(charts):
+    """{static figure name: chart name} for the charts whose data was stored."""
+
+    stored = {name[len(CHART_PREFIX):-len(".json")] for name in charts if name.endswith(".json")}
+    return {figure: chart for figure, chart in INTERACTIVE_FIGURES.items() if chart in stored}
+
+
+def chart_error(message, status, **extra):
+    response = jsonify({"error": message, **extra})
+    response.status_code = status
+    return response
+
+
+def stored_chart_item(download_id, stored_name):
+    """The stored (compressed) bytes of one chart file, or None when the result or the file is gone."""
+
+    with RESULT_LOCK:
+        item = RESULT_DOWNLOADS.get(download_id)
+        if item is None or monotonic() - item[0] > RESULT_DOWNLOAD_SECONDS or stored_name not in item[1]:
+            return None
+        RESULT_LAST_USED[download_id] = monotonic()
+        return item[1][stored_name][0]
+
+
+@app.route("/results/<download_id>/chart-data/<path:name>")
+def chart_data(download_id, name):
+    """One interactive chart's data (JSON) from a recent analysis."""
+
+    if not re.fullmatch(r"[a-z_]+(/\d+)?\.json", name):
+        return chart_error("Unknown chart data.", 404)
+    content = stored_chart_item(download_id, CHART_PREFIX + name)
+    if content is None:
+        return chart_error(RESULTS_GONE, 404, expired=True)
+    return app.response_class(zlib.decompress(content), mimetype="application/json")
+
+
+def rerun_settings(form):
+    """Validated re-run settings: (sites or None, start, end, min_depth, error)."""
+
+    failed = (None, None, None, None)
+    sites = form.get("sites")
+    if sites is not None:
+        if not isinstance(sites, list) or len(sites) > RERUN_MAX_SITES or not all(isinstance(s, str) for s in sites):
+            return (*failed, "Sites must be a list of site names.")
+        if not sites:
+            return (*failed, "Choose at least one site.")
+    dates = []
+    for field in ("start", "end"):
+        value = form.get(field)
+        if value in (None, ""):
+            dates.append(None)
+            continue
+        try:
+            dates.append(pd.Timestamp(str(value)[:10]))
+        except ValueError:
+            return (*failed, f"The {field} date is not a date (use YYYY-MM-DD).")
+    if dates[0] is not None and dates[1] is not None and dates[0] > dates[1]:
+        return (*failed, "The start date is after the end date.")
+    depth = form.get("min_depth")
+    if depth in (None, ""):
+        depth = None
+    else:
+        try:
+            depth = int(depth)
+        except (TypeError, ValueError):
+            return (*failed, "The minimum read depth must be a whole number.")
+        if depth < 1 or depth > 10_000_000:
+            return (*failed, "The minimum read depth must be between 1 and 10,000,000.")
+    return sites, dates[0], dates[1], depth, None
+
+
+@app.route("/results/<download_id>/longitudinal/rerun", methods=["POST"])
+def longitudinal_rerun(download_id):
+    """Fit the changes-over-time models again with explicit settings (sites, dates, minimum read depth).
+
+    The original results, report, and workbook are not changed; the response carries the new results with
+    the settings that produced them, and the page labels them as a re-run.
+    """
+
+    form = request.get_json(silent=True) or {}
+    sites, start, end, depth, problem = rerun_settings(form)
+    if problem:
+        return chart_error(problem, 400)
+    content = stored_chart_item(download_id, RERUN_INPUTS)
+    if content is None:
+        return chart_error(RESULTS_GONE, 404, expired=True)
+    if not ANALYSIS_SLOT.acquire(blocking=False):
+        return chart_error("Another analysis is running on this server. Wait a minute, then try again; the "
+                           "current results stay on the page.", 503, busy=True)
+    started = monotonic()
+    try:
+        inputs = pickle.loads(zlib.decompress(content))  # written by this server (genomics.chart_data)
+        outcome = rerun_models(inputs["observations"], inputs["counts"], inputs["annotation"], sites, start, end,
+                               depth)
+    except MemoryError:
+        return chart_error(OUT_OF_MEMORY, 503)
+    except Exception:
+        app.logger.exception("Longitudinal re-run failed")
+        return chart_error("The models could not be re-run with these settings; the current results are "
+                           "unchanged.", 500)
+    finally:
+        ANALYSIS_SLOT.release()
+        release_memory()
+    results, curves = outcome["results"], outcome["curves"]
+    ids = [f"{source}|{key}" for source, key in zip(results["Source"], results["Variant_Key"])]
+    curve_sets = {}
+    if len(curves):
+        for (source, key), rows in curves.groupby(["Source", "Variant_Key"], sort=False):
+            curve_sets[f"{source}|{key}"] = chart_columns(rows, ["Unit", "Date", "Fitted_Percent", "Lower_Percent",
+                                                                 "Upper_Percent"])
+    return jsonify({"settings": {"sites": sites, "start": start.strftime("%Y-%m-%d") if start is not None else None,
+                                 "end": end.strftime("%Y-%m-%d") if end is not None else None, "min_depth": depth},
+                    "results": {"Id": ids, **chart_columns(results, RESULT_FIELDS)}, "curves": curve_sets,
+                    "families": outcome["families"], "removed": outcome["removed"],
+                    "elapsed_seconds": round(monotonic() - started, 1)})
+
+
 @app.route("/results/<download_id>/<filename>")
 def result_download(download_id, filename):
     """Download one table or figure from a recent integrated analysis."""
@@ -1086,7 +1238,7 @@ def new_page():
         "related_pair_count": 0, "candidates": [], "summary": {}, "input_names": None,
         "is_synthetic_example": False, "is_integrated_example": False, "dashboard": None,
         "integrated_error": None, "download_id": None, "downloads": [],
-        "skipped_downloads": [], "review": None, "token": None, "step": 1,
+        "skipped_downloads": [], "review": None, "token": None, "step": 1, "interactive_figures": {},
         "analysis_plan": None, "declared_pathogen": "", "enrichment": None, "refresh_url": None,
         "is_literature_example": False, "intended_mode": "auto", "mode_check": None,
         "previous_files": [], "info": None, "enrichment_report": None, "enrichment_preview": None,
@@ -1306,8 +1458,10 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         outcome["result"] = result
         progress.stage("Preparing downloads and the results page")
         files, skipped = download_files(result, relationship_files)
-        page["download_id"] = store_result_files(files)
+        charts = interactive_chart_files(result)
+        page["download_id"] = store_result_files({**files, **charts})
         page["dashboard"] = build_dashboard(result, page["download_id"], set(files))
+        page["interactive_figures"] = interactive_figures(charts)
         page["downloads"] = sorted(files)
         page["skipped_downloads"] = skipped
         return page
@@ -2136,7 +2290,8 @@ def enrichment_report(session, derived, log, outcome, thresholds, page):
     with RESULT_LOCK:
         if download_id in RESULT_DOWNLOADS:
             RESULT_DOWNLOADS[download_id][1].update(packed(files))
-            page["downloads"] = sorted(RESULT_DOWNLOADS[download_id][1])
+            page["downloads"] = sorted(name for name in RESULT_DOWNLOADS[download_id][1]
+                                       if not name.startswith(CHART_PREFIX))
     by_id = {fact["Fact_ID"]: fact for fact in session["facts"]}
     changes = [{"sample": item["Sample_ID"], "field": item["Field"].replace("_", " "),
                 "original": by_id.get(item["Fact_ID"], {}).get("Original_Value", ""), "value": item["Value"],

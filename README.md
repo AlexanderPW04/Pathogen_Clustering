@@ -102,6 +102,7 @@ The audit runner checks the scientific calculations against independent implemen
 - **Intervals:** Wilson intervals reflect read sampling only; beta-binomial intervals need documented technical replicates.
 - **Missing is not zero:** an unreported pooled variant is "coverage unknown" unless a per-position table shows the site was covered.
 - **Evidence-support score (publications):** a checklist score from 0 to 100, not a probability.
+- **Interactive charts:** hover a point for its stored values; filter, zoom, sort, and select in each chart's toolbar. These view controls never change a result (a partial view says so). Model statistics (trend p-value, BH-adjusted p-value, slope, confidence interval) appear only in the model summary and on fitted lines. Changing which sites, dates, or read depths the change-over-time models use needs **Re-run analysis**, which labels the new results with their settings; the report and workbook keep describing the original analysis. Printing and the PDF use the static charts. Details: `docs/INTERACTIVE_CHARTS_REPORT.md`.
 
 ## Known limitations
 
@@ -117,4 +118,4 @@ The audit runner checks the scientific calculations against independent implemen
 
 ## Main files
 
-`app.py` (website), `run_integrated_analysis.py` (command line), `genomics/` (analyses), `literature/` (publication review), `wastewater/` (variant-table loader), `templates/`, `examples/`, `tests/`, `validation/` (audit runner and simulations), `docs/` (methods, audit, and release reports), `Dockerfile`.
+`app.py` (website), `run_integrated_analysis.py` (command line), `genomics/` (analyses; `chart_data.py` feeds the interactive charts), `static/charts/` (interactive charts) and `static/vendor/` (Plotly.js 2.35.2, MIT), `literature/` (publication review), `wastewater/` (variant-table loader), `templates/`, `examples/`, `tests/`, `validation/` (audit runner and simulations), `docs/` (methods, audit, and release reports), `Dockerfile`.
