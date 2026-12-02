@@ -1,0 +1,11 @@
+Specimen_ID,Sample_Kind,Representative_Sequence_ID,Collection_Date,Received_Date,Location_Name,Sequenced,Genome_QC_Status,Genome_QC_Rule,Genotype,Typing_Scheme,Typing_Version,Snapshot_Date
+SYN-SP001,individual,IND_A,2026-03-02,2026-03-03,"Tempe, Arizona",yes,pass,SYNTHETIC-QC-v1 (simulated),Genotype A,SYNTHETIC-TYPING,synthetic-v1,2026-03-30
+SYN-SP002,individual,IND_B,2026-03-09,2026-03-10,"Tempe, Arizona",yes,pass,SYNTHETIC-QC-v1 (simulated),Genotype B,SYNTHETIC-TYPING,synthetic-v1,2026-03-30
+SYN-SP003,individual,IND_C,2026-03-20,2026-03-21,"Phoenix, Arizona",yes,pass,SYNTHETIC-QC-v1 (simulated),Genotype A,SYNTHETIC-TYPING,synthetic-v1,2026-03-30
+SYN-SP004,individual,IND_D,2026-03-23,2026-03-24,USA: AZ,yes,pass,SYNTHETIC-QC-v1 (simulated),,SYNTHETIC-TYPING,synthetic-v1,2026-03-30
+SYN-SP005,individual,SYN-FAILED-005,2026-03-05,2026-03-06,"Tempe, Arizona",yes,fail,SYNTHETIC-QC-v1 (simulated),,,,2026-03-30
+SYN-SP006,individual,SYN-FAILED-006,2026-03-18,2026-03-19,"Phoenix, Arizona",yes,fail,SYNTHETIC-QC-v1 (simulated),,,,2026-03-30
+SYN-SP007,individual,,2026-03-24,2026-03-26,"Tempe, Arizona",no,pending,,,,,2026-03-30
+SYN-SP008,individual,,2026-03-25,2026-03-27,"Phoenix, Arizona",no,pending,,,,,2026-03-30
+SYN-WW-N1,pooled,,2026-03-01,2026-03-02,North Synthetic Sewershed,yes,unknown,,,,,2026-03-30
+SYN-WW-S1,pooled,,2026-03-08,2026-03-09,South Synthetic Sewershed,no,pending,,,,,2026-03-30

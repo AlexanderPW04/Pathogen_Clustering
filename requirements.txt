@@ -17,3 +17,10 @@ statsmodels>=0.14.1,<0.15
 scipy>=1.11,<2.0
 # Official Anthropic SDK for the optional, disabled-by-default AI literature enrichment.
 anthropic>=2.3,<3.0
+# Persistent studies (2026-12-02): database models and migrations, sign-in, and the PostgreSQL driver for a
+# shared deployment (SQLite, built into Python, is used locally). Tested with SQLAlchemy 2.0.36, Alembic 1.14.0,
+# Flask-Login 0.6.3; psycopg is installed but has not been run against a PostgreSQL server in this repository.
+SQLAlchemy>=2.0.36,<2.1
+alembic>=1.14,<2.0
+Flask-Login>=0.6.3,<0.7
+psycopg[binary]>=3.2.3,<3.3

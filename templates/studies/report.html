@@ -1,0 +1,13 @@
+{% extends "studies/_layout.html" %}
+{% from "_surveillance_overview.html" import surveillance_overview with context %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block content %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.history', study_id=study.id) }}">{{ study.name }} · history</a></p>
+  <h2>{{ report.title }}</h2>
+  <p class="statement">Retained report of data revision {{ revision }}, created {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}. Its numbers do not change after later imports or corrections.</p>
+  {{ surveillance_overview(report.overview, None, {}) }}
+  <h3>Files of this report</h3>
+  <ul class="notes">{% for file in files %}<li><a href="{{ url_for('studies.artifact', study_id=study.id, artifact_id=file.id) }}">{{ file.filename }}</a> ({{ '{:,}'.format(file.size) }} bytes, SHA-256 {{ file.sha256[:12] }}…)</li>{% endfor %}</ul>
+</section>
+{% endblock %}

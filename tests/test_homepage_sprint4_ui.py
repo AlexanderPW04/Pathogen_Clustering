@@ -94,8 +94,9 @@ class HomepageModesTest(unittest.TestCase):
 
     def test_every_upload_field_has_a_short_question_and_answer(self):
         page = self.client.get("/").get_data(as_text=True)
-        self.assertEqual(page.count("— what is this?</summary>"), 9)
-        self.assertEqual(page.count("<summary>Technical details</summary>"), 9)
+        # Ten fields since the optional surveillance sample register (2026-12-02) was added.
+        self.assertEqual(page.count("— what is this?</summary>"), 10)
+        self.assertEqual(page.count("<summary>Technical details</summary>"), 10)
         self.assertIn("Provides a common genome coordinate system for comparing mutations.", page)
 
 

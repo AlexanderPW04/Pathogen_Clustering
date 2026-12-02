@@ -44,6 +44,8 @@ from genomics.spreadsheet_safety import escape_text  # noqa: E402
 from openpyxl.cell import WriteOnlyCell  # noqa: E402
 from openpyxl.styles import Font  # noqa: E402
 
+from genomics.surveillance_overview import FIGURE_NAME as OVERVIEW_FIGURE, export_summary  # noqa: E402
+
 XLSX_NAME = "analysis_results.xlsx"
 PDF_NAME = "analysis_report.pdf"
 SUMMARY_NAME = "analysis_summary.json"
@@ -55,6 +57,7 @@ EXCEL_ROW_LIMIT = 1_048_575  # one header row plus this many data rows
 WORKBOOK_TABLE_ROWS = 10_000
 MAX_FIGURE_PIXELS = 1200  # figures wider or taller are downscaled for the PDF only (PdfPages keeps images until it closes)
 SHEETS = [
+    ("Surveillance overview", "surveillance_overview.csv"),
     ("Readiness", "analysis_readiness.csv"),
     ("Analyses run", "analysis_status.csv"),
     ("Import provenance", "import_provenance.csv"),
@@ -146,6 +149,8 @@ def report_summary(result, findings):
                  for row in result["tables"]["analysis_plan.csv"].to_dict("records")]
         if "analysis_plan.csv" in result["tables"] else [],
         "approved_publication_samples": len(result.get("metadata_overrides") or {}),
+        # The surveillance overview object (genomics/surveillance_overview.py), the same one the page shows.
+        "surveillance": export_summary(result["surveillance"]) if result.get("surveillance") else None,
     }
 
 
@@ -208,6 +213,13 @@ def build_workbook(tables, summary_values):
     summary.append([f"Created {date.today().isoformat()} by the integrated genomic surveillance application."])
     summary.append([DISCLAIMER])
     summary.append([])
+    overview = summary_values.get("surveillance")
+    if overview:
+        heading("Surveillance overview (as on the results page)")
+        summary.append([escape_text(f"{overview['source_label']}; scope: {overview['scope']}")])
+        summary.append([escape_text(overview["summary"])])
+        summary.append(["Values, numerators, denominators, and sources: sheet 'Surveillance overview'."])
+        summary.append([])
     heading("Main findings (as on the results page)")
     for text in summary_values["findings"]:
         summary.append([escape_text(text)])
@@ -374,12 +386,47 @@ def methods_lines(summary):
 
 
 def report_figure_names(figures, summary):
-    """The figures the results page shows first, in report order (older summaries: the fixed list)."""
+    """The figures the results page shows first, in report order (older summaries: the fixed list).
 
+    The surveillance overview figure comes first, as on the page.
+    """
+
+    first = [OVERVIEW_FIGURE] if OVERVIEW_FIGURE in figures else []
     availability = summary.get("availability")
     if availability:
-        return [name for name in availability["report_figures"] if name in figures]
-    return REPORT_FIGURES + [name for name in figures if name not in REPORT_FIGURES]
+        return first + [name for name in availability["report_figures"] if name in figures and name not in first]
+    return first + REPORT_FIGURES + [name for name in figures if name not in REPORT_FIGURES + first]
+
+
+def overview_section(page, overview):
+    """The surveillance overview at the start of the report, from the stored overview object."""
+
+    if not overview:
+        return
+    page.heading("Surveillance overview")
+    header = [overview["source_label"]]
+    if overview.get("snapshot"):
+        header.append(f"register snapshot {overview['snapshot']}")
+    header.append(f"analysis run {overview['analysis_time']}")
+    page.write(" · ".join(header), size=8.5)
+    page.write("Scope: " + overview["scope"], size=8.5)
+    for card in overview.get("metrics") or []:
+        page.write(f"{card['label']}: {card['display']}" + (f" ({card['detail']})" if card.get("detail") else "")
+                   + (f" — {card['reason']}" if card.get("reason") else ""), indent=0.02, size=9)
+    page.write(overview["summary"], size=9, gap=0.006)
+    genotype = overview.get("genotype")
+    if genotype and genotype.get("available"):
+        page.write(f"Genotype composition ({genotype['scheme']}, {genotype['version']}; denominator "
+                   f"{genotype['denominator']} accepted representative genomes, unassigned included):", size=8.5)
+        for row in genotype["rows"]:
+            page.write(f"{row['genotype']}: {row['display']}", indent=0.03, size=8.5)
+    elif genotype:
+        page.write("Genotype composition: not available. " + genotype["reason"], size=8.5)
+    for gap in overview.get("gaps") or []:
+        page.write(f"Missing: {gap['missing']} (adds {gap['unlocks']}).", indent=0.02, size=8)
+    link = overview.get("nextstrain") or {}
+    page.write(("Nextstrain: " + link["url"]) if link.get("configured") else link.get("text", ""), size=8)
+    page.y -= 0.01
 
 
 LONGITUDINAL_REPORT_ROWS = 10
@@ -445,6 +492,7 @@ def build_pdf_report(tables, figures, summary):
         else:
             page.write(f"Created {date.today().isoformat()}.", size=8)
         page.write(DISCLAIMER, size=8.5, gap=0.012)
+        overview_section(page, summary.get("surveillance"))
         if availability:
             if availability.get("metric_cards"):
                 page.metrics(availability["metric_cards"])

@@ -822,6 +822,8 @@ def build_dashboard(result, download_id, available=None):
                                    filename="metadata_matching.csv")
                         if "metadata_matching.csv" in tables else None)
     view["canonical"] = result.get("canonical")
+    # The surveillance overview object (genomics/surveillance_overview.py): the page reads it as is.
+    view["surveillance"] = result.get("surveillance")
     # Sprint 4 UI work: what the run supports decides which categories, figures, and downloads are shown.
     figure_views = {}
     for item in view["sections"]:

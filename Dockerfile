@@ -36,6 +36,9 @@ COPY environmental_analysis.py ./
 COPY geocode_locations.py align_sequences.py compare_genetic_distances.py ./
 COPY add_temporal_geographic.py detect_potential_clusters.py ./
 COPY system_diagnostics.py integrated_view.py literature_view.py dashboard_guide.py results_layout.py ./
+COPY study_views.py manage_studies.py alembic.ini ./
+COPY studies/ ./studies/
+COPY migrations/ ./migrations/
 COPY genomics/ ./genomics/
 COPY literature/ ./literature/
 COPY wastewater/ ./wastewater/

@@ -97,6 +97,7 @@ def one_at_a_time(function):
             INSPECTION_LOCK.release()
     return guarded
 from genomics.metadata_readiness import metadata_readiness
+from genomics.surveillance_register import looks_like_register, parse_register, squash as register_squash
 from geocode_locations import is_state_only_location
 from genomics.file_formats import (
     ALIGNMENT_KIND,
@@ -140,10 +141,12 @@ ROLE_LABELS = {
     "masked_sites": "Masked problematic sites (quality control)",
     "signatures": "Documented variant profiles (annotation)",
     "annotation": "Genome annotation (GenBank or GFF3) for coding consequences",
+    "register": "Surveillance sample register (optional)",
     "ignore": "Do not use this file",
 }
 ROLE_ORDER = ["fasta", "metadata", "reference", "annotation", "snv", "pooled_metadata", "positions",
-              "masked_sites", "signatures"]
+              "masked_sites", "signatures", "register"]
+REGISTER_FORMAT = "Surveillance sample register"
 MULTI_FILE_ROLES = {"fasta", "snv"}  # several files are combined into one input
 FASTA_ROLES = {"fasta", "reference"}
 TABLE_ROLES = {"metadata", "pooled_metadata", "positions", "masked_sites", "signatures", "snv"}
@@ -382,6 +385,17 @@ def inspect_table(path, info, sheet=None, header_row=None, sample_from_filename=
             info["ids"] = [file_stem(info["name"])]
             info["notes"].append("This iVar table has no SAMPLE column, so its sample ID is taken "
                                  "from the file name: " + info["ids"][0] + ".")
+        return
+
+    if looks_like_register(table.columns):
+        # One row per biological specimen with laboratory outcomes; never read as sample metadata.
+        info["format"] = REGISTER_FORMAT
+        info["candidates"] = ["register"]
+        key = next(column for column in table.columns if register_squash(column) == register_squash("Specimen_ID"))
+        info["ids"] = column_values(table, key)
+        info["notes"].append("Recognized a surveillance sample register (Specimen_ID, Sample_Kind, and laboratory "
+                             "outcome columns). It adds specimen accounting to the overview and is checked in "
+                             "this review.")
         return
 
     info["format"] = STANDARD_TABLE_FORMAT
@@ -767,6 +781,7 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
                 "code. Their amino-acid consequences will be reported as not predicted unless you choose the "
                 "organism's genetic code under Advanced settings ('Genetic code for coding regions that state "
                 "none'). The standard code is never assumed.")
+    register_review(review, staged)
     individual_review(review, options)
     pooled_review(review, options.get("date_order", "auto"))
     compatibility_review(review)
@@ -781,6 +796,34 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
     if not review["by_role"]:
         review["problems"].append("No file has been identified yet.")
     return review
+
+
+def register_review(review, staged):
+    """Check an optional surveillance sample register now, so problems are fixed before the run.
+
+    The register is validated on its own (genomics.surveillance_register); it never passes through the
+    individual FASTA-metadata validator and changes no scientific input.
+    """
+
+    entries = review["by_role"].get("register", [])
+    if not entries:
+        return
+    entry = entries[0]
+    name = entry["info"]["name"]
+    try:
+        parsed = parse_register(read_raw_table(staged[entry["index"]], entry["info"]), name)
+    except Exception as error:  # an unreadable register is a review problem, not a crash
+        review["problems"].append(f"{name}: the surveillance sample register could not be read ({error}).")
+        return
+    entry["register"] = parsed
+    review["register"] = parsed
+    for problem in parsed["problems"]:
+        review["problems"].append(f"{name} (surveillance sample register): {problem}")
+    for warning in parsed["warnings"] + parsed["notes"]:
+        review["warnings"].append(f"{name} (surveillance sample register): {warning}")
+    if not any(role in review["by_role"] for role in ("fasta", "snv", "reference")):
+        review["problems"].append("The surveillance sample register is used together with individual sequences or "
+                                  "pooled variant files; add those files, or the register alone cannot be analyzed.")
 
 
 def pooled_validation_review(review, staged, options):
@@ -1349,6 +1392,12 @@ def analysis_plan(review, options):
     plan.append(row("Documented-profile overlap", "signatures" in roles and (has_snv or has_fasta),
                     "A documented profile table", "Profile overlap only, never a lineage call"
                     if "signatures" in roles else "No profile table"))
+    if "register" in roles:
+        parsed = review.get("register") or {}
+        plan.append(row("Surveillance overview from the sample register", parsed.get("table") is not None,
+                        "A valid surveillance sample register (one row per specimen)",
+                        f"{len(parsed['table']):,} registered specimen(s)" if parsed.get("table") is not None
+                        else "Fix the register problems listed above"))
     return plan
 
 
@@ -1547,6 +1596,11 @@ def prepare_inputs(staged, review, folder, options=None):
             paths["pooled_metadata"] = folder / "pooled_metadata_from_variant_table.csv"
             derived.to_csv(paths["pooled_metadata"], index=False)
             names["pooled_metadata"] = "Coordinates from the variant table columns"
+    if "register" in roles and (review.get("register") or {}).get("table") is not None:
+        entry = roles["register"][0]
+        paths["register"] = folder / "surveillance_register.csv"
+        read_raw_table(staged[entry["index"]], entry["info"]).to_csv(paths["register"], index=False)
+        names["register"] = entry["info"]["name"]
     names["_provenance"] = import_provenance(review)
     return paths, names
 

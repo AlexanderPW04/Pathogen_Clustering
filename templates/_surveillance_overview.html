@@ -1,0 +1,103 @@
+{# Surveillance overview at the top of the results page. Every value comes from result["surveillance"]
+   (genomics/surveillance_overview.py), the same object the CSV, PNG, PDF, and workbook use. #}
+{% macro surveillance_overview(sv, download_id, figure_views, links=None) %}
+  <div class="sv" aria-labelledby="sv-title">
+    <div class="sv-header">
+      <dl class="sv-meta">
+        <div><dt>Data source</dt><dd>{{ sv.source_label }}{% if sv.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</dd></div>
+        <div><dt>Reporting scope</dt><dd>{{ sv.scope }}</dd></div>
+        <div><dt>Register snapshot</dt><dd>{{ sv.snapshot or ('Not supplied' if sv.register else 'No register uploaded') }}</dd></div>
+        <div><dt>Analysis run</dt><dd>{{ sv.analysis_time }}</dd></div>
+      </dl>
+      {% if links or download_id %}
+        <div class="sv-actions no-print">
+          {% if links %}{% for label, url in links %}<a class="button-link" href="{{ url }}">{{ label }}</a>{% endfor %}
+          {% elif sv.register %}<a class="button-link" href="{{ url_for('result_download', download_id=download_id, filename='surveillance_overview.csv') }}">Overview (CSV)</a>
+          <a class="button-link" href="{{ url_for('result_download', download_id=download_id, filename='surveillance_overview.png') }}">Overview figure (PNG)</a>{% endif %}
+          <button type="button" class="secondary small" id="copy-overview" data-copy-target="sv-summary-text">Copy summary</button>
+        </div>
+      {% endif %}
+    </div>
+    <h3 id="sv-title" class="sv-title">Surveillance overview</h3>
+    {% if sv.metrics %}
+      <div class="sv-cards" aria-label="Specimen accounting">
+        {% for card in sv.metrics %}
+          <div class="sv-card{% if card.key == 'usable' %} emphasis{% endif %}{% if not card.available %} unavailable{% endif %}">
+            <p class="sv-label">{{ card.label }}</p>
+            <p class="sv-value">{{ card.display }}</p>
+            <p class="sv-note">{{ card.detail or card.reason }}</p>
+          </div>
+        {% endfor %}
+      </div>
+      {% if sv.metrics|selectattr('available', 'equalto', false)|list %}
+        <ul class="notes">{% for card in sv.metrics if not card.available %}<li><strong>{{ card.label }}:</strong> {{ card.reason }}{% if card.detail %} {{ card.detail }}.{% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+    {% endif %}
+    <p class="sv-summary" id="sv-summary-text">{{ sv.summary }}</p>
+    {% if sv.pooled %}<p class="help">Pooled specimens are counted separately: {{ sv.pooled.registered }} registered, {{ sv.pooled.sequenced }} sequenced{% if sv.pooled.linked is not none %}, {{ sv.pooled.linked }} linked to the pooled analysis{% endif %}. {{ sv.pooled.link_note }} Pooled data never give individual genotypes.</p>{% endif %}
+
+    {% set outcome = figure_views.get('overview_outcomes') %}
+    {% set timeline = figure_views.get('overview_genotype_time') %}
+    {% if sv.genotype or outcome or timeline %}
+      <div class="sv-panels">
+        {% if outcome %}
+          <figure class="sv-panel">
+            <p class="sv-kicker">Sequencing outcomes</p>
+            <p class="figure-title"><strong>{{ outcome.title }}</strong></p>
+            <img src="{{ outcome.data_uri }}" alt="{{ outcome.title }}. {{ outcome.caption }}">
+            <figcaption class="help">{{ outcome.caption }}</figcaption>
+          </figure>
+        {% endif %}
+        {% if sv.genotype %}
+          <div class="sv-panel">
+            <p class="sv-kicker">Genotype composition</p>
+            {% if sv.genotype.available %}
+              <p class="figure-title"><strong>Genotypes among {{ sv.genotype.denominator }} usable genome(s)</strong></p>
+              <div class="sv-bars" role="img" aria-label="{% for row in sv.genotype.rows %}{{ row.genotype }}: {{ row.display }}{% if not loop.last %}; {% endif %}{% endfor %}">
+                {% for row in sv.genotype.rows %}
+                  <div class="sv-bar-row">
+                    <div class="sv-bar-head"><span><i class="sv-swatch" style="background:{{ row.color }}"></i>{{ row.genotype }}</span><span>{{ row.display }}</span></div>
+                    <div class="sv-track"><div class="sv-fill" style="width:{{ '%.1f'|format(row.percent) }}%;background:{{ row.color }}"></div></div>
+                  </div>
+                {% endfor %}
+              </div>
+              <p class="help">Denominator: {{ sv.genotype.denominator }} accepted representative individual genome(s), unassigned included. Typing: {{ sv.genotype.scheme }} ({{ sv.genotype.version }}), as reported. Typing coverage {{ sv.genotype.coverage.display }}. Composition among sampled genomes, not population prevalence.</p>
+            {% else %}
+              <p class="figure-title"><strong>Genotype composition: not available</strong></p>
+              <p class="help">{{ sv.genotype.reason }}</p>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if timeline %}
+          <figure class="sv-panel">
+            <p class="sv-kicker">Over time</p>
+            <p class="figure-title"><strong>{{ timeline.title }}</strong></p>
+            <img src="{{ timeline.data_uri }}" alt="{{ timeline.title }}. {{ timeline.caption }}">
+            <figcaption class="help">{{ timeline.caption }} Descriptive only: not a tested trend.</figcaption>
+          </figure>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if sv.gaps %}
+      <details class="more sv-gaps"{% if not sv.register %} open{% endif %}>
+        <summary>What would complete this overview ({{ sv.gaps|length }})</summary>
+        <ul class="notes">{% for gap in sv.gaps %}<li><strong>{{ gap.missing }}</strong> — adds {{ gap.unlocks }}.</li>{% endfor %}</ul>
+        <p class="help"><a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">Blank register template (CSV)</a> · <a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">Synthetic worked example</a></p>
+      </details>
+    {% endif %}
+    {% if sv.register and (sv.register.warnings or sv.register.notes or (sv.linkage and sv.linkage.unmatched)) %}
+      <details class="more">
+        <summary>Register checks and links</summary>
+        <ul class="notes">
+          {% for text in sv.register.warnings + sv.register.notes %}<li>{{ text }}</li>{% endfor %}
+          {% if sv.linkage %}<li>{{ sv.linkage.linked }} of {{ sv.linkage.with_representative }} representative sequence ID(s) match a sequence analyzed in this run (exact IDs only){% if sv.linkage.unmatched %}; not uploaded: {{ sv.linkage.unmatched[:8]|join(', ') }}{% if sv.linkage.unmatched|length > 8 %} and {{ sv.linkage.unmatched|length - 8 }} more{% endif %}{% endif %}. {{ sv.linkage.analyzed_not_registered }} analyzed sequence(s) are not in the register.</li>{% endif %}
+        </ul>
+      </details>
+    {% endif %}
+    <p class="help sv-footer">
+      {% if sv.nextstrain.configured %}<a href="{{ sv.nextstrain.url }}" target="_blank" rel="noopener noreferrer">{{ sv.nextstrain.text }} ↗</a>{% else %}{{ sv.nextstrain.text }}{% endif %}
+      · This overview is updated by uploading a new register snapshot and running the analysis again; it is not a live feed. Result links are temporary (about 10 minutes).
+    </p>
+  </div>
+{% endmacro %}

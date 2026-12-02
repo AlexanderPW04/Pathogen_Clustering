@@ -32,6 +32,7 @@ from genomics.mutation_annotation import run_mutation_annotation
 from genomics.analysis_plan import build_analysis_plan
 from genomics.longitudinal_analysis import run_longitudinal_analysis
 from genomics.surveillance_findings import add_surveillance_findings
+from genomics.surveillance_overview import UPLOADED, add_overview_outputs, build_overview
 from genomics.overdispersion import CALIBRATION_MIN_DEPTH, CALIBRATION_VAF_HIGH, CALIBRATION_VAF_LOW, MINIMUM_SITES
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS
 from genomics import mutation_grouping
@@ -228,7 +229,7 @@ def run_optional_step(result, name, section, function, *args):
     and record the failure (final audit: an optional failure must not destroy valid results)."""
 
     tables, figures = set(result["tables"]), set(result["figures"])
-    saved = {key: result.get(key) for key in ("annotation", "longitudinal", "depth_aware")}
+    saved = {key: result.get(key) for key in ("annotation", "longitudinal", "depth_aware", "surveillance")}
     try:
         function(*args)
         return True
@@ -269,7 +270,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                             snv_path=None, pooled_metadata_path=None, position_path=None,
                             masked_sites_path=None, signature_path=None, settings=None,
                             input_labels=None, relationship=None, input_notes=None,
-                            pooled_overrides=None, annotation_path=None, import_details=None):
+                            pooled_overrides=None, annotation_path=None, import_details=None,
+                            register=None, source_label=UPLOADED):
     """Return a dictionary of tables, figures, summaries, notes, and provenance.
 
     `relationship` optionally carries the Sprint 2 pairwise results
@@ -280,6 +282,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     `import_details` (Phase 4A) carries the import provenance, the metadata
     matching report, and the pre-run readiness assessment from the review
     page; they are written as tables and change no calculation.
+    `register` is an optional parsed surveillance sample register (genomics.surveillance_register);
+    `source_label` says whether the files are an uploaded snapshot or a synthetic example. They feed
+    only the surveillance overview at the top of the results page.
     """
 
     settings = {**DEFAULT_SETTINGS, **(settings or {})}
@@ -668,6 +673,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     run_optional_step(result, "Unified findings", "quality", add_surveillance_findings, result)
     run_optional_step(result, "Analysis plan", "quality", lambda: result["tables"].__setitem__(
         "analysis_plan.csv", build_analysis_plan(result)))
+    # The surveillance overview reads the finished result (and the optional register); it changes nothing above.
+    run_optional_step(result, "Surveillance overview", "quality", lambda: add_overview_outputs(
+        result, build_overview(result, register, source_label), add_figure))
     return result
 
 

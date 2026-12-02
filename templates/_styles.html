@@ -452,6 +452,45 @@
     .box { font-size: 0.82rem; }
   }
 
+  /* Surveillance overview (top of the results page) ------------------------------------------- */
+  .sv { margin: 0 0 var(--space-4); }
+  .sv-header { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
+  .sv-meta { display: grid; gap: 0.2rem 1.2rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0; flex: 1 1 32rem; }
+  .sv-meta dt { color: var(--ink-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .sv-meta dd { font-size: 0.9rem; margin: 0; }
+  @media (min-width: 1000px) { .sv-meta { grid-template-columns: 1fr 2fr 1fr 1fr; } }
+  .sv-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .sv-title { margin: var(--space-4) 0 var(--space-2); }
+  .sv-cards { display: grid; gap: var(--space-3); grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--space-3); }
+  .sv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.8rem 1rem 0.7rem; }
+  .sv-card.emphasis { border-top: 3px solid var(--accent); }
+  .sv-card.unavailable .sv-value { color: var(--ink-muted); font-size: 1.15rem; }
+  .sv-label { color: var(--ink-muted); font-size: 0.8rem; font-weight: 600; margin: 0 0 0.2rem; }
+  .sv-value { color: var(--heading); font-size: 1.9rem; font-variant-numeric: tabular-nums; font-weight: 750; line-height: 1.15; margin: 0 0 0.3rem; }
+  .sv-note { color: var(--ink-muted); font-size: 0.78rem; margin: 0; }
+  .sv-summary { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: var(--radius-small); margin: var(--space-2) 0 var(--space-3); padding: 0.6rem 0.85rem; }
+  .sv-panels { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin: var(--space-3) 0; }
+  .sv-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin: 0; padding: 0.8rem 0.9rem; }
+  .sv-panel img { border: 0; width: 100%; }
+  .sv-kicker { color: var(--accent); font-size: 0.68rem; font-weight: 750; letter-spacing: 0.08em; margin: 0 0 0.2rem; text-transform: uppercase; }
+  .sv-bars { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
+  .sv-bar-head { display: flex; font-size: 0.85rem; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.2rem; }
+  .sv-swatch { border-radius: 2px; display: inline-block; height: 0.65rem; margin-right: 0.35rem; width: 0.65rem; }
+  .sv-track { background: var(--surface-sunken); border-radius: 3px; height: 0.55rem; overflow: hidden; }
+  .sv-fill { height: 100%; }
+  .sv-subhead { font-size: 0.95rem; margin: var(--space-3) 0 var(--space-2); }
+  .sv-footer { margin-top: var(--space-2); }
+  @media (max-width: 760px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-value { font-size: 1.5rem; } }
+
+  /* Persistent studies ---------------------------------------------------------------------------- */
+  .study-header { border-left: 4px solid var(--accent); }
+  .study-meta { margin: var(--space-2) 0; }
+  .study-link { font-size: 0.9rem; margin: 0.2rem 0 0; }
+  .study-bar { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
+  .study-nav { align-items: center; display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  section.narrow { max-width: 30rem; }
+  section.narrow form, .batch-form { display: grid; gap: var(--space-3); }
+
   /* Interactive charts (static/charts): one compact toolbar per chart; the static PNG is the print version */
   .ichart { margin: 0 0 var(--space-3); }
   .ichart h4 { color: var(--heading); font-size: 0.98rem; margin: var(--space-3) 0 0.35rem; }

@@ -24,12 +24,14 @@
           <li class="{{ 'done' if number < stage else '' }}" {% if number == stage %}aria-current="step"{% endif %}><span class="step-number">{{ number }}</span> {{ label }}{% if number == 2 and step == 4 %}<span class="step-sub"> · sample information</span>{% endif %}</li>
         {% endfor %}
       </ol>
+      {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
       {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} No data yet? <a href="#examples">Try an example</a>.{% endif %}</p>{% endif %}
     </div>
   </header>
   <main>
 
-    {% if step >= 2 %}{% include "_toolbar.html" %}{% endif %}
+    {% if step >= 2 and not study %}{% include "_toolbar.html" %}{% endif %}
+    {% if study %}{% include "_study_header.html" %}{% endif %}
 
     {% macro settings_fields(values) %}
       <details class="settings">
@@ -567,6 +569,7 @@
       <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a></p>
     {% endmacro %}
 
+    {% from "_surveillance_overview.html" import surveillance_overview with context %}
     {% macro overview_category(c, av) %}
       <section id="overview" class="result-section overview" aria-labelledby="overview-title">
         <div class="overview-head">
@@ -577,6 +580,9 @@
           </div>
           {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
         </div>
+        {% set sv = dashboard.surveillance %}
+        {% if sv %}{{ surveillance_overview(sv, dashboard.download_id, study.figure_views if study else dashboard.figure_views, study.overview_links if study else None) }}{% endif %}
+        {% if sv and sv.metrics %}<h3 class="sv-subhead">Records analyzed in this run</h3>{% endif %}
         <div class="metric-row" aria-label="Key numbers">
           {% if analysis_complete and summary %}
             <div class="metric"><span class="metric-value">{{ summary.unique_samples }}</span><span class="metric-label">sequences analyzed</span></div>
@@ -659,7 +665,7 @@
       <section id="downloads" class="result-section downloads-bar" aria-labelledby="downloads-title">
         <h2 id="downloads-title">Downloads</h2>
         <span id="provenance"></span>
-        <p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>
+        {% if study %}<p class="retention-notice">These files are retained in the study and need a signed-in member; the links refresh when the study is reopened. Retained reports: <a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>.</p>{% else %}<p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>{% endif %}
         {% if dashboard.report_downloads %}
           <div class="download-actions no-print">
             {% for name in dashboard.report_downloads|sort %}{% set pdf = name.endswith('.pdf') %}
@@ -872,7 +878,7 @@
         <section id="provenance">
           <h2>Downloads</h2>
           {% if downloads %}
-            <p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>
+            {% if study %}<p class="retention-notice">These files are retained in the study and need a signed-in member; the links refresh when the study is reopened. Retained reports: <a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>.</p>{% else %}<p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>{% endif %}
             <ul class="downloads">{% for name in downloads %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}">{{ name }}</a></li>{% endfor %}</ul>
           {% endif %}
           <p class="back-top"><a href="{{ url_for('index') }}">Start a new analysis</a></p>
@@ -905,6 +911,28 @@
         document.querySelectorAll(".longitudinal-figure").forEach(function (item) {
           item.hidden = item.dataset.figure !== select.value;
         });
+      });
+    })();
+    // Surveillance overview: copy its summary text; if the browser refuses, the text is selected for copying.
+    (function () {
+      var button = document.getElementById("copy-overview");
+      if (!button) { return; }
+      button.addEventListener("click", function () {
+        var source = document.getElementById(button.dataset.copyTarget);
+        var text = source ? source.textContent.trim() : "";
+        function selected() {
+          var range = document.createRange();
+          range.selectNodeContents(source);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          button.textContent = "Selected: press Ctrl+C";
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { button.textContent = "Summary copied"; }, selected);
+        } else {
+          selected();
+        }
       });
     })();
     // Publication review: approve every verified proposal (a listener, so no inline handler is needed).

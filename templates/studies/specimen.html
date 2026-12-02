@@ -1,0 +1,15 @@
+{% extends "studies/_layout.html" %}
+{% block title %}Specimen {{ specimen.external_id }}{% endblock %}
+{% block content %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.history', study_id=study.id) }}">{{ study.name }} · history</a></p>
+  <h2>Specimen {{ specimen.external_id }} <span class="badge">{{ specimen.source_namespace }}</span></h2>
+  <p class="help">Every version is kept: earlier reports keep the values of their revision.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Revision</th><th>Batch</th><th>Snapshot</th><th>Changed</th><th>Cleared</th><th>Values after this version</th></tr></thead>
+    <tbody>{% for version, number, batch in versions %}<tr><td>{{ number }}</td><td>{{ batch.batch_key }}</td><td>{{ batch.source_snapshot }}</td>
+      <td>{{ version.changed|join(', ')|replace('_', ' ') }}</td><td>{{ version.cleared|join(', ')|replace('_', ' ') or '—' }}</td>
+      <td>{% for field, value in version.values.items() if value %}{{ field|replace('_', ' ') }}: {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

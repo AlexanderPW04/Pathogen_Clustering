@@ -1,0 +1,49 @@
+{% extends "studies/_layout.html" %}
+{% block title %}Batch {{ batch.batch_key }}{% endblock %}
+{% block content %}
+{% set s = batch.summary %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <h2>Batch {{ batch.batch_key }} <span class="badge {{ 'completed' if batch.status == 'committed' else ('limited' if batch.status in ['staged', 'no-op'] else 'unavailable') }}">{{ batch.status }}</span></h2>
+  <dl class="facts">
+    <dt>Source system</dt><dd>{{ batch.source_namespace }}</dd>
+    <dt>Source snapshot</dt><dd>{{ batch.source_snapshot }}</dd>
+    <dt>Mode</dt><dd>{{ 'Update (new or changed records)' if batch.mode == 'delta' else 'Full snapshot' }}</dd>
+    <dt>Staged</dt><dd>{{ batch.created_at.strftime('%Y-%m-%d %H:%M UTC') }}{% if batch.committed_at %}; committed {{ batch.committed_at.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}{% if revision %} as revision {{ revision }}{% endif %}</dd>
+  </dl>
+  {% if batch.message %}<p class="statement">{{ batch.message }}</p>{% endif %}
+  {% if s.problems or s.conflicts %}
+    <div class="problems"><h3>Fix before importing</h3><ul>{% for text in s.problems + s.conflicts %}<li>{{ text }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if s.counts %}
+  <div class="metric-row">
+    <div class="metric"><span class="metric-value">{{ s.counts.new }}</span><span class="metric-label">new specimens</span></div>
+    <div class="metric"><span class="metric-value">{{ s.counts.changed }}</span><span class="metric-label">changed specimens</span></div>
+    <div class="metric"><span class="metric-value">{{ s.counts.unchanged }}</span><span class="metric-label">unchanged</span></div>
+    <div class="metric"><span class="metric-value">{{ s.counts.conflicts }}</span><span class="metric-label">conflicts</span></div>
+    <div class="metric"><span class="metric-value">{{ s.counts.sequences }}</span><span class="metric-label">sequence records or libraries in the files</span></div>
+  </div>
+  {% if batch.mode == 'snapshot' and s.counts.absent %}<p class="help">{{ s.counts.absent }} specimen(s) of this source are not in this snapshot; they are kept unchanged (row absence never deletes).</p>{% endif %}
+  {% endif %}
+  {% if s.warnings %}<details class="more"><summary>Notes ({{ s.warnings|length }})</summary><ul class="notes">{% for text in s.warnings %}<li>{{ text }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if s.changed %}
+    <h3>Changed specimens</h3>
+    <div class="scroll"><table><thead><tr><th>Specimen</th><th>Changes</th></tr></thead><tbody>
+      {% for item in s.changed %}<tr><td>{{ item.specimen }}</td><td>{% for field, pair in item.changes.items() %}{{ field|replace('_', ' ') }}: {{ pair[0] if pair[0] is not none else 'blank' }} → {{ pair[1] if pair[1] is not none else 'cleared' }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% endif %}
+  {% if s.new %}
+    <details class="more"><summary>New specimens ({{ s.counts.new }})</summary><p>{% for item in s.new %}{{ item.specimen }}{% if not loop.last %}, {% endif %}{% endfor %}{% if s.counts.new > s.new|length %} …{% endif %}</p></details>
+  {% endif %}
+  {% if s.files %}<details class="more"><summary>Files in this batch ({{ s.files|length }})</summary><ul class="notes">{% for file in s.files %}<li>{{ file.name }}: {{ (file.role or 'not recognized')|replace('_', ' ') }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if batch.status == 'staged' and can_upload %}
+    <div class="form-actions">
+      <form method="post" action="{{ url_for('studies.commit', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Commit this batch</button></form>
+      <form method="post" action="{{ url_for('studies.discard', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary">Discard</button></form>
+    </div>
+    <p class="help">The commit checks the preview again against the study as it is then; if someone else imported in the meantime, you see the new result.</p>
+  {% else %}
+    <p><a href="{{ url_for('studies.new_batch', study_id=study.id) }}">Stage another batch</a> · <a href="{{ url_for('studies.history', study_id=study.id) }}">History</a></p>
+  {% endif %}
+</section>
+{% endblock %}

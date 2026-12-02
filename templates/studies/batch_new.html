@@ -1,0 +1,30 @@
+{% extends "studies/_layout.html" %}
+{% block title %}Add or update a batch{% endblock %}
+{% block content %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <h2>Add or update a batch</h2>
+  <p class="help">Upload only new or changed records: earlier batches stay in the study. Nothing is imported until you check the preview and press Commit.</p>
+  <form method="post" enctype="multipart/form-data" class="batch-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="field-grid">
+      <label>Source system <input type="text" name="source_namespace" required maxlength="120" list="namespaces" placeholder="for example LAB-LIMS">
+        <span class="help">Specimen IDs are unique within one source system of this study.</span></label>
+      <datalist id="namespaces">{% for name in namespaces %}<option value="{{ name }}">{% endfor %}</datalist>
+      <label>Batch key <input type="text" name="batch_key" required maxlength="200" placeholder="for example 2026-12-06-run-14">
+        <span class="help">A name you never reuse: importing the same key again changes nothing.</span></label>
+      <label>Source snapshot date <input type="date" name="source_snapshot" required value="{{ today }}">
+        <span class="help">When the source assessed these statuses (not today's upload time).</span></label>
+      <label>Import mode
+        <select name="mode"><option value="delta" selected>Update: only new or changed records</option><option value="snapshot">Full snapshot from the source</option></select>
+        <span class="help">In both modes a missing row never deletes a specimen.</span></label>
+    </div>
+    <label>Surveillance sample register (CSV, TSV, or XLSX) <input type="file" name="register" accept=".csv,.tsv,.txt,.xlsx">
+      <span class="help">One row per specimen. A blank cell keeps the value already in the study; write CLEAR to clear it on purpose. <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">Blank template</a>.</span></label>
+    <label>Sequences, metadata, or pooled variant files (optional) <input type="file" name="files" multiple accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gb,.gbk,.gff,.gff3">
+      <span class="help">Recognized from their contents, as on the upload page. They are kept with the batch for the detailed analysis.</span></label>
+    <label>Reference genome (optional; one-sequence FASTA) <input type="file" name="reference" accept=".fasta,.fa,.fna"></label>
+    <div class="form-actions"><button type="submit">Check this batch</button> <a href="{{ url_for('studies.study_page', study_id=study.id) }}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

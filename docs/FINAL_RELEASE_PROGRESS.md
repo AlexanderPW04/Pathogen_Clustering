@@ -122,3 +122,28 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   re-run without restrictions reproduces the original results exactly, browser checks on desktop and at 375 px.
   Fontenele locally: chart data 0.53 s and 1.7 MB compressed per result; charts draw in 37–424 ms; interactions
   9–515 ms. Details: docs/INTERACTIVE_CHARTS_REPORT.md. Not committed, pushed, or deployed.
+
+## Surveillance overview (2026-12-02, branch feat/surveillance-overview)
+
+- The Overview section now starts with a results header (data source, scope, register snapshot, analysis time,
+  share actions) and a surveillance overview built from an optional surveillance sample register (one row per
+  specimen): specimens received or registered, sequenced, usable representative genomes, genome recovery, genotype
+  composition and typing coverage, and compact charts. One object (genomics/surveillance_overview.py) feeds the
+  page, summary text, overview CSV and figure, PDF, workbook, and analysis_summary.json. Without a register the
+  existing counts stay primary and no laboratory metric is shown.
+- Verified with the input contract's synthetic register (8 / 6 / 4, recovery 66.7%, A 50%, B 25%, unassigned 25%,
+  coverage 75%) and the bundled synthetic example; new tests in tests/test_surveillance_overview.py. Details:
+  docs/SURVEILLANCE_OVERVIEW.md. Not committed, pushed, or deployed.
+
+## Persistent studies (2026-12-02, branch feat/surveillance-overview)
+
+- Scope correction: retained studies with cumulative batch imports. SQLAlchemy + Alembic models and migration,
+  SQLite locally (PostgreSQL for a deployment), a checksummed local artifact store, Flask-Login accounts with
+  owner/uploader/viewer roles, a reusable import service (preview, transactional commit, batch-key idempotency,
+  blank-keeps / CLEAR-clears, stale-snapshot refusal, no deletion by absence), revisions with immutable specimen
+  versions, detailed analyses on cumulative inputs tied to a revision, frozen reports, backup/restore/verify, and a
+  study header with freshness on the existing results page.
+- Verified locally: tests/test_studies.py (18 tests: Batch A 8/6/4 -> Batch B 10/8/6, 75%, A3/B2/U1; repeats no-op;
+  restart and cache expiry; historical report unchanged; atomic and concurrent commits; access; backup/restore;
+  failed newer analysis). Production persistence is not configured (studies stay off on Render until it is). Not
+  committed, pushed, or deployed. Details: docs/PERSISTENT_STUDIES.md.

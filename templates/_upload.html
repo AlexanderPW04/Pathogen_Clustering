@@ -136,6 +136,7 @@
       <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Individual sequences</button>
       <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Changes over time</button>
       <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Publication review (offline)</button>
+      <button type="submit" name="run_surveillance_example" value="1" class="secondary" formnovalidate title="The integrated example plus a synthetic surveillance sample register (8 individual and 2 pooled specimens)">Surveillance overview</button>
     </div>
     <label class="check example-option"><input type="checkbox" name="enrich_example"> <span>Add the offline publication review to the integrated example</span></label>
     {{ settings_fields(values) }}
@@ -151,6 +152,7 @@
         <li><strong>Tables:</strong> CSV, TSV/TXT, XLSX. Column names are matched flexibly (Sample / Sample_ID, Date / Collection_Date, AF / Frequency, DP / Depth).</li>
         <li><strong>Variant results:</strong> standardized tables (<a href="{{ url_for('example_file', name='synthetic_pooled_snvs.csv') }}">example</a>), iVar tables, SNV VCF files, and the Fontenele et al. (2021) supplementary workbook.</li>
         <li><strong>Gene annotation:</strong> GenBank (.gb) or GFF3 of the same reference accession.version (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">NCBI NC_045512.2</a>).</li>
+        <li><strong>Surveillance sample register (optional):</strong> CSV, TSV, or XLSX with one row per specimen and the columns of the <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">blank template</a> (<a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">synthetic example</a>). Required: Specimen_ID and Sample_Kind, plus Sequenced or Genome_QC_Status.</li>
         <li><strong>Not accepted:</strong> raw reads (FASTQ) and alignments (SAM/BAM/CRAM). An optional offline template is in <code>offline_workflow/</code>.</li>
       </ul>
     </div>
@@ -165,6 +167,7 @@
           <tr><td>Gene annotation</td><td>Predicted protein consequences</td></tr>
           <tr><td>Per-position depth or counts</td><td>"Not detected" instead of "unknown"; the paper's PCoA</td></tr>
           <tr><td>Pooled mean depth</td><td>The depth-versus-mutations regression</td></tr>
+          <tr><td>A surveillance sample register</td><td>Specimens received and sequenced, usable genomes, genome recovery, and genotype composition in the overview</td></tr>
         </tbody>
       </table></div>
     </div>

@@ -48,6 +48,12 @@ from genomics.file_formats import (
 from genomics import progress
 from genomics.chart_data import CHART_PREFIX, RERUN_INPUTS, RESULT_FIELDS, chart_files, columns as chart_columns
 from genomics.longitudinal_analysis import rerun_models
+from genomics.surveillance_overview import SYNTHETIC, UPLOADED
+from genomics.surveillance_register import parse_register, read_register_csv
+import study_views
+from flask_login import current_user
+from studies import auth
+from studies.models import User as StudyUser
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
 from genomics.mutation_group_analysis import PROFILES_MODE, parse_grouping_mode, parse_minimum_shared
@@ -86,6 +92,12 @@ from wastewater.processed_snv import load_processed_snvs, summarize_snvs
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB per request.
+# Persistent studies (study_views.py) use a signed login cookie. Without SECRET_KEY a random key is used, so
+# sign-ins end when the server restarts (the retained study data themselves are unaffected).
+app.config["SECRET_KEY"] = getenv("SECRET_KEY") or token_urlsafe(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (getenv("SESSION_COOKIE_SECURE") or "").lower() in {"1", "true", "yes"}
 
 
 # Security headers (final release, audit F-33). The pages use only this server's own content, base64
@@ -146,6 +158,9 @@ INTEGRATED_FOLDER = EXAMPLE_FOLDER / "integrated"
 LONGITUDINAL_FOLDER = EXAMPLE_FOLDER / "longitudinal"
 LONGITUDINAL_EXAMPLE_FILES = ["synthetic_longitudinal_snvs.csv", "synthetic_longitudinal_base_counts.csv",
                               "synthetic_longitudinal_reference.fasta"]
+SURVEILLANCE_FOLDER = EXAMPLE_FOLDER / "surveillance"
+SURVEILLANCE_REGISTER_EXAMPLE = "synthetic_surveillance_register.csv"
+SURVEILLANCE_REGISTER_TEMPLATE = "surveillance_register_template.csv"
 INTEGRATED_EXAMPLE_FILES = {
     "fasta": "synthetic_individual_sequences.fasta",
     "metadata": "synthetic_individual_metadata.csv",
@@ -267,6 +282,18 @@ UPLOAD_FIELDS = [
              "GenBank or GFF3). It must name the same accession.version; a GenBank file also carries the sequence "
              "used to verify each reference base. Without it, every other analysis still runs.",
      "example": "NC_045512.2.gb"},
+    {"role": "register", "group": "shared",
+     "question": "Surveillance sample register — what is this?",
+     "answer": "One row per biological specimen with the laboratory's sequencing and genome-QC outcomes and, "
+               "optionally, genotypes. It adds specimen counts and genotype composition to the overview.",
+     "example_name": "surveillance_register.csv",
+     "label": "Surveillance sample register (optional)", "accept": TABLE_ACCEPT, "multiple": False,
+     "advanced": True, "modes": {"individual": "optional", "pooled": "optional", "combined": "optional"},
+     "summary": "Specimens received, sequenced, usable genomes, genotypes",
+     "help": "Columns: Specimen_ID and Sample_Kind (required), plus Sequenced, Genome_QC_Status, and optional "
+             "dates, representative sequence ID, QC rule, and genotype with its typing scheme. Not needed for any "
+             "existing analysis.",
+     "example": SURVEILLANCE_REGISTER_EXAMPLE},
     {"role": "snv", "group": "pooled",
      "question": "Variant table — what is this?",
      "answer": "Contains reported mutations, their positions, frequencies, and sequencing information.",
@@ -325,6 +352,8 @@ EXAMPLE_DOWNLOADS.update({name: EXAMPLE_FOLDER / name
                           for name in ["synthetic_sequences.fasta", "synthetic_metadata.csv"]})
 # Official NCBI RefSeq annotation for SARS-CoV-2 (real, public; matches the published mmc2.xlsx reference).
 EXAMPLE_DOWNLOADS["NC_045512.2.gb"] = EXAMPLE_FOLDER / "annotation" / "NC_045512.2.gb"
+for _name in (SURVEILLANCE_REGISTER_EXAMPLE, SURVEILLANCE_REGISTER_TEMPLATE):
+    EXAMPLE_DOWNLOADS[_name] = SURVEILLANCE_FOLDER / _name
 RESULT_DOWNLOADS = {}  # Short-lived integrated-result files; no database.
 ANALYSIS_SLOT = BoundedSemaphore(1)
 # Final polish 2B: one build per (results, file) at a time; repeated clicks wait for it.
@@ -344,6 +373,9 @@ RESULT_DOWNLOAD_SECONDS = 600
 RESULT_DOWNLOAD_LIMIT = 12
 RESULT_CACHE_BYTES = int(getenv("RESULT_CACHE_MB", "48")) * 1024 * 1024
 RESULT_LAST_USED = {}
+# Result sets that belong to a persistent study: download_id -> study id. Their links need a signed-in member
+# (a random link alone is not authorization); one-off anonymous results are unaffected.
+RESULT_OWNERS = {}
 
 # Guided uploads wait on disk (not in Git, not permanent) between the review
 # and run steps; each set is deleted after 30 minutes or when newer sets need room.
@@ -843,17 +875,30 @@ def make_room_for_results(incoming_bytes, now):
         forget_result(key)
 
 
-def store_result_files(files):
-    """Keep recent result files in memory (compressed) for ten minutes; no database, no disk."""
+def store_result_files(files, download_id=None, owner=None, packed_already=False):
+    """Keep recent result files in memory (compressed) for ten minutes; no database, no disk.
 
-    stored = packed(files)
+    A persistent study's saved run is put back under its original `download_id` when it is reopened (its files
+    are retained durably in the study; this cache only serves the open page), owned by study `owner`.
+    """
+
+    stored = files if packed_already else packed(files)
     with RESULT_LOCK:
         now = monotonic()
         make_room_for_results(stored_bytes(stored), now)
-        download_id = token_urlsafe(16)
+        download_id = download_id or token_urlsafe(16)
         RESULT_DOWNLOADS[download_id] = (now, stored)
         RESULT_LAST_USED[download_id] = now
+        if owner is not None:
+            RESULT_OWNERS[download_id] = owner
     return download_id
+
+
+def result_access_denied(download_id):
+    """True when a result set belongs to a study that the signed-in user may not open."""
+
+    owner = RESULT_OWNERS.get(download_id)
+    return owner is not None and not study_views.can_view_study(owner)
 
 
 def build_report_download(download_id, filename):
@@ -972,7 +1017,7 @@ def stored_chart_item(download_id, stored_name):
 def chart_data(download_id, name):
     """One interactive chart's data (JSON) from a recent analysis."""
 
-    if not re.fullmatch(r"[a-z_]+(/\d+)?\.json", name):
+    if not re.fullmatch(r"[a-z_]+(/\d+)?\.json", name) or result_access_denied(download_id):
         return chart_error("Unknown chart data.", 404)
     content = stored_chart_item(download_id, CHART_PREFIX + name)
     if content is None:
@@ -1023,6 +1068,8 @@ def longitudinal_rerun(download_id):
     the settings that produced them, and the page labels them as a re-run.
     """
 
+    if result_access_denied(download_id):
+        return chart_error(RESULTS_GONE, 404, expired=True)
     form = request.get_json(silent=True) or {}
     sites, start, end, depth, problem = rerun_settings(form)
     if problem:
@@ -1064,6 +1111,9 @@ def longitudinal_rerun(download_id):
 @app.route("/results/<download_id>/<filename>")
 def result_download(download_id, filename):
     """Download one table or figure from a recent integrated analysis."""
+
+    if result_access_denied(download_id):
+        return error_page(RESULTS_GONE, 404)
 
     with RESULT_LOCK:
         item = RESULT_DOWNLOADS.get(download_id)
@@ -1243,7 +1293,8 @@ def new_page():
         "is_literature_example": False, "intended_mode": "auto", "mode_check": None,
         "previous_files": [], "info": None, "enrichment_report": None, "enrichment_preview": None,
         "enrichment_note": None, "server_busy": False,
-        "enrich": False, "publication_ids": "",
+        "enrich": False, "publication_ids": "", "synthetic_source": False, "is_surveillance_example": False,
+        "study": None,
     }
 
 
@@ -1417,6 +1468,11 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         return page
     individual_data = None
     mafft_path = None
+    # A persistent study supplies its register state at the analyzed revision directly (study_views.py).
+    register = page.get("register_override") or (
+        parse_register(read_register_csv(paths["register"])) if "register" in paths else None)
+    synthetic = any(page.get(flag) for flag in ("synthetic_source", "is_synthetic_example", "is_integrated_example",
+                                                "is_literature_example"))
     if completed:
         individual_data = relationship["analysis_data"].get("samples")
         mafft_path = relationship["analysis_data"].get("mafft_path")
@@ -1442,6 +1498,8 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
             input_notes=page.get("input_notes"),
             pooled_overrides=outcome.get("pooled_overrides"),
             import_details=page.get("import_details"),
+            register=register,
+            source_label=SYNTHETIC if synthetic else UPLOADED,
         )
     except (ValueError, RuntimeError) as problem:
         page["integrated_error"] = str(problem).replace(str(temporary_folder), "[temporary upload]")
@@ -1487,7 +1545,8 @@ DETECTED_NAMES = {"fasta": "Individual sequences", "metadata": "Sample metadata 
                   "reference": "Reference genome", "annotation": "Gene annotation",
                   "snv": "Pooled variant table", "pooled_metadata": "Pooled-sample metadata",
                   "positions": "Per-position depth or base counts", "masked_sites": "Masked sites",
-                  "signatures": "Variant profiles", "ignore": "Not used"}
+                  "signatures": "Variant profiles", "register": "Surveillance sample register",
+                  "ignore": "Not used"}
 
 
 @app.template_filter("detected_name")
@@ -1529,6 +1588,8 @@ def contents_summary(info, role):
         return text + (f" · {lengths[0]:,} bases" if records == 1 and lengths else "")
     if role == "annotation" or info.get("candidates") == ["annotation"]:
         return f"{records:,} record{'s' if records != 1 else ''}" + (f" · {lengths[0]:,} bases" if records == 1 and lengths and lengths[0] else "")
+    if role == "register" or info.get("candidates") == ["register"]:
+        return f"{records:,} specimen row{'s' if records != 1 else ''}"
     text = f"{records:,} row{'s' if records != 1 else ''}"
     ids = len(info.get("ids") or [])
     return text + (f" · {ids:,} sample ID{'s' if ids != 1 else ''}" if ids else "")
@@ -1794,6 +1855,18 @@ def index():
             item = staged_item(token)
             review = review_dataset(item["files"], item["inspections"], {}, {}, {})
             page.update(review=review, token=token, step=2, intended_mode="pooled", is_longitudinal_example=True)
+            return render_page(values, page)
+
+        if "run_surveillance_example" in request.form:
+            files = ([INTEGRATED_FOLDER / name for name in INTEGRATED_EXAMPLE_FILES.values()]
+                     + [SURVEILLANCE_FOLDER / SURVEILLANCE_REGISTER_EXAMPLE])
+            if not all(path.is_file() for path in files):
+                page["error"] = "The bundled synthetic surveillance example files are missing."
+                return render_page(values, page)
+            token = stage_example_paths("combined", files, "surveillance")
+            item = staged_item(token)
+            review = review_dataset(item["files"], item["inspections"], {}, {}, {})
+            page.update(review=review, token=token, step=2, intended_mode="combined", is_surveillance_example=True)
             return render_page(values, page)
 
         if error is None and use_integrated and request.form.get("enrich_example") == "on":
@@ -2200,10 +2273,15 @@ def enrich_start():
 def stage_example(intended, folder, files, synthetic):
     """Stage bundled example files as if they had been uploaded (for the enrichment demo)."""
 
-    uploads = []
-    handles = [(folder / name).open("rb") for name in files]
+    return stage_example_paths(intended, [folder / name for name in files], synthetic)
+
+
+def stage_example_paths(intended, paths, synthetic):
+    """Stage bundled example files (full paths) as if they had been uploaded."""
+
+    handles = [Path(path).open("rb") for path in paths]
     try:
-        uploads = [(FileStorage(stream=handle, filename=name), None) for handle, name in zip(handles, files)]
+        uploads = [(FileStorage(stream=handle, filename=Path(path).name), None) for handle, path in zip(handles, paths)]
         return stage_uploads(uploads, enrich=True, synthetic=synthetic)
     finally:
         for handle in handles:
@@ -2401,6 +2479,7 @@ def run_reviewed():
         else:
             page["input_notes"] = names.pop("_notes", [])
             page["import_details"] = import_details(review, names)
+            page["synthetic_source"] = bool(item.get("synthetic"))
             run_analyses(paths, names, values, thresholds, date_window, temporary_folder, page)
     if page.get("server_busy"):  # nothing ran, so the staged files are kept for another try
         page.update(review=review, token=token, step=2, declared_pathogen=options["declared_pathogen"])
@@ -2605,6 +2684,30 @@ def literature_apply():
         return literature_page(token, session, "The approved changes could not be applied.")
     session["download_id"] = None
     return literature_page(token, session)
+
+
+# ----------------------------------------------------------------------------
+# Persistent studies (study_views.py): sign-in, the blueprint, and template helpers
+# ----------------------------------------------------------------------------
+
+auth.login_manager.init_app(app)
+
+
+@auth.login_manager.user_loader
+def load_user(user_id):
+    if not study_views.enabled()[0]:
+        return None
+    with study_views.database().session() as session:
+        return session.get(StudyUser, int(user_id))
+
+
+@app.context_processor
+def study_helpers():
+    on, _ = study_views.enabled()
+    return {"studies_enabled": on, "csrf_token": auth.csrf_token, "current_user": current_user}
+
+
+app.register_blueprint(study_views.blueprint)
 
 
 if __name__ == "__main__":

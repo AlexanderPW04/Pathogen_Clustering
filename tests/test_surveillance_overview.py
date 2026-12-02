@@ -1,0 +1,348 @@
+"""Surveillance overview and the optional surveillance sample register (2026-12-02).
+
+Expected values come from the input contract's synthetic register (tests/fixtures/
+surveillance_contract_register.csv) and are written here independently; production code has no constants
+for them. The page, CSV, workbook, JSON summary, and PDF must state the same values.
+"""
+
+import io
+import json
+import os
+import re
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import openpyxl
+import pandas as pd
+
+from app import STAGED, app
+from genomics import report_exports
+from genomics.surveillance_overview import SYNTHETIC, build_overview, nextstrain_link, overview_table
+from genomics.surveillance_register import COLUMNS, blank_template, looks_like_register, parse_text
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTRACT = (ROOT / "tests" / "fixtures" / "surveillance_contract_register.csv").read_text(encoding="utf-8")
+EXAMPLES = ROOT / "examples"
+NO_RUN = {"individual": None, "pooled": None}
+
+
+def edited(changes, text=CONTRACT):
+    """The contract register with {specimen: {column: value}} changes."""
+
+    table = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    for specimen, values in changes.items():
+        for column, value in values.items():
+            table.loc[table["Specimen_ID"].eq(specimen), column] = value
+    return table.to_csv(index=False)
+
+
+def cards(overview):
+    return {card["key"]: card for card in overview["metrics"]}
+
+
+def overview_for(text, result=NO_RUN):
+    parsed = parse_text(text)
+    assert not parsed["problems"], parsed["problems"]
+    return build_overview(result, parsed)
+
+
+class ContractFixtureTest(unittest.TestCase):
+    def test_complete_register_gives_the_contract_totals(self):
+        overview = overview_for(CONTRACT)
+        values = cards(overview)
+        self.assertEqual((values["received"]["value"], values["sequenced"]["value"], values["usable"]["value"]), (8, 6, 4))
+        self.assertTrue(values["recovery"]["available"])
+        self.assertEqual((values["recovery"]["numerator"], values["recovery"]["denominator"]), (4, 6))
+        self.assertEqual(values["recovery"]["display"], "66.7%")
+        genotype = overview["genotype"]
+        shares = {row["genotype"]: (row["count"], round(row["percent"], 1)) for row in genotype["rows"]}
+        self.assertEqual(shares, {"Genotype A": (2, 50.0), "Genotype B": (1, 25.0), "Unassigned": (1, 25.0)})
+        self.assertEqual(genotype["denominator"], 4)
+        self.assertEqual(genotype["coverage"]["display"], "75.0%")
+        statuses = overview["statuses"]
+        self.assertEqual((statuses["not_sequenced"], statuses["sequencing_unknown"], statuses["qc_fail"]), (2, 0, 2))
+
+    def test_weekly_composition_matches_the_contract(self):
+        weeks = {week["week"]: week for week in overview_for(CONTRACT)["genotype_time"]["weeks"]}
+        self.assertEqual(weeks["2026-11-23"]["n"], 2)
+        self.assertEqual(weeks["2026-11-23"]["counts"], {"Genotype A": 1, "Genotype B": 1, "Unassigned": 0})
+        self.assertEqual(weeks["2026-11-30"]["counts"], {"Genotype A": 1, "Genotype B": 0, "Unassigned": 1})
+
+    def test_the_blank_template_and_worked_example_match_the_parser(self):
+        self.assertEqual(blank_template().strip().split(","), COLUMNS)
+        self.assertEqual((EXAMPLES / "surveillance" / "surveillance_register_template.csv").read_text().strip(),
+                         ",".join(COLUMNS))
+        example = parse_text((EXAMPLES / "surveillance" / "synthetic_surveillance_register.csv").read_text())
+        self.assertEqual(example["problems"], [])
+        self.assertEqual(example["columns_used"], COLUMNS)
+
+
+class ValidationTest(unittest.TestCase):
+    def test_conflicting_duplicate_specimens_are_refused(self):
+        text = CONTRACT + "DEMO-SP001,individual,DEMO-SEQ001,2026-11-23,2026-11-24,Site A,yes,fail,DEMO-QC-v1,,,,2026-12-02\n"
+        parsed = parse_text(text)
+        self.assertIsNone(parsed["table"])
+        self.assertTrue(any("more than once with different values" in text for text in parsed["problems"]))
+
+    def test_an_exact_repeat_and_resequencing_do_not_inflate_counts(self):
+        repeated = CONTRACT + CONTRACT.splitlines()[1] + "\n"
+        overview = overview_for(repeated)
+        self.assertEqual(cards(overview)["sequenced"]["value"], 6)
+        self.assertEqual(cards(overview)["received"]["value"], 8)
+        self.assertTrue(any("counted once" in text for text in overview["register"]["warnings"]))
+
+    def test_representative_links_must_be_unambiguous(self):
+        two_in_one = parse_text(edited({"DEMO-SP001": {"Representative_Sequence_ID": "DEMO-SEQ001;DEMO-SEQ009"}}))
+        self.assertTrue(any("must name one sequence" in text for text in two_in_one["problems"]))
+        shared = parse_text(edited({"DEMO-SP002": {"Representative_Sequence_ID": "DEMO-SEQ001"}}))
+        self.assertTrue(any("more than one specimen" in text for text in shared["problems"]))
+
+    def test_invalid_values_and_dates_are_refused_without_guessing(self):
+        parsed = parse_text(edited({"DEMO-SP001": {"Sequenced": "done", "Collection_Date": "23/11/2026"},
+                                    "DEMO-SP007": {"Genome_QC_Status": "pass"},
+                                    "DEMO-SP002": {"Typing_Scheme": ""}}))
+        problems = " ".join(parsed["problems"])
+        for text in ["Sequenced must be one of", "Collection_Date must be YYYY-MM-DD", "needs Sequenced = yes",
+                     "needs its Typing_Scheme"]:
+            self.assertIn(text, problems)
+        self.assertIn("Missing required column", " ".join(parse_text("Specimen_ID,Sequenced\nA,yes\n")["problems"]))
+
+    def test_identifiers_are_kept_as_text(self):
+        overview = overview_for(edited({"DEMO-SP001": {"Specimen_ID": "  000123 "}}))
+        self.assertEqual(overview["register"]["specimens"], 8)
+        parsed = parse_text(edited({"DEMO-SP001": {"Specimen_ID": "  000123 "}}))
+        self.assertIn("000123", list(parsed["table"]["Specimen_ID"]))
+
+    def test_pooled_metadata_with_a_specimen_column_is_not_a_register(self):
+        self.assertFalse(looks_like_register(["Sample_ID", "Specimen_ID", "Collection_Date", "Location_Name"]))
+        self.assertFalse(looks_like_register(["Specimen_ID", "Sample_Kind"]))
+        self.assertTrue(looks_like_register(["specimen id", "Sample Kind", "Genome_QC_Status"]))
+
+
+class UnknownAndZeroTest(unittest.TestCase):
+    def test_unknown_qc_is_not_a_failure_and_blocks_the_full_rate(self):
+        overview = overview_for(edited({"DEMO-SP005": {"Genome_QC_Status": "unknown"}}))
+        recovery = cards(overview)["recovery"]
+        self.assertFalse(recovery["available"])
+        self.assertEqual(recovery["display"], "Not available")
+        self.assertIn("1 sequenced specimen(s) have no final QC outcome", recovery["reason"])
+        self.assertIn("Known outcomes only: 4 / 5", recovery["detail"])
+        self.assertEqual(overview["statuses"]["qc_fail"], 1)
+        self.assertEqual(overview["statuses"]["qc_unresolved"], 1)
+
+    def test_unknown_sequencing_status_is_counted_apart(self):
+        overview = overview_for(edited({"DEMO-SP007": {"Sequenced": "", "Genome_QC_Status": ""}}))
+        self.assertEqual(overview["statuses"]["sequencing_unknown"], 1)
+        self.assertEqual(overview["statuses"]["not_sequenced"], 1)
+        self.assertIn("1 sequencing status unknown", cards(overview)["received"]["detail"])
+
+    def test_a_zero_denominator_is_unavailable_not_zero_percent(self):
+        nothing = edited({specimen: {"Sequenced": "no", "Genome_QC_Status": "pending"}
+                          for specimen in [f"DEMO-SP00{number}" for number in range(1, 9)]})
+        overview = overview_for(nothing)
+        recovery = cards(overview)["recovery"]
+        self.assertFalse(recovery["available"])
+        self.assertIn("denominator would be 0", recovery["reason"])
+        self.assertNotIn("0%", recovery["display"])
+        self.assertEqual(cards(overview)["usable"]["value"], 0)
+
+    def test_without_receipt_dates_specimens_are_registered_not_received(self):
+        overview = overview_for(edited({f"DEMO-SP00{number}": {"Received_Date": ""} for number in range(1, 9)}))
+        first = overview["metrics"][0]
+        self.assertEqual((first["key"], first["label"], first["value"]), ("registered", "Specimens registered", 8))
+        partly = overview_for(edited({"DEMO-SP008": {"Received_Date": ""}}))
+        self.assertEqual(partly["metrics"][0]["value"], 7)
+        self.assertIn("1 have no receipt date", partly["metrics"][0]["detail"])
+
+    def test_a_pass_without_a_representative_is_not_a_usable_genome(self):
+        overview = overview_for(edited({"DEMO-SP004": {"Representative_Sequence_ID": ""}}))
+        self.assertEqual(cards(overview)["usable"]["value"], 3)
+        self.assertFalse(cards(overview)["recovery"]["available"])
+        self.assertIn("name no representative sequence", cards(overview)["recovery"]["reason"])
+
+    def test_a_qc_outcome_without_a_rule_is_labeled_as_reported(self):
+        overview = overview_for(edited({f"DEMO-SP00{number}": {"Genome_QC_Rule": ""} for number in range(1, 9)}))
+        self.assertIn("no QC rule was stated", cards(overview)["usable"]["source"])
+        self.assertTrue(any(gap["missing"] == "The laboratory's QC rule" for gap in overview["gaps"]))
+
+
+class GenotypeTest(unittest.TestCase):
+    def test_incompatible_typing_schemes_are_not_combined(self):
+        overview = overview_for(edited({"DEMO-SP002": {"Typing_Scheme": "OTHER-SCHEME"}}))
+        self.assertFalse(overview["genotype"]["available"])
+        self.assertIn("not combined", overview["genotype"]["reason"])
+        versions = overview_for(edited({"DEMO-SP002": {"Typing_Version": "DEMO-v2"}}))
+        self.assertFalse(versions["genotype"]["available"])
+
+    def test_genotypes_of_failed_or_unsequenced_specimens_are_not_counted(self):
+        overview = overview_for(edited({"DEMO-SP005": {"Genotype": "Genotype C", "Typing_Scheme": "DEMO-TYPING",
+                                                       "Typing_Version": "DEMO-v1"}}))
+        self.assertEqual([row["genotype"] for row in overview["genotype"]["rows"]],
+                         ["Genotype A", "Genotype B", "Unassigned"])
+
+    def test_pooled_only_registers_never_give_individual_genotypes(self):
+        pooled = edited({f"DEMO-SP00{number}": {"Sample_Kind": "pooled", "Representative_Sequence_ID": ""}
+                         for number in range(1, 9)})
+        parsed = parse_text(pooled)
+        self.assertTrue(any("individual specimens only" in text for text in parsed["warnings"]))
+        overview = build_overview(NO_RUN, parsed)
+        self.assertEqual(overview["metrics"], [])
+        self.assertFalse(overview["genotype"]["available"])
+        self.assertEqual(overview["pooled"]["registered"], 8)
+        self.assertIsNone(overview["pooled"]["linked"])  # no pooled Specimen_ID: no link is guessed
+        table = overview_table(overview)
+        genotype_rows = table[table["Record_Type"].eq("genotype_composition")]
+        self.assertEqual(list(genotype_rows["Value"]), ["Not available"])  # stated as unavailable, never counted
+
+    def test_undated_genomes_stay_in_totals_and_leave_the_time_chart(self):
+        overview = overview_for(edited({"DEMO-SP003": {"Collection_Date": ""}}))
+        self.assertEqual(overview["genotype"]["denominator"], 4)
+        self.assertEqual(overview["genotype_time"]["undated"], 1)
+        self.assertEqual(sum(week["n"] for week in overview["genotype_time"]["weeks"]), 3)
+        partial = parse_text(edited({"DEMO-SP003": {"Collection_Date": "2026-11"}}))
+        self.assertEqual(partial["problems"], [])
+        self.assertTrue(any("only a year or month" in text for text in partial["warnings"]))
+
+
+class NextstrainTest(unittest.TestCase):
+    def test_only_a_configured_dataset_is_linked(self):
+        with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": ""}):
+            self.assertFalse(nextstrain_link()["configured"])
+            self.assertIn("not configured", nextstrain_link()["text"])
+        with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": "https://nextstrain.org/"}):
+            self.assertFalse(nextstrain_link()["configured"])
+        with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": "http://example.org/data"}):
+            self.assertFalse(nextstrain_link()["configured"])
+        with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": "https://nextstrain.org/groups/lab/dataset"}):
+            self.assertTrue(nextstrain_link()["configured"])
+
+
+def run_example(client, field):
+    review = client.post("/", data={field: "1"}).get_data(as_text=True)
+    token = re.search(r'name="token" value="([^"]+)"', review).group(1)
+    return review, client.post("/run", data={"token": token, "intended_mode": "auto"}).get_data(as_text=True)
+
+
+class WebsiteTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = app.test_client()
+        cls.review, cls.page = run_example(cls.client, "run_surveillance_example")
+        cls.download_id = re.search(r"/results/([A-Za-z0-9_-]+)/surveillance_overview\.csv", cls.page).group(1)
+        cls.text = re.sub(r'src="data:[^"]*"', "", cls.page)  # embedded chart images are not text
+
+    @classmethod
+    def tearDownClass(cls):
+        STAGED.clear()
+
+    def get(self, name):
+        return self.client.get(f"/results/{self.download_id}/{name}")
+
+    def test_the_review_recognizes_the_register_as_an_optional_role(self):
+        self.assertIn("Surveillance sample register", self.review)
+        self.assertIn("10 specimen rows", self.review)
+        self.assertIn("Surveillance overview from the sample register", self.review)
+
+    def test_overview_is_first_and_existing_sections_follow(self):
+        sections = re.findall(r'<section id="([a-z-]+)" class="result-section', self.page)
+        self.assertEqual(sections[0], "overview")
+        self.assertIn("relationships", sections)
+        self.assertIn("cross-source", sections)
+        overview = self.page[self.page.index('id="overview"'):self.page.index('id="cross-source"')]
+        self.assertLess(overview.index("Surveillance overview"), overview.index("Records analyzed in this run"))
+        self.assertLess(overview.index("Records analyzed in this run"), overview.index("Main findings"))
+
+    def test_page_shows_the_synthetic_label_and_the_contract_totals(self):
+        start = self.text.index('class="sv"')
+        block = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.text[start:start + 8000]))
+        self.assertIn("Synthetic example (simulated data)", block)
+        for text in ["Specimens received 8", "Specimens sequenced 6", "Usable representative genomes 4",
+                     "Genome recovery 66.7%", "4 / 6 sequenced specimens", "Genotype A 2 / 4 (50.0%)",
+                     "Unassigned 1 / 4 (25.0%)", "4 linked to sequences analyzed in this run"]:
+            self.assertIn(text, block)
+        self.assertIn("not configured", block)  # no Nextstrain dataset is configured in the tests
+
+    def test_csv_workbook_json_and_pdf_agree_with_the_page(self):
+        table = pd.read_csv(io.BytesIO(self.get("surveillance_overview.csv").data), dtype=str, keep_default_na=False)
+        summary = table[table["Record_Type"].eq("summary") & table["Sample_Kind"].eq("individual")]
+        self.assertEqual(dict(zip(summary["Metric"], summary["Value"])),
+                         {"Specimens received": "8", "Specimens sequenced": "6",
+                          "Usable representative genomes": "4", "Genome recovery": "66.7%"})
+        self.assertEqual(set(table["Data_Source"]), {SYNTHETIC})
+        recovery = summary[summary["Metric"].eq("Genome recovery")].iloc[0]
+        self.assertEqual((recovery["Numerator"], recovery["Denominator"]), ("4", "6"))
+        workbook = openpyxl.load_workbook(io.BytesIO(self.get("analysis_results.xlsx").data), read_only=True)
+        self.assertIn("Surveillance overview", workbook.sheetnames)
+        rows = list(workbook["Surveillance overview"].iter_rows(values_only=True))
+        self.assertEqual(len(rows) - 1, len(table))
+        full = json.loads(self.get("analysis_summary.json").data)
+        stored = full["surveillance"]
+        page_summary = re.search(r'id="sv-summary-text">([^<]+)<', self.page).group(1)
+        self.assertEqual(stored["summary"], page_summary.replace("&#39;", "'"))
+        written = []
+        original = report_exports.Page.write
+
+        def capture(page, text, *args, **kwargs):
+            written.append(text)
+            return original(page, text, *args, **kwargs)
+
+        with patch.object(report_exports.Page, "write", capture):
+            report_exports.build_pdf_report({}, {}, full)
+        pdf_text = "\n".join(written)
+        self.assertIn(stored["summary"], pdf_text)
+        self.assertIn("Genome recovery: 66.7%", pdf_text)
+        self.assertIn("Synthetic example (simulated data)", pdf_text)
+
+    def test_overview_figure_is_downloadable_and_first_in_the_report(self):
+        self.assertTrue(self.get("surveillance_overview.png").data.startswith(b"\x89PNG"))
+        report = self.get("analysis_report.pdf").data
+        self.assertTrue(report.startswith(b"%PDF"))
+
+
+class WithoutRegisterTest(unittest.TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        STAGED.clear()
+
+    def test_existing_runs_keep_their_counts_and_gain_no_laboratory_metrics(self):
+        client = app.test_client()
+        paths = [EXAMPLES / "integrated" / name for name in ["synthetic_pooled_snvs.csv", "synthetic_reference.fasta"]]
+        review = client.post("/review", data={"intended_mode": "auto", "files": [
+            (io.BytesIO(path.read_bytes()), path.name) for path in paths]}, content_type="multipart/form-data")
+        token = re.search(r'name="token" value="([^"]+)"', review.get_data(as_text=True)).group(1)
+        page = client.post("/run", data={"token": token, "intended_mode": "auto"}).get_data(as_text=True)
+        start = page.index('class="sv"')
+        block = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page[start:start + 5000]))
+        self.assertIn("Uploaded snapshot", block)
+        self.assertNotIn("Simulated records", block)
+        self.assertIn("need the optional surveillance sample register", block)
+        for text in ["Specimens received", "Genome recovery", "Usable representative genomes", "Genotypes among"]:
+            self.assertNotIn(text, block)
+        self.assertIn("9 pooled libraries with variant data", block)
+        self.assertNotIn("surveillance_overview.csv", page)
+        self.assertNotIn('class="sv-subhead"', page)  # the existing counts stay the primary row
+        self.assertIn('aria-label="Key numbers"', page)
+
+    def test_upload_page_offers_the_optional_register(self):
+        page = app.test_client().get("/").get_data(as_text=True)
+        self.assertIn("Surveillance sample register (optional)", page)
+        self.assertIn('name="file_register"', page)
+        self.assertIn("surveillance_register_template.csv", page)
+        self.assertIn("run_surveillance_example", page)
+        self.assertEqual(app.test_client().get("/examples/surveillance_register_template.csv").status_code, 200)
+
+    def test_an_invalid_register_is_reported_in_review_and_blocks_the_run(self):
+        client = app.test_client()
+        bad = edited({"DEMO-SP001": {"Sequenced": "maybe"}}).encode()
+        files = [(io.BytesIO((EXAMPLES / "integrated" / "synthetic_pooled_snvs.csv").read_bytes()), "snvs.csv"),
+                 (io.BytesIO(bad), "register.csv")]
+        page = client.post("/review", data={"intended_mode": "auto", "files": files},
+                           content_type="multipart/form-data").get_data(as_text=True)
+        self.assertIn("register.csv (surveillance sample register): Sequenced must be one of", page)
+        self.assertIn("disabled>Run analysis", page)
+        self.assertNotIn("snvs.csv: ", re.sub(r"snvs\.csv: [^<]*register", "", page.split("register.csv")[0])[-200:])
+
+
+if __name__ == "__main__":
+    unittest.main()

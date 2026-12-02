@@ -85,8 +85,9 @@ class ModeUploadTest(unittest.TestCase):
         self.assertEqual(status["snv"], {"pooled": "required", "combined": "required"})
         for role in ["pooled_metadata", "positions", "masked_sites", "signatures"]:
             self.assertEqual(status[role], {"pooled": "optional", "combined": "optional"})
+        self.assertEqual(status["register"], {"individual": "optional", "pooled": "optional", "combined": "optional"})
         advanced = {field["role"] for field in UPLOAD_FIELDS if field.get("advanced")}
-        self.assertEqual(advanced, {"masked_sites", "signatures"})
+        self.assertEqual(advanced, {"masked_sites", "signatures", "register"})
 
     def test_a_chosen_mode_is_shown_again_after_going_back(self):
         page = self.client.post("/back", data={"target": "upload", "intended_mode": "pooled"}).get_data(as_text=True)

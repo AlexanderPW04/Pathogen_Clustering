@@ -1,0 +1,44 @@
+{% extends "studies/_layout.html" %}
+{% block title %}History · {{ study.name }}{% endblock %}
+{% block content %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <h2>Imports, analyses, and reports</h2>
+  <h3>Import batches</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Batch</th><th>Source</th><th>Snapshot</th><th>Mode</th><th>Status</th><th>Revision</th><th>Imported</th><th>Result</th></tr></thead>
+    <tbody>{% for batch in batches %}<tr>
+      <td><a href="{{ url_for('studies.batch', study_id=study.id, batch_id=batch.id) }}">{{ batch.batch_key }}</a></td>
+      <td>{{ batch.source_namespace }}</td><td>{{ batch.source_snapshot }}</td><td>{{ batch.mode }}</td>
+      <td>{{ batch.status }}</td><td>{{ revisions.get(batch.revision_id, '—') }}</td>
+      <td>{{ (batch.committed_at or batch.created_at).strftime('%Y-%m-%d %H:%M UTC') }} ({{ batch.channel }})</td>
+      <td>{{ batch.message }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h3>Detailed analyses</h3>
+  {% if runs %}<div class="scroll"><table>
+    <thead><tr><th>Run</th><th>Data revision</th><th>Status</th><th>Started</th><th>Finished</th><th>Code version</th><th>Note</th></tr></thead>
+    <tbody>{% for run in runs %}<tr><td>{{ run.id }}</td><td>{{ revisions.get(run.revision_id) }}</td><td>{{ run.status }}</td>
+      <td>{{ run.started_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ run.finished_at.strftime('%Y-%m-%d %H:%M') if run.finished_at else '—' }}</td>
+      <td>{{ run.code_version }}</td><td>{{ run.error[:300] }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p>No detailed analysis has been run.</p>{% endif %}
+  <h3>Retained reports</h3>
+  <p class="help">Each report keeps the numbers of its revision; later imports and corrections create new reports.</p>
+  <ul class="notes">{% for report, number in reports %}<li><a href="{{ url_for('studies.report', study_id=study.id, report_id=report.id) }}">{{ report.title }}</a> — revision {{ number }}, {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</li>{% else %}<li>No reports yet.</li>{% endfor %}</ul>
+  <h3>Specimen history</h3>
+  <form method="get" class="inline-form"><label>Specimen ID contains <input type="text" name="specimen" value="{{ search }}"></label> <button type="submit" class="secondary small">Find</button></form>
+  {% if search %}<ul class="notes">{% for item in found %}<li><a href="{{ url_for('studies.specimen', study_id=study.id, specimen_id=item.id) }}">{{ item.external_id }}</a> ({{ item.source_namespace }})</li>{% else %}<li>No specimen matches.</li>{% endfor %}</ul>{% endif %}
+  <h3>Members</h3>
+  <ul class="notes">{% for name, member_role in members %}<li>{{ name }}: {{ member_role }}</li>{% endfor %}</ul>
+  {% if role == 'owner' %}
+    <form method="post" action="{{ url_for('studies.members', study_id=study.id) }}" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>User name <input type="text" name="username" required></label>
+      <label>Role <select name="role"><option value="viewer">viewer (read)</option><option value="uploader">uploader (import and analyze)</option><option value="owner">owner (also members)</option></select></label>
+      <button type="submit" class="secondary small">Add or change member</button>
+    </form>
+    {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.archive', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Archive study (read-only)</button></form>{% endif %}
+  {% endif %}
+  <h3>Retention</h3>
+  <p class="help">{% if study.retention_days %}This study's data are kept for {{ study.retention_days }} days under the server's retention policy.{% else %}No retention period is set: data are kept until an owner deletes the study on the server. Nothing is purged automatically.{% endif %} Backups are made by the server administrator (docs/PERSISTENT_STUDIES.md).</p>
+</section>
+{% endblock %}

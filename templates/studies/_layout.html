@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Saved studies{% endblock %} · Integrated Genomic Surveillance</title>
+  {% include "_styles.html" %}
+</head>
+<body>
+  <header class="page app-header">
+    <div class="header-inner study-bar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M10 6c0 7 12 7 12 13s-12 6-12 7M22 6c0 7-12 7-12 13s12 6 12 7M11.5 10h9M11.5 22h9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <div><h1>Integrated Genomic Surveillance</h1><p class="lead">Saved surveillance studies: retained specimens, import batches, and reports.</p></div>
+      </div>
+      <nav class="study-nav" aria-label="Studies">
+        <a href="{{ url_for('index') }}">New one-off analysis</a>
+        {% if current_user.is_authenticated %}
+          <a href="{{ url_for('studies.index') }}">My studies</a>
+          <form method="post" action="{{ url_for('studies.logout') }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Sign out {{ current_user.username }}</button></form>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages() %}{% if messages %}<div class="notice-box panel" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

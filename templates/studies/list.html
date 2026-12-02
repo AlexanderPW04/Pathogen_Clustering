@@ -1,0 +1,25 @@
+{% extends "studies/_layout.html" %}
+{% block title %}My studies{% endblock %}
+{% block content %}
+<section>
+  <h2>My studies</h2>
+  {% if studies %}
+    <div class="scroll"><table>
+      <thead><tr><th>Study</th><th>Your role</th><th>Data revision</th><th>Last import</th></tr></thead>
+      <tbody>{% for row in studies %}<tr>
+        <td><a href="{{ url_for('studies.study_page', study_id=row.study.id) }}">{{ row.study.name }}</a>{% if row.study.archived_at %} <span class="badge">Archived</span>{% endif %}{% if row.study.synthetic %} <span class="badge limited">Simulated</span>{% endif %}</td>
+        <td>{{ row.role }}</td><td>{{ row.revision or 'No data yet' }}</td>
+        <td>{{ row.updated.strftime('%Y-%m-%d %H:%M UTC') if row.updated else '—' }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  {% else %}<p>You are not a member of any study yet. Create one, or ask a study owner to add you.</p>{% endif %}
+</section>
+<section>
+  <h2>Create a study</h2>
+  <form method="post" class="field-grid">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Name <input type="text" name="name" maxlength="200" required></label>
+    <label>Description (optional) <input type="text" name="description" maxlength="2000"></label>
+    <div><button type="submit">Create and add the first batch</button></div>
+  </form>
+</section>
+{% endblock %}
