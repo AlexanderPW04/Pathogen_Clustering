@@ -3,8 +3,9 @@
 Branch `feat/surveillance-continuity`. The first version of the overview and of saved studies is commit `108a410`
 (December 2). The changes described here as current (register mapping, typing contexts, filters, per-study
 settings, scientific-file corrections, the new page order, the five review fix rounds of December 3, and a closing correction of two findings) are
-commit `6c5fdfa` on that branch, which was pushed to GitHub under the same name on December 3. Nothing was merged
-into `main` or deployed by this work.
+commit `6c5fdfa` on that branch, which was pushed to GitHub under the same name on December 3. The label-spelling
+rules of December 4 ("Label spellings" below) are a later commit on that branch, made after that push. Nothing was
+merged into `main` or deployed by this work.
 
 The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
 result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview
@@ -63,18 +64,18 @@ sent through the individual FASTA-metadata validator.
 
 | Column | Required | Values and meaning | Unlocks |
 |---|---|---|---|
-| Specimen_ID | yes | One biological specimen per row. Trimmed; otherwise exact. | Every count |
+| Specimen_ID | yes | One biological specimen per row. Trimmed; otherwise exact. IDs that differ only in letter case or spaces are never merged; the review and the batch preview warn about them. | Every count |
 | Sample_Kind | yes | `individual` or `pooled`; always counted apart | Every count |
-| Representative_Sequence_ID | no | The exact sequence record ID chosen to represent an individual specimen. One per cell; one specimen per ID. | Usable genomes, linkage to the analysis |
+| Representative_Sequence_ID | no | The exact sequence record ID chosen to represent an individual specimen. One per cell; one specimen per ID. An ID that matches a sequence record only when letter case is ignored is not linked and is named in a warning. | Usable genomes, linkage to the analysis |
 | Collection_Date | no | YYYY-MM-DD | Composition over time, date filter |
 | Received_Date | no | YYYY-MM-DD; evidence of receipt | "Specimens received" (otherwise "registered") |
-| Location_Name | no | Site label (never turned into coordinates) | Site filter |
+| Location_Name | no | Site label (never turned into coordinates). Spellings that differ only in letter case or spaces are counted and filtered as one site, with a note | Site filter |
 | Sequenced | no | `yes`, `no`, `unknown` (blank = unknown) | Specimens sequenced; recovery denominator |
 | Genome_QC_Status | no | `pass`, `fail`, `pending`, `unknown` (blank = unknown); pass/fail need Sequenced = yes | Usable genomes; recovery |
-| Genome_QC_Rule | recommended | The laboratory's acceptance rule or version | States the basis of "usable" |
-| Genotype | no | Sample-level label from a documented typing source; blank = unassigned | Genotype composition |
-| Typing_Scheme | with Genotype | The typing scheme; schemes are never merged | Genotype composition |
-| Typing_Version | recommended | Version of the scheme or tool | Typing context |
+| Genome_QC_Rule | recommended | The laboratory's acceptance rule or version; rules that differ only in letter case or spaces are one rule | States the basis of "usable" |
+| Genotype | no | Sample-level label from a documented typing source; blank = unassigned. Counted exactly as written: names that differ only in letter case or spaces (for example AA, Aa and aa) are separate genotypes, named in a note so that the register can be corrected | Genotype composition |
+| Typing_Scheme | with Genotype | The typing scheme; different schemes are never merged (spellings that differ only in letter case or spaces are one scheme since 2026-12-04, with a note) | Genotype composition |
+| Typing_Version | recommended | Version of the scheme or tool; spellings that differ only in letter case or spaces are one version of that scheme | Typing context |
 | Snapshot_Date | recommended | YYYY-MM-DD when the statuses were assessed | Header and exports |
 
 - **Blank template:** `examples/surveillance/surveillance_register_template.csv`, generated from the parser's
@@ -114,15 +115,86 @@ sent through the individual FASTA-metadata validator.
 - **Dates.** A spreadsheet date cell arriving as `YYYY-MM-DD 00:00:00` is read as that date (with a note); any
   other time of day is refused.
 
+### Label spellings (since 2026-12-04)
+
+The user decided on 2026-12-04: "Standardize texts since that can improve operations and understanding", for data
+values, with the behaviour "Merge labels, warn on IDs" (`genomics/label_spelling.py`). The same day the user
+narrowed it: "Dont change everything we still need to keep meaning. Like for things that shouldnt matter generally
+like meta data like sample name or something right we cant just change the meaning of the nucliotide changes"
+(`.claude/specs/standardize/AMENDMENT_1.md`). This changes how descriptive labels are counted: site, typing
+scheme, typing version and QC rule names are merged, with a note. A genotype is a typing result and is counted
+exactly as written; look-alike genotype names are only named. IDs are only flagged, never merged.
+
+- **One rule.** Two values are one label when they are equal after runs of spaces become one space, the ends are
+  trimmed, and capital letters become small (`" ".join(text.split()).lower()`). Because the rule uses Python's
+  `str.split()`, a tab or a no-break space counts as a space. Nothing else is ignored: hyphens, underscores, dots,
+  digits and a removed space keep labels apart (`GII.4 Sydney` and `GII.4Sydney`, `Cluster 72` and `Cluster-72`,
+  `DEMO-v1` and `DEMO-v2` stay different).
+- **Merged when counting:** Location_Name, Typing_Scheme, Typing_Version and Genome_QC_Rule. A site, scheme or QC
+  rule is one label over the whole register or revision; a version only within its scheme (typing contexts are
+  never combined). "Not stated" (a blank site) is the application's own word and is never merged with another
+  spelling: a site written "not stated" stays a site of its own.
+- **Genotypes are counted exactly as written** (`SEPARATE_FIELDS`). Capital letters can carry meaning: "AA", "Aa"
+  and "aa" are three genotypes, each with its own count. Within one typing scheme and version (after the scheme
+  and version spellings above are settled), genotype names that differ only in letter case or spaces are
+  *look-alikes*: they are named in the note and in the overview CSV (rows `label_lookalike`) so that the person
+  can correct the register, and they are never counted together. A written "unassigned" is not named as a
+  look-alike of "Unassigned" (blank genotypes). Look-alikes are looked for on individual rows only: a genotype
+  label on a pooled row is kept in the register but never counted, so it is never named. The row counts in the
+  note are register rows of individual specimens, including rows without an accepted genome (QC fail or pending),
+  so they can be larger than the counts in the composition, which holds accepted genomes only. For a register whose
+  only spelling differences are in the Genotype column, every number of the overview (cards, composition,
+  per-context tables, weekly counts, ranking, CSV counts) is the same as before this work.
+- **Nothing is rewritten.** The register, the stored study values and every exported row keep what was written;
+  only a counting copy inside the overview uses one spelling per label.
+- **Shown spelling.** The spelling with the most rows among the rows before any filter; on a tie the one that
+  sorts first by plain string comparison. It does not depend on row order, and it can change from one revision to
+  the next as counts change.
+- **Always stated.** When labels were counted together or look-alike genotype names exist, the page (under the
+  cards and in the provenance block, "Label spellings"), the overview CSV (a provenance row "Label spellings", one
+  `label_spelling` row per written spelling of a merged label with its rows, and one `label_lookalike` row per
+  look-alike genotype name), `analysis_summary.json` (`surveillance.label_spellings`, with the lists `merged` and
+  `separate` and the note `text`), the workbook, the overview PNG and the PDF state them, for the whole register
+  or revision also under a filter. The note first names the merged labels ("In the whole register, spellings that
+  differ only in letter case or spaces are counted as one label: …"), then the look-alike genotypes, for example
+  "Genotype names are counted exactly as written, because capital letters can carry meaning: in DEMO-TYPING
+  (DEMO-v1), “Genotype A” (1 row) and “genotype  a” (1 row) are counted as separate genotypes. If they are one
+  genotype, correct the register." It ends "Every row keeps its own spelling; no value was rewritten." only when
+  something was merged. It names at most 6 labels (or look-alike groups) and 4 other spellings per label (4
+  spellings per group) and then says "and K more (every spelling is in the overview CSV, rows “label_spelling”)"
+  or "(… rows “label_lookalike”)"; the CSV and the JSON hold every one. The time-chart caption adds "Typing scheme
+  or version spellings that differ only in letter case or spaces are counted together." when the chart's own
+  scheme or version was merged, and "Genotype names that differ only in letter case or spaces are counted
+  separately." when look-alike genotype names exist in the charted scheme and version. The one-off review shows
+  the same note before the run under "Label spellings (information; this does not stop the analysis)"; it does
+  not stop the run.
+- **IDs are never merged.** Specimen_ID, Representative_Sequence_ID and sequence record IDs are compared exactly.
+  The key is used only to find look-alikes, which are warned about and never block: two Specimen_IDs of one file
+  that differ only in letter case or spaces; two representative IDs of one file that differ only in letter case;
+  in the one-off review a representative ID that matches an uploaded FASTA record only when letter case is ignored
+  (the specimen is NOT linked). In a saved study's batch preview, also: an ID the batch adds (or the new ID of a
+  correction) that looks like a specimen of the same source system already in the study; a representative ID and
+  a sequence record that match only when letter case is ignored, in either direction; a representative ID that
+  looks like the representative of another specimen of the study. The one-off results page lists the one-off
+  warnings under "Register checks" and `analysis_summary.json` keeps them; a study batch keeps them on its batch
+  page, and a command-line import names them in its message.
+- **Rows of one specimen** that differ in any way, also only in the spelling of a label, are still refused, as
+  before.
+
 ### Validation (in the review step, before anything runs)
 
 Refused, with row numbers: missing required columns; a blank Specimen_ID; a value outside the allowed list; pass or
 fail without Sequenced = yes; a date that is not YYYY-MM-DD; two sequence IDs in one cell; one sequence ID for two
-specimens; a Genotype without a Typing_Scheme; the same Specimen_ID twice with different values.
+specimens; a Genotype without a Typing_Scheme; the same Specimen_ID twice with different values (also when they
+differ only in the spelling of a label).
 
 Warned: an exact repeat of a row (counted once); a year-only or year-month date (kept, but left out of charts by
 date); ignored extra columns; representative IDs in pooled rows (ignored); genotype labels in pooled rows (not
-counted in the composition); several snapshot dates.
+counted in the composition); several snapshot dates. In their own block ("Look-alike IDs"): Specimen_IDs that
+differ only in letter case or spaces, representative IDs that differ only in letter case, and a representative ID
+that matches an uploaded
+sequence record only when letter case is ignored (not linked). Listed as information ("Label spellings"): the
+label spellings that will be counted together and the look-alike genotype names that will be counted separately.
 
 An invalid register disables Run and names only the register; the scientific files are not changed. A register
 uploaded alone in the one-off route gives one message with the next step. When saved studies are switched on, it
@@ -150,8 +222,11 @@ The cohort is the individual specimens in the selected scope. Pooled specimens a
 - **Laboratory-reported outcomes.** QC and genotype outcomes are imported as reported and labeled so, with their
   rule. A sequence identifier alone does not verify them. The app does not re-check genome quality or typing.
 - **Not usable genomes:** reference mapping, callable coverage, "retained after QC", or a partial sequence.
-- **Typing contexts.** A context is one (Typing_Scheme, Typing_Version) pair on usable genomes. Schemes and
-  versions are never merged. A genome enters a scheme's denominator only when its row states the scheme, or when
+- **Typing contexts.** A context is one (Typing_Scheme, Typing_Version) pair on usable genomes. Different schemes
+  and versions are never merged; spellings of one scheme or version that differ only in letter case or spaces are
+  one (since 2026-12-04, see "Label spellings"). The context's key shows the shown spelling; an address or a
+  declared study setting written in another spelling of the same scheme and version names the same context. A
+  genome enters a scheme's denominator only when its row states the scheme, or when
   the saved study declares its typing scheme (study settings). Otherwise it is outside every denominator, also when
   the register holds only one typing context; no genome is placed in a scheme without a declaration. The page then gives the
   denominator "among genomes declaring this scheme" (the composition panel's title then reads "Genotypes among N
@@ -192,7 +267,8 @@ The cohort is the individual specimens in the selected scope. Pooled specimens a
   - *Register to analysis*: `Representative_Sequence_ID` (trimmed) is compared with the analyzed FASTA record IDs
     exactly: letter case and the version count. To link a specimen, copy the FASTA record ID (the header text up to
     the first space, for example `MN908947.3`) into `Representative_Sequence_ID`, not a metadata accession without
-    its version. A representative ID that matches nothing is listed as not linked.
+    its version. A representative ID that matches nothing is listed as not linked. One that matches a record only
+    when letter case is ignored is not linked either; the review and the batch preview warn about it.
   In a saved study, a correction that brings a sequence under a new version (`SEQ.2` correcting `SEQ.1`) replaces
   the record; the preview names both IDs and says they differ only in the version suffix, and warns that
   specimens naming `SEQ.1` will be shown as not linked until the register is updated.
@@ -210,7 +286,9 @@ A one-off run always shows the whole uploaded register and says "Whole register 
 overview has a filter form under its header: collection dates (from, to), and, when the revision has a choice, one
 site, one source system, and one typing context. The address also accepts repeated `site` and `source`
 parameters; the form offers one of each. A value that is not a real date or not present in the revision is ignored
-and the page says so; a reversed date range drops both dates.
+and the page says so; a reversed date range drops both dates. A site or a typing context written in another letter
+case or spacing is the revision's own and is shown in its shown spelling (`site=site+a` selects "Site A");
+"Not stated" is matched only as written. The source system must be written exactly.
 
 - The date filter is on Collection_Date. A partial date counts as inside when its whole month or year lies in the
   range; otherwise it is left out as "undecidable".
@@ -224,8 +302,8 @@ and the page says so; a reversed date range drops both dates.
   systems that have specimens in the shown scope. With several sources whose snapshots differ, it reads
   "snapshot per source: SOURCE-A 2026-12-02, SOURCE-B 2027-03-01". A selection with no specimen in view states no
   snapshot (the CSV `Snapshot_Date` is blank).
-- Chart colors and the chart's category ranking come from the whole revision, so they do not change under a
-  filter.
+- Chart colors, the chart's category ranking and the spelling shown for a label written in several spellings come
+  from the whole revision, so they do not change under a filter.
 - The study header's specimen count stays whole-study, and the detailed sections say they are not filtered.
 
 ## Exports
@@ -244,7 +322,10 @@ and the page says so; a reversed date range drops both dates.
   revision analyzed, or analyzed again, after the commit): the buttons then build the export from the same
   overview as the page, and the note beside them reads "The export buttons give the whole revision N, built now
   with the detailed analysis shown here; the retained report of this revision was made before that analysis and
-  is under History and reports." The retained report itself stays as it was, with its own files under History.
+  is under History and reports." Likewise when the retained report was made before label spellings were counted
+  together (2026-12-04), whether or not anything is merged now: "… built now with the current counting rule; the
+  retained report of this revision was made before label spellings that differ only in letter case or spaces were
+  counted together and is under History and reports." The retained report itself stays as it was, with its own files under History.
   For a retained report that holds the overview only, the page decides this by time (an analysis finished after
   the report was made); an analysis report names its own analysis. A commit made while an analysis
   is still being saved can give a retained report without that analysis that the buttons still serve; check the
@@ -254,7 +335,11 @@ and the page says so; a reversed date range drops both dates.
   are numbers. A withheld rate (for example pending QC) has no Numerator, Denominator, or Percent; its Detail gives
   the reason ("Not shown because …") and any labeled known-outcomes figure the card shows. Every overview CSV has
   "linkage" rows: representative sequence IDs in the register, linked, not linked, and (unfiltered views only)
-  analyzed sequences not in the register. A study CSV lists every representative sequence not linked, every
+  analyzed sequences not in the register. When labels were counted together, it also has one "label_spelling" row
+  per written spelling (the spelling as written, its rows, the rows of the label, and the shown spelling it is
+  counted as). When look-alike genotype names exist, it has one "label_lookalike" row per name (Metric the name as
+  written, Value its rows, no Numerator, Denominator or Percent, Detail "counted separately; differs only in
+  letter case or spaces from “…”", Source "Register: Genotype, SCHEME (VERSION)"). A study CSV lists every representative sequence not linked, every
   ambiguous pooled library, and every specimen ID used by several sources; the page names the first 50 and adds
   "… and N more (all are in the overview CSV)". CSV files are UTF-8 without a byte-order mark, like every CSV of
   the application; some spreadsheet programs (for example Excel on Windows) then show non-ASCII text such as curly
@@ -273,7 +358,9 @@ and the page says so; a reversed date range drops both dates.
   still offers the exports.
 - Every export prints one provenance block: study and revision (or uploaded snapshot), scope and selection, source
   snapshots, newest import, analysis time and the revision it covers, report time, freshness, synthetic status,
-  declared context, and the column mapping. Times are UTC with a clock time. In a saved study the block has one
+  declared context, the label spellings note (when labels were counted together or look-alike genotype names
+  exist; "Label spellings"), and
+  the column mapping. Times are UTC with a clock time. In a saved study the block has one
   line per source system whose newest register batch read columns under other headers ("Register columns: SOURCE:
   Field from 'header'; …"); sources read with the standard headers add nothing, and reports frozen earlier keep
   their text. A study flagged as simulated is labeled "Simulated study records (not real surveillance data)" (the
@@ -309,7 +396,8 @@ and the page says so; a reversed date range drops both dates.
   overview with the current wording.
 - Charts show the 8 most frequent genotypes of the whole scope, "Other (k categories)", and "Unassigned" (never
   inside Other). The disclosure under a grouped composition lists "All N categories and Unassigned". The CSV and
-  the object always keep every category.
+  the object always keep every category. A category is one genotype name exactly as written (see "Label
+  spellings"); look-alike names are separate categories and are listed in the `label_lookalike` rows.
 
 ## Nextstrain
 
@@ -355,3 +443,35 @@ own sharing and frequency views; a build may be a filtered subset and is not the
   context; the page ignores the value and says so (see "Typing contexts").
 - Genomes that state no typing scheme are left out of every denominator until a row or the study declares the
   scheme (see "Typing contexts").
+- Label spellings (since 2026-12-04, see "Label spellings"):
+  - labels that differ in more than letter case and spaces (hyphens, punctuation, abbreviations) stay separate;
+  - site, typing scheme, typing version and QC rule names whose letter case carries meaning are counted together;
+    write them so that they differ in more than letter case. The one-off review lists such merges before the run;
+    a saved study's batch preview does not. This does not apply to genotypes: they are counted exactly as written
+    (AA, Aa and aa are three genotypes), which is why a genotype is never merged;
+  - look-alike genotype names are named, not corrected: if they are one genotype, the register must be corrected.
+    The one-off review names them before the run; a saved study's batch preview does not; the study's overview
+    does once the batch is committed;
+  - capital letters are made small with Python's `str.lower()`; no other Unicode normalization is done;
+  - "Not stated" (site) is never merged with another spelling, and a written "unassigned" is not named as a
+    look-alike of "Unassigned" (blank genotypes). A genotype written exactly "Unassigned" still gives two
+    composition rows named "Unassigned" (one for that label, one for blank genotypes), and the weekly chart counts
+    both under that one name. This is older behaviour, not changed here;
+  - a study batch that only re-spells a label (for example "Site A" as "site a", or "Genotype A" as "genotype a")
+    changes a stored value: the specimen is listed as changed and gets a new version, and an older snapshot cannot
+    make that change. A re-spelled genotype is then counted under its new spelling, apart from rows
+    still written the old way;
+  - a version is merged only within its scheme; look-alike genotype names are looked for only within one scheme
+    and version;
+  - the shown spelling can change between revisions, so two retained reports may print one label differently;
+  - the downloaded time-chart PNG draws no text, so it carries no note (its caption and the overview figure do);
+  - pooled-site names of the detailed charts (pooled metadata) are not merged;
+  - retained reports and saved analyses keep the counting of their time; the study page says so and builds its
+    exports now;
+  - after the review or the preview, a representative ID that matches an imported sequence only when letter case
+    is ignored is listed on the study page as "no sequence with this ID has been imported into the study";
+  - these ID comparisons stay exact and are not flagged: look-alike Specimen_IDs that are already in a study
+    (for example committed before the change; the warning is given only when a batch adds one), Specimen_IDs of
+    different source systems, pooled `Specimen_ID` links, and the Nextstrain genome list;
+  - other comparison keys stay as they were: the source-system name has its own, stricter refusal (every space
+    removed), and pooled metadata IDs use their own matching hint.

@@ -23,7 +23,9 @@ from werkzeug.datastructures import FileStorage
 from base64 import b64encode
 
 from genomics.input_inspection import ROLE_LABELS
-from genomics.surveillance_overview import TABLE_NAME, analyzed_ids, export_summary, overview_charts
+from genomics.label_spelling import matching
+from genomics.surveillance_overview import (TABLE_NAME, analyzed_ids, export_summary, overview_charts,
+                                            resolve_context, split_context)
 from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS, NOT_USED
 from studies import auth, study_settings
 from studies.assembly import NO_INPUTS, NO_INPUTS_NEXT_STEP, assemble, key_choices
@@ -243,6 +245,10 @@ def study_page(study_id):
             filters, ignored = read_filters(request.args, options)
             overview = study_overview(session, study, current.number, run, filters=filters, register=register)
             if page.get("dashboard"):
+                # A run saved before 2026-12-04 keeps files that count each spelling of a label on its own: said
+                # under its heading (index.html) before its overview is replaced by the current one.
+                saved = page["dashboard"].get("surveillance") or {}
+                page["study"]["run_predates_spelling"] = bool(saved.get("register")) and "label_spellings" not in saved
                 page["dashboard"]["surveillance"] = overview
             frozen, outdated = overview_links(session, study_id, current.id, run)
             page["study"].update(
@@ -250,12 +256,14 @@ def study_page(study_id):
                 # Beside the overview: the exports of exactly what is shown. A selection is built on demand and
                 # never kept; the whole revision comes from its retained report (built now when that report is
                 # missing, was made before a setting that the overview prints was changed, or was made with
-                # another detailed analysis than the one the page uses).
+                # another detailed analysis than the one the page uses, or before label spellings were counted
+                # together).
                 overview_links=frozen if frozen and not filters else export_links(study_id, filters),
                 filters={"options": options, "selected": filter_query(filters), "ignored": ignored,
                          "chosen": bool(filters), "revision": current.number, "frozen": bool(frozen),
                          "report_predates_settings": outdated == "settings",
                          "report_predates_analysis": outdated == "analysis",
+                         "report_predates_spelling": outdated == "spelling",
                          "frozen_links": frozen if filters else None})
     return web.render_page(web.default_values({}), page)
 
@@ -285,7 +293,8 @@ def read_filters(args, options):
     """The selection asked for in the address -> (filters for study_overview, sentences about ignored values).
 
     A value that is not a real date, or names a site, source system or typing context the revision does not
-    have, is left out and said so on the page: the overview never silently shows something else.
+    have, is left out and said so on the page: the overview never silently shows something else. A site or a
+    typing context written in another letter case or spacing is the revision's own (stored in its spelling).
     """
 
     filters, ignored = {}, []
@@ -301,17 +310,33 @@ def read_filters(args, options):
                        "both were ignored.")
     for name, key, word in [("site", "sites", "site"), ("source", "sources", "source system")]:
         wanted = [value.strip() for value in args.getlist(name) if value.strip()]
-        known = [value for value in wanted if value in options[key]]
+        found = {value: known_option(value, options[key], key) for value in wanted}
         ignored += [f"“{value[:60]}” is not a {word} of this revision; it was ignored." for value in wanted
-                    if value not in known]
+                    if found[value] is None]
+        known = list(dict.fromkeys(option for option in found.values() if option is not None))
         if known:
             filters[key] = known
     typing = args.get("typing", "").strip()
+    if typing:  # a context written in another spelling is the same context (letter case and spaces ignored)
+        typing = resolve_context(typing, [split_context(context["key"]) for context in options["typing"]])
     if typing and typing not in {context["key"] for context in options["typing"]}:
         ignored.append(f"“{typing[:60]}” is not a typing context of this revision; it was ignored.")
     elif typing:
         filters["typing"] = typing
     return filters, ignored
+
+
+def known_option(value, options, key):
+    """The option of the revision that `value` asks for, or None.
+
+    A site written in another spelling (letter case, spaces) is that site, named as the option names it (since
+    2026-12-04); "Not stated" is matched only as written. A source system must match exactly (it is part of a
+    specimen's identity).
+    """
+
+    if key == "sites":
+        return matching(value, options, "Location_Name")
+    return value if value in options else None
 
 
 def filter_query(filters):
@@ -395,7 +420,9 @@ def overview_links(session, study_id, revision_id, run=None):
     report no longer prints what the page shows now (it keeps the text of its time). outdated says why:
     "settings" when the study's settings (declared context, Nextstrain connection, simulated-records label)
     changed after it was made; "analysis" when the page uses another detailed analysis (`run`, the newest
-    successful one) than the report was made with, e.g. an earlier revision analyzed after the commit.
+    successful one) than the report was made with, e.g. an earlier revision analyzed after the commit;
+    "spelling" when the report was made before label spellings that differ only in letter case or spaces were
+    counted together (2026-12-04; its stored overview has no "label_spellings"), with or without a merge.
     """
 
     report = session.scalars(select(Report).where(Report.study_id == study_id, Report.revision_id == revision_id)
@@ -412,6 +439,8 @@ def overview_links(session, study_id, revision_id, run=None):
         other_run = run is not None and run.finished_at is not None and run.finished_at > report.created_at
     if other_run:
         return None, "analysis"
+    if "label_spellings" not in (report.overview or {}):  # made before spellings were counted together
+        return None, "spelling"
     urls = {item.filename: url_for("studies.artifact", study_id=study_id, artifact_id=item.id)
             for item in report_files(session, report.id)}
     return [(label, urls[name]) for name, label in OVERVIEW_FILES.items() if name in urls], None

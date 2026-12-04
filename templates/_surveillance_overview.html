@@ -120,6 +120,8 @@
       {# The declared scientific context (study settings); a missing value is "not specified", never guessed. #}
       {% if 'context' in record %}<dt>Declared context</dt><dd>{% if context %}{% for key, label in [('pathogen', 'pathogen'), ('genome_scope', 'genome scope'), ('region', 'region'), ('qc_policy', 'QC policy'), ('qc_source', 'QC outcomes'), ('typing_scheme', 'typing scheme'), ('typing_version', 'typing version'), ('typing_source', 'typing source')] %}{{ label }}: {{ (context.get(key) or 'not specified')|string|replace('_', ' ') }}{% if not loop.last %}; {% endif %}{% endfor %}{% if context.get('receipt_by_contract') %}; every specimen of the sources was received (source contract){% endif %}{% else %}not specified{% endif %}</dd>{% endif %}
       {% if sv.outcome_source and sv.outcome_source.text %}<dt>Outcome source</dt><dd>{{ sv.outcome_source.text }}</dd>{% endif %}
+      {% set spellings = sv.label_spellings or {} %}{# absent from objects saved before 2026-12-04 #}
+      {% if spellings.text %}<dt>Label spellings</dt><dd>{{ spellings.text }}</dd>{% endif %}
       {% for item in record.register_columns or [] %}<dt>Register columns</dt><dd>{{ item.source }}: {{ item.columns|join('; ') }}</dd>{% endfor %}
       {% if record.code_version %}<dt>Code version</dt><dd>{{ record.code_version }}</dd>{% endif %}
     </dl>
@@ -155,7 +157,7 @@
   </form>
   {% for text in f.ignored %}<p class="help sv-filter-note" role="status">{{ text }}</p>{% endfor %}
   <p class="help sv-export-note no-print">{% if f.chosen %}{% if not exportable %}{% elif selection.active %}The export buttons give this selection{% if selection.typing %} ({{ selection.typing }}){% endif %}, built now and not kept.{% elif selection.label %}The export buttons give {{ selection.label[:1]|lower }}{{ selection.label[1:] }}, built now and not kept.{% else %}The export buttons give this selection, built now and not kept.{% endif %}{% if f.frozen_links %} Retained report of the whole revision {{ f.revision }}:
-    {% for label, url in f.frozen_links %}<a href="{{ url }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}.{% endif %}{% elif not exportable %}{% elif f.frozen %}The export buttons give the retained report of the whole revision {{ f.revision }}.{% else %}The export buttons give the whole revision {{ f.revision }}, built now{% if f.report_predates_settings %} with the current study settings; the retained report of this revision was made before the settings changed and is under History and reports{% elif f.report_predates_analysis %} with the detailed analysis shown here; the retained report of this revision was made before that analysis and is under History and reports{% endif %}.{% endif %} Dates select by collection date.</p>
+    {% for label, url in f.frozen_links %}<a href="{{ url }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}.{% endif %}{% elif not exportable %}{% elif f.frozen %}The export buttons give the retained report of the whole revision {{ f.revision }}.{% else %}The export buttons give the whole revision {{ f.revision }}, built now{% if f.report_predates_settings %} with the current study settings; the retained report of this revision was made before the settings changed and is under History and reports{% elif f.report_predates_analysis %} with the detailed analysis shown here; the retained report of this revision was made before that analysis and is under History and reports{% elif f.report_predates_spelling %} with the current counting rule; the retained report of this revision was made before label spellings that differ only in letter case or spaces were counted together and is under History and reports{% endif %}.{% endif %} Dates select by collection date.</p>
 {% endmacro %}
 
 {# study_page: the saved-study results page, whose header already states revision, snapshot, import and
@@ -238,6 +240,10 @@
         {% elif sv.pooled %}<p class="help sv-pooled">Pooled specimens are counted separately: {{ sv.pooled.registered }} registered{% if sv.pooled.sequenced is none %}; sequencing status not provided{% else %}, {{ sv.pooled.sequenced }} sequenced{% endif %}{% if sv.pooled.linked is not none %}, {{ sv.pooled.linked }} linked to the pooled analysis{% endif %}. {{ sv.pooled.link_note }} Pooled data never give individual genotypes.</p>{% endif %}
       </div>
     {% endif %}
+    {# Labels written in several spellings that the numbers count as one, and look-alike genotype names counted
+       separately (Amendment 1); absent from objects saved earlier. #}
+    {% set spellings = sv.label_spellings or {} %}
+    {% if spellings.text %}<p class="help" id="sv-label-spellings">{{ spellings.text }}</p>{% endif %}
 
     {% set outcome = figure_views.get('overview_outcomes') %}
     {# No sequencing (or QC) status supplied: the outcomes panel says why once, with no chart, table or counts. #}

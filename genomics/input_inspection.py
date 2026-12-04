@@ -98,7 +98,10 @@ def one_at_a_time(function):
     return guarded
 from genomics.metadata_readiness import metadata_readiness
 from genomics.surveillance_register import (COLUMNS as REGISTER_COLUMNS, OUTCOME_COLUMNS, has_register_keys,
-                                            looks_like_register, map_register, mapping_problems, parse_register)
+                                            looks_like_register, map_register, mapping_problems, not_linked_text,
+                                            parse_register)
+from genomics.label_spelling import near_misses
+from genomics.surveillance_overview import lookalike_labels, merged_labels, spelling_text
 from geocode_locations import is_state_only_location
 from genomics.file_formats import (
     ALIGNMENT_KIND,
@@ -743,7 +746,8 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
 
     choices = choices or {}
     options = options or {}
-    review = {"options": options, "files": [], "problems": [], "warnings": [], "by_role": {}, "mappings": {},
+    review = {"options": options, "files": [], "problems": [], "warnings": [], "id_warnings": [], "by_role": {},
+              "mappings": {},
               "individual_ids": [], "pooled_ids": [], "reference": None, "compatibility": [],
               "completeness": [], "analyses": [], "annotation_notes": [], "ready": False}
 
@@ -878,6 +882,15 @@ def register_review(review, staged, choices=None):
         review["problems"].append(f"{name} (surveillance sample register): {problem}")
     for warning in parsed["warnings"] + parsed["notes"]:
         review["warnings"].append(f"{name} (surveillance sample register): {warning}")
+    if parsed["table"] is not None:
+        # Kept on the register object, so the run's results page and analysis_summary.json state it too.
+        parsed["id_warnings"] += case_only_links(parsed["table"], review)
+        # Ruling Q8: the spellings that the overview will count as one label, and (Amendment 1) the look-alike
+        # genotype names it will count separately, said before the run (never blocks).
+        merged = merged_labels(parsed["table"])
+        review["label_spellings"] = spelling_text(merged, "register", lookalike_labels(parsed["table"], merged))
+    for warning in parsed["id_warnings"]:
+        review["id_warnings"].append(f"{name} (surveillance sample register): {warning}")
     if not any(role in review["by_role"] for role in ("fasta", "snv", "reference")):
         review["register_only"] = True
         # Saved studies are named only on a server where they are switched on (options["studies_enabled"], app.py).
@@ -889,6 +902,19 @@ def register_review(review, staged, choices=None):
             review["problems"].append("The surveillance sample register is used together with individual sequences "
                                       "or pooled variant files; add those files, or the register alone cannot be "
                                       "analyzed.")
+
+
+def case_only_links(table, review):
+    """Warnings for representative sequence IDs that match an uploaded FASTA record only when letter case is ignored.
+
+    IDs are matched exactly, so such a specimen is not linked; the warning says so (it never blocks the run).
+    """
+
+    fasta_ids = [record_id for entry in review["by_role"].get("fasta", []) for record_id in entry["info"].get("ids", [])]
+    linked = table[table["Representative_Sequence_ID"].ne("")]
+    owner = dict(zip(linked["Representative_Sequence_ID"], linked["Specimen_ID"]))
+    return [not_linked_text(sequence, owner[sequence], records, "in the uploaded FASTA")
+            for sequence, records in near_misses(list(owner), fasta_ids)]
 
 
 def pooled_validation_review(review, staged, options):

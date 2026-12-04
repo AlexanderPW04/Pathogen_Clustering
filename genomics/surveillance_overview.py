@@ -23,12 +23,18 @@ How the pieces fit:
 - `select_scope` filters the register rows (dates, sites, sources) BEFORE anything is counted, so cards, text,
   charts and exports always describe the same specimens. It also records what was left out and why.
 - A typing context is one (Typing_Scheme, Typing_Version). Each context has its own denominator; a genome
-  without a declared scheme joins a context only by declaration (or, with a single context, by a stated
-  assumption).
+  without a declared scheme joins a context only by declaration. Without one it stays outside every
+  denominator, also when only one context exists: never by assumption (`place_undeclared`).
 - Grouping in charts ("Other", month bins) is for display only: `genotype["rows"]` and the weekly rows always
   hold every category, and the CSV exports them all.
 - Objects saved by earlier versions (retained reports, saved results pages) have fewer keys. Every reader here
   uses `.get` with a default, so those objects still render and export. New objects carry `"schema": 2`.
+- Since 2026-12-04 (user decision) spellings of a site, typing scheme, typing version or QC rule that differ only
+  in letter case or spaces are counted as one label, a version within its scheme (`merged_labels`, `counted_as`).
+  A genotype is a typing result and is counted exactly as written; genotype names that differ only in letter case
+  or spaces within one scheme and version are reported, never merged (`lookalike_labels`; Amendment 1). Every
+  output names both (`label_spellings`); the rows keep what was written. IDs are always compared exactly and
+  never merged.
 """
 
 import calendar
@@ -36,6 +42,7 @@ import math
 import os
 import re
 import textwrap
+from collections import Counter
 from datetime import date, datetime, timezone
 from io import BytesIO
 from urllib.parse import urlparse
@@ -45,6 +52,8 @@ import pandas as pd
 from matplotlib.patches import FancyBboxPatch
 
 from genomics.figures import CATEGORICAL, DPI, MUTED_TEXT, OTHER_GRAY, SURFACE, TEXT, new_figure, style_axis
+from genomics.label_spelling import (FIELD_WORDS, MERGED_FIELDS, SEPARATE_FIELDS, WITHIN, label_key, matching,
+                                     merge_key, shown_spelling)
 from genomics.surveillance_register import NOT_STATED  # the label of a blank site
 
 SCHEMA = 2
@@ -357,9 +366,181 @@ def genotype_ranking(individual):
     return ranking
 
 
-def whole_scope(table):
-    """What the unfiltered rows hold: totals, the outcome chart's date field, and the chart ranking."""
+def resolve_context(key, pairs):
+    """The key of the known (scheme, version) that is the same context as `key` when letter case and spaces are
+    ignored (a link or a saved choice written in another spelling); else `key` as given. The key text itself is
+    unchanged (`context_key`), so links saved earlier keep working."""
 
+    scheme, version = split_context(key)
+    wanted = (label_key(scheme), label_key(version))
+    known = [tuple(pair) for pair in pairs]
+    if (scheme, version) in known:
+        return key
+    for known_scheme, known_version in known:
+        if (label_key(known_scheme), label_key(known_version)) == wanted:
+            return context_key(known_scheme, known_version)
+    return key
+
+
+# ---------------------------------------------------------------------------
+# Label spellings (user decision 2026-12-04): spellings of one descriptive label (site, typing scheme, typing
+# version, QC rule) that differ only in letter case or spaces are counted as one label, with a note. Only a
+# counting copy is changed; every row keeps what was written. Genotype names are never merged (Amendment 1): those
+# that differ only in letter case or spaces are named in the same note and counted separately.
+# ---------------------------------------------------------------------------
+
+NAMED_LABELS = 6  # labels (or look-alike groups) named in the note (the CSV and the JSON hold every one)
+NAMED_SPELLINGS = 4  # other spellings named per label (spellings named per look-alike group)
+IN_THE_CSV = "(every spelling is in the overview CSV, rows “label_spelling”)"
+LOOKALIKES_IN_THE_CSV = "(every spelling is in the overview CSV, rows “label_lookalike”)"
+GENOTYPES_EXACT = "Genotype names are counted exactly as written, because capital letters can carry meaning: "
+
+
+def spelling_groups(counted, field):
+    """[(context, {spelling: rows})] for every label of `field` written in more than one spelling.
+
+    A label is grouped only with the rows it shares a denominator with (`WITHIN`: a version within its scheme, a
+    genotype within its scheme and version). Blank cells are not spellings. `counted` is a counting copy whose
+    scheme and version are already settled (`counted_as`).
+    """
+
+    columns = list(WITHIN[field])
+    if any(column not in counted for column in [field] + columns):
+        return []  # a table saved before the field existed
+    written = counted[counted[field].ne("")]
+    keys = [written[column] for column in columns] + [written[field].map(lambda text: merge_key(field, text))]
+    groups = []
+    for _, rows in written.groupby(keys, sort=True):
+        counts = Counter(rows[field])
+        if len(counts) > 1:
+            groups.append(({column: rows[column].iloc[0] for column in columns}, counts))
+    return groups
+
+
+def merged_labels(table):
+    """Every descriptive label written in more than one spelling, within the rows it is counted with.
+
+    A site, scheme or QC rule is one label over the whole table; a version within its scheme (typing contexts are
+    never combined). Genotypes are not merged (`lookalike_labels`). The shown spelling has the most rows (ties: the
+    first by plain string comparison), so row order changes nothing.
+    """
+
+    merged = []
+    for field in MERGED_FIELDS:
+        counted = counted_as(table, merged)  # the scheme of each row is settled before its version
+        for context, counts in spelling_groups(counted, field):
+            shown = shown_spelling(counts)
+            merged.append({"field": field, **context, "shown": shown,
+                           "spellings": [{"text": text, "rows": counts[text]} for text in
+                                         sorted(counts, key=lambda text: (text != shown, -counts[text], text))]})
+    return merged
+
+
+def lookalike_labels(table, merged):
+    """Every genotype written in more than one spelling within one scheme and version: reported, never merged.
+
+    Read on the counting copy (`merged` settles the scheme and version), so the genotype is grouped inside its
+    merged typing context, with its own exact text. A written "unassigned" is not a look-alike of the blank
+    "Unassigned" (`merge_key`). Spellings are ordered by rows, then text, so row order changes nothing. Only
+    individual rows are read: a genotype label on a pooled row is kept in the register but never counted, so it is
+    never named as "counted separately".
+    """
+
+    counted = counted_as(table, merged)
+    if "Sample_Kind" in counted:
+        counted = counted[counted["Sample_Kind"].eq("individual")]
+    return [{"field": field, **context,
+             "spellings": [{"text": text, "rows": counts[text]}
+                           for text in sorted(counts, key=lambda text: (-counts[text], text))]}
+            for field in SEPARATE_FIELDS for context, counts in spelling_groups(counted, field)]
+
+
+def counted_as(table, merged):
+    """A copy of `table` for counting: every merged label written with its shown spelling. IDs are untouched."""
+
+    counted = table.copy()
+    for entry in merged:  # sites, schemes, versions, QC rules: in this order (genotypes are never merged)
+        field = entry["field"]
+        if field not in counted:
+            continue
+        rows = counted[field].isin([item["text"] for item in entry["spellings"]])
+        for column in WITHIN[field]:  # only inside the scheme (and version) it was merged in
+            rows &= counted[column].eq(entry[column])
+        counted.loc[rows, field] = entry["shown"]
+    return counted
+
+
+def merged_within(entry):
+    """Where a label was grouped: "" (whole table), its scheme (a version), "scheme (version)" (a genotype)."""
+
+    if entry["field"] == "Typing_Version":
+        return entry["Typing_Scheme"]
+    if entry["field"] == "Genotype":
+        return f"{entry['Typing_Scheme']} ({version_text(entry['Typing_Version'])})"
+    return ""
+
+
+def spelling_part(entry):
+    """One label of the note: its shown spelling and rows, then the other spellings and their rows."""
+
+    field = entry["field"]
+    inside = merged_within(entry)
+    where = f" {'of' if field == 'Typing_Version' else 'in'} {inside}" if inside else ""
+    shown, *others = entry["spellings"]
+    named = [f"“{item['text']}” ({plural(item['rows'], 'row')})" for item in others[:NAMED_SPELLINGS]]
+    if len(others) > NAMED_SPELLINGS:
+        named.append(f"and {len(others) - NAMED_SPELLINGS} more {IN_THE_CSV}")
+    return (f"{FIELD_WORDS[field]} “{shown['text']}”{where} ({plural(shown['rows'], 'row')}), also written "
+            + ", ".join(named))
+
+
+def lookalike_part(entry):
+    """One group of look-alike genotypes in the note: its typing context, then its spellings and their rows."""
+
+    named = [f"“{item['text']}” ({plural(item['rows'], 'row')})" for item in entry["spellings"][:NAMED_SPELLINGS]]
+    if len(entry["spellings"]) > NAMED_SPELLINGS:
+        named.append(f"{len(entry['spellings']) - NAMED_SPELLINGS} more {LOOKALIKES_IN_THE_CSV}")
+    return (f"in {merged_within(entry)}, " + ", ".join(named[:-1]) + " and " + named[-1]
+            + " are counted as separate genotypes")
+
+
+def capped(parts, overflow):
+    """At most NAMED_LABELS parts of the note, then how many more the overview CSV lists."""
+
+    if len(parts) <= NAMED_LABELS:
+        return parts
+    return parts[:NAMED_LABELS] + [f"and {len(parts) - NAMED_LABELS} more {overflow}"]
+
+
+def spelling_text(merged, scope_name, separate=()):
+    """The note every output prints about label spellings ("" when no label has several spellings).
+
+    First the labels counted together (`merged`), then the look-alike genotypes counted separately (`separate`,
+    Amendment 1). The closing sentence about stored values is said once, only when something was counted together.
+    """
+
+    sentences = []
+    if merged:
+        sentences.append(f"In the whole {scope_name}, spellings that differ only in letter case or spaces are counted "
+                         "as one label: " + "; ".join(capped([spelling_part(entry) for entry in merged], IN_THE_CSV))
+                         + ".")
+    if separate:
+        sentences.append(GENOTYPES_EXACT
+                         + "; ".join(capped([lookalike_part(entry) for entry in separate], LOOKALIKES_IN_THE_CSV))
+                         + ". If they are one genotype, correct the register.")
+    if merged:
+        sentences.append("Every row keeps its own spelling; no value was rewritten.")
+    return " ".join(sentences)
+
+
+def whole_scope(table):
+    """What the unfiltered rows hold: totals, the outcome chart's date field, the chart ranking, the labels
+    counted together and the look-alike genotypes (decided here, on the rows before any filter, so a filter never
+    changes a shown spelling or the note)."""
+
+    merged = merged_labels(table)
+    lookalikes = lookalike_labels(table, merged)
+    table = counted_as(table, merged)
     individual = table[table["Sample_Kind"].eq("individual")]
     parts = accepted_parts(individual)
     column = source_column(table)
@@ -373,7 +554,8 @@ def whole_scope(table):
             # Every (scheme, version) the rows state, so a chosen context key is read back exactly.
             "contexts": sorted(set(zip(individual["Typing_Scheme"], individual["Typing_Version"])) - {("", "")}),
             "sites": sites + ([NOT_STATED] if has_blank_site else []),
-            "sources": sorted(set(table[column]) - {""}) if column else []}
+            "sources": sorted(set(table[column]) - {""}) if column else [],
+            "label_spellings": merged, "label_lookalikes": lookalikes}
 
 
 def listed(values):
@@ -397,13 +579,21 @@ def selection_text(start, end, sites, sources):
     return "; ".join(parts)
 
 
+def site_key(text):
+    """The key a site is selected by (letter case and spaces ignored; "Not stated" only as written)."""
+
+    return merge_key("Location_Name", text)
+
+
 def select_scope(register, date_from=None, date_to=None, sites=None, sources=None):
     """The register rows inside a date range, sites and sources -> (register copy, selection).
 
     - Dates filter on Collection_Date (YYYY-MM-DD, both ends included). A year or month counts as inside when
       the whole of it lies in the range; otherwise it cannot be decided and the specimen is left out and counted.
-    - `sites` are exact Location_Name values ("Not stated" selects rows without a site); `sources` are exact
-      source-system names (saved studies only; a one-off register has no source column).
+    - `sites` are Location_Name values compared ignoring letter case and spaces (since 2026-12-04; the selection
+      names each with its shown spelling). "Not stated" selects rows without a site and is matched only as
+      written. `sources` are exact source-system names (saved studies only; a one-off register has no source
+      column). The returned rows keep every value as written.
     - Pooled rows follow the same filters. A typing context is not a row filter (see `build_overview`).
     - Every excluded specimen is counted once, under the first filter that leaves it out (source, site, date).
 
@@ -421,6 +611,9 @@ def select_scope(register, date_from=None, date_to=None, sites=None, sources=Non
     sites, sources = ([values] if isinstance(values, str) else values or [] for values in (sites, sources))
     sites = [str(value).strip() for value in sites if str(value).strip()]
     sources = [str(value).strip() for value in sources if str(value).strip()]
+    whole = whole_scope(table)
+    # A site written in another spelling is the same site: it is named with its shown spelling (once).
+    sites = list(dict.fromkeys(matching(site, whole["sites"], "Location_Name") or site for site in sites))
     excluded = {"other_source": 0, "other_site": 0, "outside_dates": 0, "no_collection_date": 0,
                 "partial_date_undecided": 0}
     keep = pd.Series(True, index=table.index)
@@ -430,8 +623,10 @@ def select_scope(register, date_from=None, date_to=None, sites=None, sources=Non
         excluded["other_source"] = int((keep & ~inside).sum())
         keep &= inside
     if sites:
-        names = table["Location_Name"].replace("", NOT_STATED)
-        inside = names.isin(sites)
+        # Compared by key; "Not stated" keeps its own text as its key, so it selects exactly the blank rows (and
+        # a site written exactly "Not stated"), as before.
+        names = table["Location_Name"].replace("", NOT_STATED).map(site_key)
+        inside = names.isin({site_key(site) for site in sites})
         excluded["other_site"] = int((keep & ~inside).sum())
         keep &= inside
     if start is not None or end is not None:
@@ -447,7 +642,7 @@ def select_scope(register, date_from=None, date_to=None, sites=None, sources=Non
                  "date_to": None if end is None else f"{end:%Y-%m-%d}",
                  "sites": sites, "sources": sources, "total": len(table), "included": int(keep.sum()),
                  "excluded": excluded, "text": selection_text(start, end, sites, sources),
-                 "whole": whole_scope(table)}
+                 "whole": whole}
     return {**register, "table": table[keep].copy()}, selection
 
 
@@ -637,8 +832,10 @@ def outcome_source(statuses, context):
         parts.append("no QC rule was stated")
     policy = str(context.get("qc_policy") or "").strip()
     if policy:
+        # Compared ignoring letter case and spaces (since 2026-12-04): a saved policy in another spelling is the same.
+        different = rules and {label_key(rule) for rule in rules} != {label_key(policy)}
         parts.append(f"declared QC policy: {policy}"
-                     + (" (the register rows state a different rule)" if rules and rules != [policy] else ""))
+                     + (" (the register rows state a different rule)" if different else ""))
     typing = "Genotypes: as reported by the laboratory"
     if context.get("typing_source"):
         typing += f" (typing source: {context['typing_source']})"
@@ -660,12 +857,15 @@ def place_undeclared(keys, declared):
     context of that scheme exists ("declared"). A declaration that fits no single context places them nowhere
     ("conflict"). Without a declaration they stay outside every denominator ("outside"), also when only one
     context exists: a genome is never placed in a scheme by assumption (IMPLEMENTATION_PROMPT section 6).
+    The declared scheme and version are compared ignoring letter case and spaces (since 2026-12-04), so a saved
+    setting written in another spelling still names its context.
     """
 
     scheme = str((declared or {}).get("scheme") or "").strip()
     version = str((declared or {}).get("version") or "").strip()
     if scheme:
-        named = [key for key in keys if key[0] == scheme and (not version or key[1] == version)]
+        named = [key for key in keys if label_key(key[0]) == label_key(scheme)
+                 and (not version or label_key(key[1]) == label_key(version))]
         if len(named) == 1:
             return named[0], "declared"
         if not keys:
@@ -757,6 +957,8 @@ def typing_contexts(eligible, declared=None, selected=None, ranking=None, terms=
     """(headline genotype dict, [context summaries], typing summary, headline genomes) for `eligible`.
 
     A context is a (Typing_Scheme, Typing_Version) declared on accepted genomes; contexts are never merged.
+    (Since 2026-12-04 `eligible` is a counting copy in which spellings of one scheme or version that differ only
+    in letter case or spaces are already written alike, so they are one context.)
     The headline is the only context, or the one chosen with `selected` (a context key); with several contexts
     and no choice it is unavailable and says the schemes are not combined. `pairs`: the (scheme, version)
     pairs of the whole scope, to name a chosen context exactly.
@@ -1050,8 +1252,17 @@ def build_overview(result, register=None, source_label=UPLOADED, analysis_time=N
                                                    "included": len(table), "excluded": {}, "text": "",
                                                    "whole": whole_scope(table)}
     overview["selection"] = describe_selection(selection, scope_name, terms)
+    # Labels written in several spellings are counted as one (decided on the whole scope, before the filter).
+    # Only this local counting copy is changed: register["table"] and every exported row keep what was written.
+    # Look-alike genotype names are only reported (Amendment 1): they are counted exactly as written.
+    merged = selection["whole"].get("label_spellings") or []
+    separate = selection["whole"].get("label_lookalikes") or []
+    overview["label_spellings"] = {"merged": merged, "separate": separate,
+                                   "text": spelling_text(merged, scope_name, separate)}
+    table = counted_as(table, merged)
     active = selection["active"]
     if typing:  # a chosen typing context is part of the scope every output names (never "(no filter)" beside it)
+        typing = resolve_context(typing, selection["whole"].get("contexts", []))  # a link in another spelling
         scheme, version = split_context(typing, selection["whole"].get("contexts", []))
         chosen = f"typing context {scheme} ({version_text(version)})"
         label = selection["label"] if active else f"Whole {scope_name}"
@@ -1060,7 +1271,9 @@ def build_overview(result, register=None, source_label=UPLOADED, analysis_time=N
     pooled = table[table["Sample_Kind"].eq("pooled")].copy()
     overview["snapshot"] = register.get("snapshot")
     overview["register"] = {"specimens": len(table), "individual": len(individual), "pooled": len(pooled),
-                            "warnings": list(register.get("warnings", [])), "notes": list(register.get("notes", [])),
+                            # Look-alike IDs first (never merged; genomics.surveillance_register), then the others.
+                            "warnings": list(register.get("id_warnings", [])) + list(register.get("warnings", [])),
+                            "notes": list(register.get("notes", [])),
                             "columns": list(register.get("columns_used", [])),
                             # How the file's own headers were read (the review's column mapping).
                             "mapping": dict(register.get("mapping") or {}),
@@ -1355,6 +1568,9 @@ def provenance_lines(overview):
     source = overview.get("outcome_source") or {}
     if source.get("text"):
         lines.append(("Outcome source", source["text"]))
+    spellings = (overview.get("label_spellings") or {}).get("text")
+    if spellings:  # labels counted together, look-alike genotypes (an object saved before 2026-12-04 has none)
+        lines.append(("Label spellings", spellings))
     register = overview.get("register") or {}
     renamed = renamed_columns(register.get("mapping"))
     if renamed:  # the review's column mapping, where a header differs from the field it supplies
@@ -1411,6 +1627,19 @@ def overview_table(overview):
 
     for label, value in provenance_lines(overview):
         add("provenance", label, value, sample_kind="")
+    for entry in (overview.get("label_spellings") or {}).get("merged") or []:  # every spelling counted together
+        inside = merged_within(entry)
+        total = sum(item["rows"] for item in entry["spellings"])
+        for item in entry["spellings"]:
+            add("label_spelling", item["text"], item["rows"], item["rows"], total,
+                detail=f"counted as “{entry['shown']}” (differs only in letter case or spaces)",
+                source=f"Register: {entry['field']}" + (f", {inside}" if inside else ""), sample_kind="")
+    for entry in (overview.get("label_spellings") or {}).get("separate") or []:  # look-alike genotypes (Amendment 1)
+        for item in entry["spellings"]:  # each counted on its own: no share of a merged total
+            others = ", ".join(f"“{other['text']}”" for other in entry["spellings"] if other["text"] != item["text"])
+            add("label_lookalike", item["text"], item["rows"],
+                detail=f"counted separately; differs only in letter case or spaces from {others}",
+                source=f"Register: {entry['field']}, {merged_within(entry)}", sample_kind="")
     for card in overview["metrics"]:
         # A count is written as a plain number (no thousands separator); a rate keeps its displayed text.
         count = card["available"] and card["key"] != "recovery" and card.get("value") is not None
@@ -1535,7 +1764,7 @@ SUMMARY_KEYS = ["source_label", "synthetic", "analysis_time", "snapshot", "scope
                 "run_counts", "pooled", "linkage", "nextstrain"]  # always present, as before schema 2
 SUMMARY_EXTRA = ["schema", "genotype", "register", "statuses", "genotype_time", "outcomes", "selection", "terms",
                  "typing_contexts", "typing_summary", "typing_outside_composition", "outcome_source", "provenance",
-                 "context", "notes", "revision", "batch_id"]  # added when the object has them
+                 "context", "notes", "revision", "batch_id", "label_spellings"]  # added when the object has them
 
 
 def export_summary(overview):
@@ -1733,6 +1962,27 @@ def outcome_figure(outcomes, dpi=OVERVIEW_DPI, terms=None):
     return figure_png(figure, dpi)
 
 
+def chart_spelling_note(key, spellings):
+    """The genotype chart's sentences about label spellings in its typing context `key` ("" when none applies).
+
+    One sentence when the chart's scheme or version was written in several spellings (counted together), one when
+    look-alike genotype names exist in that context (counted separately, Amendment 1).
+    """
+
+    if not key:
+        return ""
+    scheme, version = split_context(key)
+    note = ""
+    if any((entry["field"] == "Typing_Scheme" and entry["shown"] == scheme)
+           or (entry["field"] == "Typing_Version" and (entry["Typing_Scheme"], entry["shown"]) == (scheme, version))
+           for entry in spellings.get("merged") or []):
+        note += " Typing scheme or version spellings that differ only in letter case or spaces are counted together."
+    if any(entry["field"] == "Genotype" and (entry["Typing_Scheme"], entry["Typing_Version"]) == (scheme, version)
+           for entry in spellings.get("separate") or []):
+        note += " Genotype names that differ only in letter case or spaces are counted separately."
+    return note
+
+
 def overview_charts(overview, dpi=OVERVIEW_DPI):
     """[(name, title, caption, draw)] for the overview's small charts (one definition for every page).
 
@@ -1751,11 +2001,15 @@ def overview_charts(overview, dpi=OVERVIEW_DPI):
         grouping = (overview.get("genotype") or {}).get("grouping", "")
         undated = ("" if dated_filter else
                    f"{timeline['undated']} undated {terms['one']}(s) are in the totals but not in this chart. ")
+        # The chart PNG draws no text, so the caption says how the labels it counts by were read.
+        merge_note = chart_spelling_note((overview.get("genotype") or {}).get("key"),
+                                         overview.get("label_spellings") or {})
         charts.append(("overview_genotype_time", f"Genotype composition by {unit} of collection",
                        f"Shares among accepted {terms['noun']}s per collection {unit}"
                        + ("; n above each bar. " if len((timeline.get("chart") or {}).get("bins", [])) <= 16
                           else f"; the number of {terms['many']} per bar is in the CSV. ")
-                       + undated + not_prevalence(terms) + (" " + grouping if grouping else "") + chosen,
+                       + undated + not_prevalence(terms) + (" " + grouping if grouping else "") + merge_note
+                       + chosen,
                        lambda: genotype_time_figure(timeline, dpi, terms)))
     outcomes = overview.get("outcomes") or {}
     if outcomes.get("available"):

@@ -29,8 +29,10 @@ QC_ORIGINS = [("imported", "Imported with the register"),
 CONTEXT_TEXT = [
     ("pathogen", "Pathogen or taxon", "for example Norovirus GII"),
     ("region", "Genomic region or segment", "for a partial-region study, for example VP1"),
-    ("qc_policy", "QC acceptance policy and version", "the rule a genome must pass, as the laboratory names it"),
-    ("typing_scheme", "Typing scheme", "places genomes that state no scheme in this scheme's denominator"),
+    ("qc_policy", "QC acceptance policy and version", "the rule a genome must pass, as the laboratory names it "
+                                                      "(compared ignoring letter case and spaces)"),
+    ("typing_scheme", "Typing scheme", "places genomes that state no scheme in this scheme's denominator (compared "
+                                       "ignoring letter case and spaces)"),
     ("typing_version", "Typing scheme version", ""),
     ("typing_source", "Typing source", "who or what assigned the genotypes"),
 ]

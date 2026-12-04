@@ -494,6 +494,44 @@ class RobustnessTest(RunCase):
         self.assertEqual(sha256(self.store.get(key, digest)), upload.sha256)
         self.assertEqual(client.get(f"/studies/{self.study_id}/files/{upload.id}").status_code, 200)
 
+    def specimens(self):
+        """Every specimen of the study with the values the overview counts, for a before/after comparison."""
+
+        with self.db.session() as session:
+            rows = session.scalars(select(Specimen).where(Specimen.study_id == self.study_id)).all()
+            return sorted((row.external_id, row.sample_kind, row.representative_sequence_id, row.sequenced,
+                           row.qc_status, row.genotype) for row in rows)
+
+    def test_a_staged_file_damaged_or_removed_before_the_commit_fails_the_batch_and_imports_nothing(self):
+        self.first_batch()
+        rows = COHORT.replace("2027-03-01", "").splitlines(keepends=True)
+        # Revision 2 holds the first five register rows; the staged batch would add the other six specimens.
+        self.assertEqual(self.send("register-1", [("".join(rows[:6]), "register.csv")])[1], "committed")
+        before, revisions = self.specimens(), self.revisions()
+        self.assertEqual((len(before), revisions), (5, 2))
+        client, _ = self.login("viewer")
+        for case, spoil, reason in [
+                ("damaged", lambda path: path.write_bytes(b"not the staged register"),
+                 "does not match its recorded checksum"),
+                ("removed", lambda path: path.unlink(), "is missing from the store")]:
+            with self.subTest(case):
+                batch_id = self.stage(f"register-2-{case}", [("".join(rows), "register.csv")])
+                self.assertEqual(self.row(batch_id).status, "staged")
+                with self.db.session() as session:
+                    staged = session.scalars(select(Artifact).where(Artifact.batch_id == batch_id)).one()
+                spoil(self.store.path(staged.storage_key))
+                status, message = commit_batch(self.db, self.store, batch_id)
+                self.assertEqual(status, "failed")
+                self.assertIn("A retained file could not be read back", message)
+                self.assertIn(reason, message)
+                self.assertEqual((self.row(batch_id).status, self.row(batch_id).message), ("failed", message))
+                self.assertEqual(self.revisions(), revisions)  # no new revision
+                self.assertEqual(self.specimens(), before)  # not one specimen added or changed
+                self.assertEqual(client.get(f"/studies/{self.study_id}").status_code, 200)
+                batch_page = client.get(f"/studies/{self.study_id}/batches/{batch_id}")
+                self.assertEqual(batch_page.status_code, 200)
+                self.assertIn(message, flat(batch_page.get_data(as_text=True)))  # the reason is shown to the user
+
     def test_an_archived_study_starts_no_analysis(self):
         self.first_batch()
         client, token = self.login("owner")

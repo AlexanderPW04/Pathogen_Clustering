@@ -243,6 +243,97 @@ in `tests/test_audit_p1_repairs.py`:
 4. Segment, chromosome, and seqid columns are reference columns, and one
    stated reference is refused when another column names several sequences.
 
+### Label spellings counted together, look-alike IDs warned (December 4, 2026)
+
+User decision: "Standardize texts since that can improve operations and
+understanding", scope data values, behaviour "Merge labels, warn on IDs".
+Design and the lead's rulings: `.claude/specs/standardize/DESIGN.md` and
+`RULINGS.md`.
+
+- One key rule (`genomics/label_spelling.py`): runs of spaces become one space,
+  the ends are trimmed, capital letters become small (`str.lower()`).
+- Change of counting semantics: in the surveillance overview, Location_Name,
+  Typing_Scheme, Typing_Version and Genome_QC_Rule spellings that differ only by
+  that key are one label (a version within its scheme). The first build also
+  merged Genotype within its scheme and version; Amendment 1 (next entry)
+  removed that the same day. Before, each spelling was its own label, and
+  "DEMO-TYPING" beside "demo-typing" made the composition "not combined". The
+  shown spelling has the most rows (ties: first by plain string comparison).
+  "Not stated" is never merged. Every output names what was counted together; stored and exported values are not rewritten. No threshold
+  and no scientific calculation changed; the worked examples (8 / 6 / 4, 10 / 8 /
+  6, 11 / 7 / 5) are unchanged.
+- IDs are never merged. Look-alike Specimen_IDs, representative IDs and sequence
+  record IDs are warned about (one-off review and results page, study batch
+  preview, command-line message); nothing is refused because of them.
+- No refusal changed: two rows of one specimen that differ only in spelling are
+  still refused, in one-off registers and in study batches (ruling Q3).
+- Site and typing addresses, the declared typing scheme and the declared QC
+  policy compare by the key; retained reports and saved analyses made before the
+  change keep their counting, and the study page says so.
+- Tests: `tests/test_label_spelling.py`.
+
+### Amendment 1: genotype names counted exactly as written (December 4, 2026)
+
+User's words (verbatim), in reply to the warning that genotypes written AA, Aa
+and aa would be counted together: "Dont change everything we still need to keep
+meaning. Like for things that shouldnt matter generally like meta data like
+sample name or something right we cant just change the meaning of the nucliotide
+changes". Rulings: `.claude/specs/standardize/AMENDMENT_1.md` (it wins over the
+standardize `DESIGN.md` and `RULINGS.md`).
+
+Reading (the lead's, not the user's words): counting spellings together is for
+descriptive names only (site, typing scheme name, typing version name, QC rule
+name). A genotype is a typing result: its text is the scientific call, capital
+letters can carry meaning, and it is compared exactly as written.
+
+What changed:
+
+- A1: `Genotype` left `MERGED_FIELDS` in `genomics/label_spelling.py`; a new
+  `SEPARATE_FIELDS = ("Genotype",)` names it. Genotype values are never
+  rewritten in the counting copy. Scheme and version spellings are still
+  settled first, so a genotype is counted inside its merged typing context with
+  its own exact text. For a register whose only spelling differences are in the
+  Genotype column, the overview's numbers (cards, composition, per-context
+  tables, weekly counts, ranking, CSV counts) equal those of the code before
+  this work.
+- A2 and A3: look-alike genotype names (same counted scheme and version,
+  different text, same key) are reported, never merged
+  (`lookalike_labels` in `genomics/surveillance_overview.py`). A written
+  "unassigned" is not a look-alike of "Unassigned". The overview object holds
+  `label_spellings = {"merged": [...], "separate": [...], "text": ...}`,
+  decided on the rows before any filter.
+- A4: the note adds, for example, "Genotype names are counted exactly as
+  written, because capital letters can carry meaning: in DEMO-TYPING (DEMO-v1),
+  “Genotype A” (1 row) and “genotype  a” (1 row) are counted as separate
+  genotypes. If they are one genotype, correct the register." The provenance
+  label is now "Label spellings"; the one-off review heading is "Label spellings
+  (information; this does not stop the analysis)".
+- A5: the overview CSV has one `label_lookalike` row per look-alike genotype
+  name (its rows; no numerator, denominator or percent).
+- A6: the time-chart caption no longer says genotype spellings are counted
+  together; it says "Genotype names that differ only in letter case or spaces
+  are counted separately." when look-alikes exist in the charted context, and
+  the scheme or version sentence only when the chart's own scheme or version
+  was merged.
+- A7: the one-off review names look-alike genotype names before the run.
+- A8: a saved study's overview shows the same note after a commit (same
+  object); the batch preview does not list look-alike genotype names (known
+  limit, `docs/SURVEILLANCE_CAPABILITIES.md`).
+- B1 (`studies/ingest.py`, `registered_representative_warnings`): a batch that
+  clears a specimen's registered representative no longer gets the warning that
+  a sequence record matches that representative only when letter case is
+  ignored (the batch removes that link, so advice about linking it was wrong).
+- Wording of the field guide, the upload hint and the documents corrected.
+
+What did not change: merging of site, typing scheme, typing version and QC rule
+names and everything built on it (address filters, typing contexts, declared
+context and QC policy compared by the key); every ID warning other than B1;
+the refusal of two different rows of one specimen; stored values; retained
+reports. No module that reads sequences, alleles, positions or frequencies was
+touched. Example (Batch A with DEMO-SP003 written "genotype  a"): cards 8 / 6 /
+4 (66.7%); Genotype A, genotype  a, Genotype B and Unassigned 1 / 4 (25.0%)
+each; typing coverage 3 / 4 (75.0%). Tests: `tests/test_label_spelling.py`.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

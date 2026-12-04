@@ -153,7 +153,7 @@
               <p class="help">Fix them below and press <em>Update review</em>, or go <em>Back to upload</em> to change files.</p>
             {% elif r.ready %}
               <h3>Ready to analyze</h3>
-              <p>{{ r.files|length }} file{{ 's' if r.files|length != 1 }} recognized{% if mode_check %} as <strong>{{ (mode_check.detected|plain)[:1]|lower }}{{ (mode_check.detected|plain)[1:] }}</strong>{% endif %}.{% if r.warnings %} {{ r.warnings|length }} note{{ 's' if r.warnings|length != 1 }} about optional information {{ 'is' if r.warnings|length == 1 else 'are' }} <a href="#review-notes">listed below</a>.{% endif %}</p>
+              <p>{{ r.files|length }} file{{ 's' if r.files|length != 1 }} recognized{% if mode_check %} as <strong>{{ (mode_check.detected|plain)[:1]|lower }}{{ (mode_check.detected|plain)[1:] }}</strong>{% endif %}.{% if r.warnings %} {{ r.warnings|length }} note{{ 's' if r.warnings|length != 1 }} about optional information {{ 'is' if r.warnings|length == 1 else 'are' }} <a href="#review-notes">listed below</a>.{% endif %}{% if r.id_warnings %} <a href="#review-id-warnings">{{ r.id_warnings|length }} ID warning(s)</a> are listed below; they do not stop the analysis.{% endif %}</p>
             {% endif %}
             {% if mode_check and mode_check.missing %}<p class="warnings">Not found for {{ (mode_check.intended|plain)[:1]|lower }}{{ (mode_check.intended|plain)[1:] }}: {{ mode_check.missing|join(', ') }}. The analysis uses the files that were found.</p>{% endif %}
           </div>
@@ -262,6 +262,21 @@
             </details>
           {% endif %}{% endfor %}
 
+          {# IDs that differ only in letter case or spaces: never merged, never blocking, never "optional information". #}
+          {% if r.id_warnings %}
+            <div id="review-id-warnings" class="notes-box">
+              <h3>Look-alike IDs (not merged; check before you run)</h3>
+              <ul class="warnings">{% for item in r.id_warnings %}<li>{{ item }}</li>{% endfor %}</ul>
+            </div>
+          {% endif %}
+          {# Labels the overview will count as one (letter case and spaces ignored) and look-alike genotype names it
+             will count separately (Amendment 1), named before the run. #}
+          {% if r.label_spellings %}
+            <div id="review-label-spellings" class="notes-box">
+              <h3>Label spellings (information; this does not stop the analysis)</h3>
+              <p>{{ r.label_spellings }}</p>
+            </div>
+          {% endif %}
           {% if r.warnings %}
             <div id="review-notes" class="notes-box">
               <h3>Notes about optional information</h3>
@@ -646,6 +661,8 @@
             <h3 id="analysis-title">Detailed analysis of revision {{ analysis_revision }}: {{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span>{% if study.freshness.stale %} <span class="badge limited stale-badge">Older than the overview (revision {{ study.revision }})</span>{% endif %}{% if sv and sv.selection and sv.selection.active %} <span class="help inline-help" id="analysis-scope">all analyzed data of revision {{ analysis_revision }} (not filtered)</span>{% endif %}</h3>
             {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
           </div>
+          {# A saved results page made before 2026-12-04: its files count each spelling of a label on its own. #}
+          {% if study.run_predates_spelling %}<p class="help" id="analysis-predates-spelling">The files of this analysis (overview CSV, figures, report PDF, workbook) were made before label spellings that differ only in letter case or spaces were counted together; they keep the counting of their time. The overview above uses the current rule.</p>{% endif %}
         {% endif %}
         {% if cards %}
           {# With the register cards above, the run's own counts are one line; the cards with their details are

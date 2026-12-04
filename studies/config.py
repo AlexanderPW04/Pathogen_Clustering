@@ -91,8 +91,8 @@ def code_version():
     """The code version recorded with a detailed analysis.
 
     A deployed image has no git checkout, so the environment is asked first: APP_VERSION (set at build or
-    deploy time), then the commit variable the host provides, each used as given; a local checkout falls back to
-    git (git_version).
+    deploy time), then the commit variable the host provides, each used as given except that only its first 80
+    characters are kept; a local checkout falls back to git (git_version).
     """
 
     for name in ("APP_VERSION", "RENDER_GIT_COMMIT", "SOURCE_COMMIT"):

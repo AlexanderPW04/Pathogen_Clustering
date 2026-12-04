@@ -177,7 +177,8 @@ class SequenceRecord(Base):
     study_id: Mapped[int] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(30))  # individual_sequence | pooled_library
     record_id: Mapped[str] = mapped_column(String(200))
-    specimen_external_id: Mapped[str | None] = mapped_column(String(200))  # pooled: Specimen_ID in the files
+    # Never filled: a pooled library is linked by the Specimen_ID in the file index (studies/inputs.py), not here.
+    specimen_external_id: Mapped[str | None] = mapped_column(String(200))
     artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id"))
     first_batch_id: Mapped[int] = mapped_column(ForeignKey("import_batches.id"))
 

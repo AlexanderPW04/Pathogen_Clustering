@@ -25,6 +25,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
 
+import app as app_module  # noqa: E402
 from app import STAGED, app  # noqa: E402
 from genomics import report_exports  # noqa: E402
 from genomics.surveillance_overview import SYNTHETIC, build_overview, nextstrain_link, overview_table  # noqa: E402
@@ -393,6 +394,78 @@ class WebsiteTest(unittest.TestCase):
         self.assertNotIn("Genotype composition by week", additional)
         for name in ["surveillance_overview.png", "overview_outcomes.png", "overview_genotype_time.png"]:
             self.assertEqual(len(re.findall(rf'/{name}" title="{name}"', self.text)), 1, name)  # still one download
+
+
+class OverviewFailureTest(unittest.TestCase):
+    """The overview is an optional last step: if it fails, the rest of the analysis is kept and shown."""
+
+    def setUp(self):
+        # The fake aligner and no GeoNames account, as in WebsiteTest.
+        for item in [patch.dict(os.environ, {"GEONAMES_USERNAME": ""}),
+                     patch("align_sequences.shutil.which", return_value="mafft"),
+                     patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(EXAMPLE_REFERENCE))]:
+            item.start()
+            self.addCleanup(item.stop)
+        self.addCleanup(STAGED.clear)
+
+    def test_a_failing_overview_keeps_every_other_result_restores_no_overview_and_the_page_still_answers(self):
+        results = []
+        real = app_module.run_integrated_analysis
+
+        def keep_result(*args, **kwargs):
+            results.append(real(*args, **kwargs))
+            return results[-1]
+
+        # The synthetic example with its register, run once normally and once with an overview that raises.
+        # The failure comes from the overview's extra charts, i.e. after add_overview_outputs has already stored
+        # result["surveillance"], surveillance_overview.csv and the main overview figure, so the test checks that
+        # those partial outputs are removed and the earlier value is put back.
+        with patch("app.run_integrated_analysis", side_effect=keep_result):
+            run_example(app.test_client(), "run_surveillance_example")
+            client = app.test_client()
+            review = client.post("/", data={"run_surveillance_example": "1"}).get_data(as_text=True)
+            token = re.search(r'name="token" value="([^"]+)"', review).group(1)
+            with patch("genomics.surveillance_overview.overview_charts", side_effect=RuntimeError("invented failure")):
+                response = client.post("/run", data={"token": token, "intended_mode": "auto"})
+        self.assertEqual(len(results), 2)  # both runs returned a result; the failing one did not raise
+        working, failed = results
+
+        # Everything apart from the overview's own outputs is the same as in the working run.
+        overview_tables = {"surveillance_overview.csv"}
+        overview_figures = {"surveillance_overview", "overview_outcomes", "overview_genotype_time"}
+        self.assertTrue(overview_tables <= set(working["tables"]))  # the working run did make the overview
+        self.assertTrue(overview_figures <= set(working["figures"]))
+        self.assertEqual(set(failed["tables"]), set(working["tables"]) - overview_tables)
+        self.assertEqual(set(failed["figures"]), set(working["figures"]) - overview_figures)
+        for name, frame in failed["tables"].items():
+            pd.testing.assert_frame_equal(frame, working["tables"][name], obj=name)
+        # "analyses" is equal because the analysis status list is built before the last optional steps: the failure
+        # is recorded in failed_steps and the quality notes (checked below), not there. That is the present
+        # behaviour, not a requirement; a change that lists the failed step there would update this line.
+        for key in ["summary", "integration", "analyses", "surveillance_findings"]:
+            self.assertEqual(failed[key], working[key], key)
+        for section, notes in working["notes"].items():
+            if section != "quality":
+                self.assertEqual(failed["notes"][section], notes, section)
+
+        # The overview is the value before the step (none), and the quality notes name the failed step.
+        self.assertIsNotNone(working["surveillance"])
+        self.assertIsNone(failed["surveillance"])
+        self.assertEqual(failed["failed_steps"], [{"Analysis": "Surveillance overview", "Status": "Failed",
+                                                   "Detail": "RuntimeError: invented failure"}])
+        self.assertEqual(failed["notes"]["quality"][:-1], working["notes"]["quality"])  # one note added, at the end
+        self.assertIn("Surveillance overview could not be completed (RuntimeError: invented failure)",
+                      failed["notes"]["quality"][-1])
+
+        # The results page answers, shows the detailed analysis, and draws no overview block.
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        sections = re.findall(r'<section id="([a-z-]+)" class="result-section', page)
+        for name in ["overview", "cross-source", "relationships", "variation", "temporal", "quality", "downloads"]:
+            self.assertIn(name, sections)
+        self.assertNotIn('class="sv"', page)
+        self.assertNotIn("surveillance_overview.csv", page)
+        self.assertIn("Surveillance overview could not be completed", page)
 
 
 class WithoutRegisterTest(unittest.TestCase):

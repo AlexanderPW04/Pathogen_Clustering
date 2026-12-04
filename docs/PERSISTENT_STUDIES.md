@@ -4,7 +4,9 @@ Branch `feat/surveillance-continuity`. The first version of saved studies is com
 Scientific-file corrections, identity rules (including the explicit correction of a specimen ID), register mapping
 in batches, the settings page, overview filters, the retention report, the account commands of the command line,
 the five review fix rounds of December 3, and a closing correction of two findings are commit `6c5fdfa` on this branch.
-The branch was pushed to GitHub under the same name on December 3. Nothing was merged into `main` or deployed by this work.
+The branch was pushed to GitHub under the same name on December 3. The label-spelling rules and look-alike ID
+warnings of December 4 are a later commit on this branch, made after that push. Nothing was merged into `main` or
+deployed by this work.
 
 A *study* keeps its data between visits. Each committed import batch becomes a numbered **data revision**.
 Specimen changes are kept as immutable versions. Detailed analyses and reports are tied to the revision they used,
@@ -51,7 +53,21 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
   analysis for revision N shows them." (otherwise "… again rebuilds them.").
 - **Filters** (collection dates, site, source system, typing context) apply to the overview only. Filtered
   exports are built on demand and labeled "Filtered view"; the retained report of the whole revision stays
-  linked. Details: `docs/SURVEILLANCE_OVERVIEW.md`.
+  linked. A site or typing context in the address written in another letter case or spacing selects the
+  revision's own (since 2026-12-04); the source system must be written exactly. Details:
+  `docs/SURVEILLANCE_OVERVIEW.md`.
+- **Label spellings** (since 2026-12-04): a change of counting rules that the user decided on 2026-12-04
+  ("Standardize texts since that can improve operations and understanding"; labels merged with a note, IDs only
+  flagged; narrowed the same day so that a genotype keeps its meaning, `.claude/specs/standardize/AMENDMENT_1.md`).
+  Site, typing scheme, typing version and QC rule labels that differ only in letter case or spaces are counted as
+  one label in the overview ("Site A" and "site  a" are one site; "Site-A" stays another), with a note naming the
+  spellings (the overview CSV lists every one, rows `label_spelling`). A genotype is counted exactly as written:
+  "Genotype A" and "genotype  a" are two genotypes, named in the same note and in the overview CSV (rows
+  `label_lookalike`) so that the register can be corrected. Every stored value stays as written. IDs are never merged (see "Identity rules"). Details and limits: `docs/SURVEILLANCE_OVERVIEW.md`,
+  "Label spellings". A retained report made before this rule is no longer the page's
+  export: the page builds its exports now and says the retained report "was made before label spellings that
+  differ only in letter case or spaces were counted together and is under History and reports". A saved results
+  page of an analysis made before the rule says under its heading that its files keep the counting of their time.
 - **Add or update a batch** (uploaders and owners): source system, batch key, source snapshot date, import mode
   ("Update" or "Full snapshot"; the hint under the field says "Update: only new or changed records. Full
   snapshot: every record the source holds now. In both modes a missing row never deletes a specimen."), the
@@ -63,7 +79,14 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
 - **Preview** of the batch: register rows new / changed (old → new) / unchanged / conflicts / problems / absent
   from a snapshot; the column mapping of the register; scientific units new / corrected / retired / withdrawn;
   "The detailed analysis would currently refuse these inputs: …" when the would-be inputs fail the review (a
-  warning, not a block). Then **Commit** or **Discard**, or "Stage these files again as …" to change the mode
+  warning, not a block); and, in an always-visible block "Look-alike IDs (not merged; this does not stop the
+  import)", IDs that differ only in letter case or spaces (within the file, against specimens of the same source
+  already in the study, and representative IDs that match a sequence record only when letter case is ignored, in
+  either direction, also for a batch of sequences without a register, and a representative ID that looks like the
+  representative of another specimen of the study). A specimen whose representative the batch removes with `CLEAR`
+  is not warned about that representative. These warnings never block, and they stay on the batch page.
+  The preview does not list label spellings that will be counted together, nor look-alike genotype names; the
+  study's overview names both once the batch is committed. Then **Commit** or **Discard**, or "Stage these files again as …" to change the mode
   without uploading again. A batch with a file that could not be read when it was staged (for example a damaged
   `.gz` file) offers neither "Stage these files again" nor the column-mapping form; the page says "<file> could
   not be read when this batch was staged, so it was not kept with the batch. Upload it again in a new batch, with
@@ -261,10 +284,26 @@ correction that names no existing record.
 
 - A specimen is (study, source system, Specimen_ID). IDs are text, only trimmed; leading zeros are kept.
 - A source-system name that differs from an existing one only by letter case or spaces is refused, naming the
-  existing spelling. The form offers the study's source systems.
+  existing spelling. The form offers the study's source systems. This refusal keeps its own, stricter key (every
+  space removed, so "DEMO- LIMS" is refused too); it is not the label rule of 2026-12-04, and source names are
+  never merged when counting.
 - Without an explicit instruction, a new external specimen ID is always a new specimen: an ID change is never
   guessed, and two registered specimens are never merged. The only way to change a specimen's ID is the explicit
-  correction below.
+  correction below. Since 2026-12-04 the preview (and the command-line message, which has no preview) warns when
+  an ID that the batch adds, also the new ID of a correction, differs only in letter case or spaces from a
+  specimen of the same source already in the study: "They are counted as separate specimens and are never
+  merged, also after a commit." If they are one specimen, write the ID as it is registered before committing, or,
+  when the registered ID is the mistyped one, stage the batch with the correction `REGISTERED_ID -> NEW_ID`. IDs of
+  another source system are not compared (the same ID in two sources is two specimens).
+- A batch that only re-spells a label (for example "Site A" as "site a", or "Genotype A" as "genotype a") changes
+  a stored value: the specimen is listed as changed and gets a new version, and an older snapshot cannot make that
+  change. The overview counts two spellings of a site, typing scheme, typing version or QC rule as one label; a
+  re-spelled genotype is counted as written, apart from rows still written the old way, and while such rows remain
+  in the same scheme and version both spellings are named in the overview's note ("… are counted as separate genotypes. If they are one genotype, correct the
+  register.").
+- Two rows of one specimen in one batch that disagree, also only in the spelling of a label, are refused, as in a
+  one-off register. A study batch also needs this because a `CLEAR` cell is applied by the row that is kept: the
+  outcome must never depend on which spelling comes first.
 - The same Specimen_ID from two source systems is two specimens. Where an ID repeats across sources it is shown as
   `ID (source)` on the page, in History search, on the specimen page, and in the CSV; the overview lists the IDs
   used by several sources.
@@ -407,7 +446,9 @@ identity and its history and takes the new ID.
   "Study's own QC pipeline"), typing scheme, version, and source, and "every specimen was received by the
   laboratory (per source contract)". The context relabels the overview cards (partial region, segmented, receipt
   by contract), places genomes that state no typing scheme, and is printed in every export. It is never guessed
-  from the data. The reference identity comes from the active reference file, not from this form.
+  from the data. The declared typing scheme, version and QC policy are kept as typed and compared with the rows
+  ignoring letter case and spaces (since 2026-12-04), so "testlab-scheme" names the context written
+  "TESTLAB-SCHEME". The reference identity comes from the active reference file, not from this form.
 - **Nextstrain connection:** dataset address (https with a host name and a path; `https://:443/x` is refused with
   "The dataset address must be a complete https:// address."), build label, build date, source revision, and
   optionally the list of genome IDs the build includes (pasted, or a one-column file; at most 20,000). The
@@ -637,8 +678,9 @@ two sessions importing into one study at the same time. Nothing was merged into 
 ## Verified locally (SQLite and a local folder)
 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
-  findings: `Ran 1358 tests … OK (skipped=1)`
-  (2026-12-03). Study tests: `tests/test_studies.py`,
+  findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
+  damaged before the commit), and the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`):
+  `Ran 1415 tests … OK (skipped=1)` (2026-12-04). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two

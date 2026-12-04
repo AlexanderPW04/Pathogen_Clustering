@@ -44,8 +44,9 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from genomics.file_formats import EXCEL_KIND, MAX_DECOMPRESSED_BYTES, TABLE_KIND, plain_copy
 from genomics.input_inspection import (apply_declared_role, choose, choose_metadata_role, inspect_file,
                                        read_raw_table, review_dataset, suggest_roles)
+from genomics.label_spelling import label_key, near_misses
 from genomics.surveillance_register import (COLUMNS, NO_SPECIMEN_ROWS, NOT_USED, map_register, mapping_problems,
-                                            parse_register, squash, text)
+                                            not_linked_text, parse_register, rows_text, squash, text)
 from studies.assembly import analysis_check
 from studies.inputs import (KEY_FIELD, apply_plan, evidence_of, index_path, plan_inputs, preview_of, state_evidence,
                             study_state, unit_index)
@@ -247,7 +248,8 @@ def confirm_mapping(session, batch, table, choices, user_id):
 def register_records(table, snapshot, mode, matches=None):
     """Parse a register for a study batch.
 
-    Returns (records {Specimen_ID: {"values": {field: value}, "cleared": [fields], "row": n}}, problems, warnings).
+    Returns (records {Specimen_ID: {"values": {field: value}, "cleared": [fields], "row": n}}, problems, warnings,
+    id_warnings); id_warnings name IDs of the file that differ only in letter case or spaces (never merged).
     Only cells that hold a value (or CLEAR) are applied; blank cells keep the established value. `matches` says
     which column supplies each field (register_mapping); without it the columns are matched by name and alias.
     """
@@ -274,7 +276,7 @@ def register_records(table, snapshot, mode, matches=None):
     parsed = parse_register(raw, cross_field_checks=False, mapping=matches)
     problems += parsed["problems"]
     if parsed["table"] is None:
-        return {}, problems, parsed["warnings"]
+        return {}, problems, parsed["warnings"], []
     records = {}
     for row in parsed["table"].to_dict("records"):
         values = {}
@@ -287,7 +289,7 @@ def register_records(table, snapshot, mode, matches=None):
                             f"{snapshot}; one batch is one snapshot.")
         records[row["Specimen_ID"]] = {"values": values, "row": row["Row"],
                                        "cleared": [FIELDS[c] for c in clears.get(row["Row"], []) if c in FIELDS]}
-    return records, problems, parsed["warnings"] + parsed["notes"]
+    return records, problems, parsed["warnings"] + parsed["notes"], parsed["id_warnings"]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -642,7 +644,7 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
     problems, warnings = heading_problems(namespace, batch_key, mode, snapshot, files, sources,
                                           withdrawal=withdrawal or bool(left_out))
     problems += unpacking_problems
-    records, check, columns = {}, None, None
+    records, check, columns, id_warnings = {}, None, None, []
     with tempfile.TemporaryDirectory() as folder:
         paths, inspections = inspect_uploads(files, folder, state_evidence(state))
         registers = [info for info in inspections if info.get("candidates") == ["register"]]
@@ -653,8 +655,8 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
             if columns["problems"]:  # a column must be chosen first: the preview offers the choices
                 problems += columns["problems"]
             else:
-                records, register_problems, notes = register_records(registers[0]["_table"], snapshot, mode,
-                                                                     columns["matches"])
+                records, register_problems, notes, id_warnings = register_records(
+                    registers[0]["_table"], snapshot, mode, columns["matches"])
                 register_problems = [empty_register_text(registers[0]["name"], alone=len(inspections) == 1)
                                      if text == NO_SPECIMEN_ROWS else text for text in register_problems]
                 problems += register_problems + length_problems(records)
@@ -708,6 +710,8 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
         problems += plan.pop("problems") + science["problems"]
         plan["conflicts"] += conflicts
         warnings += unlinked_representatives(session, study_id, science, namespace, plan)
+        sequences = sequence_ids(inspections, roles)
+        id_warnings += batch_id_warnings(session, study_id, namespace, records, plan, sequences)
         plan["conflicts"] += pooled_id_conflicts(session, study_id, namespace, apply_plan(state, science, incoming),
                                                  corrections)
         batch = ImportBatch(study_id=study_id, source_namespace=namespace[:MAX_SOURCE], batch_key=batch_key[:MAX_KEY],
@@ -721,8 +725,8 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
             session.add(Artifact(study_id=study_id, kind="upload", role=role, filename=Path(name).name[:MAX_FILE_NAME],
                                  media_type="text/plain", sha256=digest, size=size, storage_key=key,
                                  batch_id=batch.id, units=indexes.get(position)))
-        sequences = sequence_ids(inspections, roles)
         batch.summary = {**preview_summary(plan, problems, warnings, sequences, roles, files),
+                         "id_warnings": id_warnings,  # look-alike IDs: never merged, never blocking
                          "scientific": preview_of(science), "analysis_check": check,
                          "based_on_revision": state["revision"],
                          "relabels": relabels,  # explicit specimen ID corrections, applied again at the commit
@@ -763,6 +767,102 @@ def unlinked_representatives(session, study_id, science, namespace, plan):
                 Specimen.study_id == study_id, Specimen.representative_sequence_id.in_(sorted(gone)))
                 .order_by(Specimen.source_namespace, Specimen.external_id))
             if not (specimen.source_namespace == namespace and specimen.external_id in updated)]
+
+
+def batch_id_warnings(session, study_id, namespace, records, plan, sequences):
+    """Warnings for IDs of a batch that differ only in letter case or spaces from IDs of the study (since 2026-12-04).
+
+    IDs are never merged and these warnings never block: a look-alike specimen ID stays a separate specimen, and a
+    representative ID links only to a sequence record with exactly that ID. Said in the preview (and, for a batch
+    committed on the command line, in its message). Runs for every batch, also one without a register.
+    """
+
+    specimens = session.execute(select(Specimen.source_namespace, Specimen.external_id,
+                                       Specimen.representative_sequence_id).where(Specimen.study_id == study_id)
+                                .order_by(Specimen.source_namespace, Specimen.external_id)).all()
+    study_records = set(session.scalars(select(SequenceRecord.record_id).where(
+        SequenceRecord.study_id == study_id, SequenceRecord.kind == "individual_sequence")))
+    batch_records = {item["id"] for item in sequences if item["kind"] == "individual_sequence"}
+    renamed = {item["specimen"]: item["relabel_from"] for item in plan["changed"] if item.get("relabel_from")}
+    stated = {record["values"]["representative_sequence_id"]: specimen for specimen, record in records.items()
+              if record["values"].get("representative_sequence_id")}
+    return (added_id_warnings(namespace, specimens, plan, renamed)
+            + [not_linked_text(sequence, stated[sequence], found,
+                               "in this batch" if found[0] in batch_records else "of this study",
+                               " and stage the batch again")
+               for sequence, found in near_misses(list(stated), study_records | batch_records)]
+            + registered_representative_warnings(namespace, specimens, records, renamed, study_records, batch_records)
+            + representative_lookalike_warnings(namespace, specimens, records, stated, renamed))
+
+
+def added_id_warnings(namespace, specimens, plan, renamed):
+    """A new specimen ID of the batch (or the new ID of a correction) that looks like a registered one of its source."""
+
+    corrected = set(renamed.values())  # IDs this batch corrects away are no longer registered afterwards
+    registered = [external for source, external, _ in specimens if source == namespace and external not in corrected]
+    added = sorted([item["specimen"] for item in plan["new"]] + list(renamed))
+    pairs = []
+    for specimen_id in added:
+        same = sorted(other for other in registered
+                      if other != specimen_id and label_key(other) == label_key(specimen_id))
+        if same:
+            pairs.append(f"{specimen_id} (registered: {' / '.join(same)})")
+    if not pairs:
+        return []
+    return [f"Specimen IDs of this batch that differ only in letter case or spaces from specimens of {namespace} "
+            f"already in this study: {rows_text(pairs)}. They are counted as separate specimens and are never merged, "
+            "also after a commit. If a pair is one specimen: before the batch is committed, write the ID as it is "
+            "registered and stage the file again (or, if the registered ID is the mistyped one, stage the batch with "
+            f"the Specimen ID correction “REGISTERED_ID {RELABEL_ARROW} NEW_ID”). If they are different specimens, "
+            "nothing needs to change."]
+
+
+def registered_representative_warnings(namespace, specimens, records, renamed, study_records, batch_records):
+    """A sequence record of the batch that matches a registered representative ID only when letter case is ignored.
+
+    Only representatives that this batch neither states again nor clears, and that no record has exactly (in the
+    study or the batch), are compared, so the warning also reaches a batch of sequences without a register. A
+    cleared representative is no longer linked after the batch, so advice about linking it would be wrong.
+    """
+
+    restated = {renamed.get(specimen, specimen) for specimen, record in records.items()
+                if "representative_sequence_id" in record["values"]
+                or "representative_sequence_id" in record["cleared"]}
+    warnings = []
+    for source, external, sequence in specimens:
+        if (not sequence or (source == namespace and external in restated)
+                or sequence in study_records or sequence in batch_records):
+            continue
+        found = sorted(record for record in batch_records if label_key(record) == label_key(sequence))
+        if found:
+            warnings.append(f"Sequence record {' / '.join(found)} of this batch matches the representative sequence ID "
+                            f"{sequence} of specimen {external} ({source}) only when letter case is ignored. IDs are "
+                            "matched exactly, so that specimen is NOT linked to this sequence. To link it, send a "
+                            "register row for the specimen with Representative_Sequence_ID written exactly as the "
+                            "record's ID, or import the sequence under the registered ID.")
+    return warnings
+
+
+def representative_lookalike_warnings(namespace, specimens, records, stated, renamed):
+    """A representative ID the batch states that looks like the representative of another specimen of the study.
+
+    Specimens whose representative this batch states or clears are left out: their registered representative is
+    replaced, and a look-alike inside the file is named by the register check of the file. A specimen of the batch
+    whose row leaves the representative blank keeps it, so it is compared.
+    """
+
+    replaced = {renamed.get(specimen, specimen) for specimen, record in records.items()
+                if "representative_sequence_id" in record["values"]
+                or "representative_sequence_id" in record["cleared"]}
+    warnings = []
+    for sequence, specimen in sorted(stated.items()):
+        for source, external, other in specimens:
+            if (other and other != sequence and label_key(other) == label_key(sequence)
+                    and not (source == namespace and external in replaced)):
+                warnings.append(f"Representative sequence ID {sequence} (specimen {specimen}) differs only in letter "
+                                f"case from {other}, the representative sequence of specimen {external} ({source}) in "
+                                "this study. They are read as different sequences and are never merged.")
+    return warnings
 
 
 def corrects_pooled(session, study_id, namespace, olds):
@@ -903,7 +1003,7 @@ def commit_batch(db, store, batch_id, user_id=None, fail_after=None):
             columns = register_mapping(table, choices) if register else None
             if columns and columns["problems"]:
                 return refuse(session, batch, "Not imported: " + shortened(columns["problems"]))
-            records, problems, _ = ({}, [], []) if not register else register_records(
+            records, problems, _, _ = ({}, [], [], []) if not register else register_records(
                 table, batch.source_snapshot, batch.mode, columns["matches"])
             relabels = (batch.summary or {}).get("relabels") or []
             relabel_issues, corrections = relabel_problems(relabels, records, bool(register))
@@ -1134,7 +1234,11 @@ def import_batch(db, store, study_id, user_id, namespace, batch_key, mode, snaps
         from studies.reports import freeze_overview_report  # reports reads the study state, which imports this module
 
         freeze_overview_report(db, store, study_id)
-    # No preview was looked at on this channel, so a mapping that a choice or a proposal decided is said here.
+    # No preview was looked at on this channel, so a mapping that a choice or a proposal decided is said here, and so
+    # are look-alike IDs (they stay separate specimens and sequences).
+    looks_alike = summary.get("id_warnings") or []
+    if status == "committed" and looks_alike:
+        message += " Committed with look-alike IDs (they stay separate): " + shortened(looks_alike)
     return batch_id, status, message + mapping_note(summary.get("mapping"))
 
 

@@ -27,6 +27,11 @@
   {% if s.problems or s.conflicts %}
     <div class="problems"><h3>Fix before importing</h3><ul>{% for text in s.problems + s.conflicts %}<li>{{ text }}</li>{% endfor %}</ul></div>
   {% endif %}
+  {# IDs that differ only in letter case or spaces (studies/ingest.batch_id_warnings): always shown, never merged,
+     never blocking. A batch staged before 2026-12-04 has no such list. #}
+  {% if s.id_warnings %}
+    <div class="ichart-notice" id="id-warnings"><p><strong>Look-alike IDs (not merged; this does not stop the import)</strong></p><ul>{% for text in s.id_warnings %}<li>{{ text }}</li>{% endfor %}</ul></div>
+  {% endif %}
   {% if s.counts %}
   <div class="metric-row">
     <div class="metric"><span class="metric-value">{{ s.counts.new }}</span><span class="metric-label">new specimens</span></div>

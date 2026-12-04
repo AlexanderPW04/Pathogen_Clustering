@@ -22,6 +22,11 @@ Rules (docs/SURVEILLANCE_OVERVIEW.md):
 - Headers are matched by exact name (case, spaces, underscores, and hyphens ignored), then by the short alias
   list below, then by the user's choice in the review. Values are never translated. Two headers that resolve
   to one field are refused until one is chosen (`map_register`).
+- Since 2026-12-04 the overview counts spellings of a site, typing scheme, typing version or QC rule that differ
+  only in letter case or spaces as one label (a version within its scheme; genomics.label_spelling). Genotypes
+  are counted exactly as written; look-alike genotype names are only named in a note (Amendment 1). This parser
+  keeps every value as written, compares IDs exactly, and still refuses two rows of one specimen that differ in
+  any way, also only in spelling.
 """
 
 import re
@@ -31,6 +36,7 @@ import pandas as pd
 
 from genomics.column_detection import header_base
 from genomics.excel_tables import unique_headers
+from genomics.label_spelling import label_key, lookalikes
 
 COLUMNS = ["Specimen_ID", "Sample_Kind", "Representative_Sequence_ID", "Collection_Date", "Received_Date",
            "Location_Name", "Sequenced", "Genome_QC_Status", "Genome_QC_Rule", "Genotype", "Typing_Scheme",
@@ -53,21 +59,30 @@ NOT_STATED = "Not stated"
 NOT_USED = "(not used)"  # the review's choice "read no column for this field"
 
 FIELD_GUIDE = [
-    ("Specimen_ID", "Required", "One biological specimen per row (not a library, run, or mutation row). Kept as text."),
+    ("Specimen_ID", "Required", "One biological specimen per row (not a library, run, or mutation row). Kept as text. "
+                                "IDs are never merged; IDs that differ only in letter case or spaces are warned "
+                                "about."),
     ("Sample_Kind", "Required", "individual or pooled. The two are always counted separately."),
     ("Representative_Sequence_ID", "Optional", "Exact FASTA record ID chosen to represent an individual specimen. "
                                                "Needed for a usable-genome count."),
     ("Collection_Date", "Optional", "YYYY-MM-DD. Used for genotype composition over time."),
     ("Received_Date", "Optional", "YYYY-MM-DD. Evidence that the specimen was received; without it the overview "
                                   "says 'registered', not 'received'."),
-    ("Location_Name", "Optional", "Site label. Never turned into coordinates."),
+    ("Location_Name", "Optional", "Site label. Never turned into coordinates. Spellings that differ only in letter "
+                                  "case or spaces are counted as one site, with a note."),
     ("Sequenced", "Optional", "yes, no, or unknown (blank = unknown). Needed for the sequenced count."),
     ("Genome_QC_Status", "Optional", "pass, fail, pending, or unknown (blank = unknown). pass/fail need "
                                      "Sequenced = yes. Needed for usable genomes and genome recovery."),
-    ("Genome_QC_Rule", "Recommended", "The laboratory's acceptance rule or version for the QC outcome."),
-    ("Genotype", "Optional", "Sample-level type assigned by a documented typing source. Blank = unassigned."),
-    ("Typing_Scheme", "Required with Genotype", "The typing scheme; schemes are never merged."),
-    ("Typing_Version", "Recommended", "Version of the typing scheme or tool."),
+    ("Genome_QC_Rule", "Recommended", "The laboratory's acceptance rule or version for the QC outcome. Spellings "
+                                      "that differ only in letter case or spaces are one rule."),
+    ("Genotype", "Optional", "Sample-level type assigned by a documented typing source. Blank = unassigned. "
+                             "Counted exactly as written, because capital letters can carry meaning; names that "
+                             "differ only in letter case or spaces within a scheme and version are named in a "
+                             "note, never counted together."),
+    ("Typing_Scheme", "Required with Genotype", "The typing scheme; different schemes are never merged (spellings "
+                                                "that differ only in letter case or spaces are one scheme)."),
+    ("Typing_Version", "Recommended", "Version of the typing scheme or tool (spellings that differ only in letter "
+                                      "case or spaces are one version of that scheme)."),
     ("Snapshot_Date", "Recommended", "YYYY-MM-DD when the statuses were assessed (not the upload or analysis time)."),
 ]
 
@@ -207,6 +222,42 @@ def rows_text(rows, limit=6):
     return shown + (f" and {len(rows) - limit} more" if len(rows) > limit else "")
 
 
+def lookalike_id_warnings(data):
+    """Warnings for IDs of one file that differ only in letter case or spaces. They are never merged or refused.
+
+    `data` holds one row per specimen. Representative sequence IDs cannot hold a space (refused above), so their
+    sentence says "letter case" only.
+    """
+
+    warnings = []
+    groups = lookalikes(data["Specimen_ID"])
+    if groups:
+        warnings.append("Specimen IDs that differ only in letter case or spaces: "
+                        f"{rows_text([' / '.join(group) for group in groups])}. They are counted as separate "
+                        "specimens and are never merged. If two of them are one specimen, keep one row for it with "
+                        "one spelling of the ID and send the file again; if they are different specimens, nothing "
+                        "needs to change.")
+    linked = data[data["Representative_Sequence_ID"].ne("")]
+    owner = dict(zip(linked["Representative_Sequence_ID"], linked["Specimen_ID"]))
+    groups = lookalikes(list(owner))
+    if groups:
+        named = [" / ".join(f"{sequence} (specimen {owner[sequence]})" for sequence in group) for group in groups]
+        warnings.append(f"Representative sequence IDs that differ only in letter case: {rows_text(named)}. They are "
+                        "read as different sequences and are never merged; each is linked only to a sequence record "
+                        "with exactly that ID. If they are one sequence, correct the specimen that names it wrongly "
+                        "(one sequence represents one specimen).")
+    return warnings
+
+
+def not_linked_text(sequence, specimen, records, where, ending=""):
+    """The warning for a representative ID that matches sequence `records` only when letter case is ignored."""
+
+    return (f"Representative sequence ID {sequence} (specimen {specimen}) matches the sequence record "
+            f"{' / '.join(records)} {where} only when letter case is ignored. IDs are matched exactly, so the "
+            "specimen is NOT linked to that sequence (its register outcome is still counted). To link it, write the "
+            f"ID exactly as the sequence record has it{ending}.")
+
+
 def blank_template():
     return ",".join(COLUMNS) + "\n"
 
@@ -214,9 +265,10 @@ def blank_template():
 def parse_register(table, name="register", cross_field_checks=True, mapping=None):
     """Validate a register table (all values read as text).
 
-    Returns {"table", "problems", "warnings", "notes", "columns_used", "ignored_columns", "snapshot", "mapping",
-    "matches", "original_headers"}. `table` is None when a problem blocks the register; problems name the rows
-    to fix. `mapping` is the `matches` list of `map_register` after the user's choices (the review passes it);
+    Returns {"table", "problems", "warnings", "notes", "id_warnings", "columns_used", "ignored_columns",
+    "snapshot", "mapping", "matches", "original_headers"}. `table` is None when a problem blocks the register;
+    problems name the rows to fix. "id_warnings" name IDs of the file that differ only in letter case or spaces
+    (since 2026-12-04); they never block and the IDs stay separate. `mapping` is the `matches` list of `map_register` after the user's choices (the review passes it);
     without it the columns are matched by name and alias only. "mapping" records {field: source column} and
     "ignored_columns" the source columns that no field uses.
     `cross_field_checks=False` is for study update batches (studies.ingest), where a row may change one field of
@@ -238,8 +290,8 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
     if undecided or missing:
         if missing:
             undecided.append(f"Missing required column(s): {', '.join(missing)}.")
-        return {"table": None, "problems": undecided, "warnings": [], "notes": [], "columns_used": [],
-                "ignored_columns": ignored, "snapshot": None, **record}
+        return {"table": None, "problems": undecided, "warnings": [], "notes": [], "id_warnings": [],
+                "columns_used": [], "ignored_columns": ignored, "snapshot": None, **record}
     if ignored:
         warnings.append(f"Column(s) that no register field uses were not read: {rows_text(ignored)}.")
     by_header = dict(zip(headers, table.columns))
@@ -334,18 +386,21 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
         problems.append("One representative sequence is listed for more than one specimen: "
                         f"{rows_text(pairs, 4)}. Each genome can represent one specimen.")
 
+    id_warnings = lookalike_id_warnings(data)  # never a problem: look-alike IDs stay separate (DESIGN R6)
     snapshots = sorted(set(data["Snapshot_Date"]) - {""})
     if len(snapshots) > 1:
         warnings.append(f"The register has {len(snapshots)} different Snapshot_Date values ({snapshots[0]} to "
                         f"{snapshots[-1]}); statuses may have been assessed at different times.")
     typed = data[data["Genotype"].ne("") & data["Sample_Kind"].eq("individual")]
-    if len(typed.groupby(["Typing_Scheme", "Typing_Version"])) > 1:
+    # Two spellings of one scheme (letter case, spaces) are one scheme, as in the overview (genomics.label_spelling).
+    if len(set(zip(typed["Typing_Scheme"].map(label_key), typed["Typing_Version"].map(label_key)))) > 1:
         notes.append("Several typing schemes or versions are present; they are summarized separately and never "
                      "combined.")
     if data.empty and not problems:
         problems.append(NO_SPECIMEN_ROWS)
     return {"table": None if problems else data.reset_index(drop=True), "problems": problems, "warnings": warnings,
-            "notes": notes, "columns_used": [column for column in COLUMNS if column in source],
+            "notes": notes, "id_warnings": id_warnings,
+            "columns_used": [column for column in COLUMNS if column in source],
             "ignored_columns": ignored, "snapshot": (snapshots[0] if len(snapshots) == 1 else
                                                      f"{snapshots[0]} to {snapshots[-1]}" if snapshots else None),
             **record}
