@@ -666,7 +666,8 @@ def depth_distribution_figure(variants, minimum_depth, position_table=None):
         axis.axvline(minimum_depth, color=TEXT, linestyle="--", linewidth=1)
         axis.text(minimum_depth, axis.get_ylim()[1] * 0.95, f" {minimum_depth}x paper minimum",
                   fontsize=7, color=TEXT, va="top")
-        axis.legend(fontsize=7, frameon=False, loc="upper right")
+        # below the axis, so it never covers a bar or the minimum-depth label
+        axis.legend(fontsize=7, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
     missing = int((~known).sum())
     axis.set_xlabel("Total read depth at the variant position (reads, log scale)")
     axis.set_ylabel("Variant records")
@@ -949,7 +950,7 @@ def geography_figure(samples):
                          facecolor="none", edgecolor=color, linewidth=1.4, zorder=3)
         axis.set_xlabel("Longitude (degrees)")
         axis.set_ylabel("Latitude (degrees)")
-        axis.set_title("Coordinates (filled = source-provided, open = GeoNames estimate)", fontsize=8)
+        axis.set_title("Coordinates\n(filled = source-provided, open = GeoNames estimate)", fontsize=8)  # two lines fit the axis
         axis.margins(0.2)
     return to_png(figure)
 

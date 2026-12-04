@@ -166,7 +166,10 @@ class UiNavigationTest(unittest.TestCase):
         self.assertEqual(page.count('<p class="sprint-tag">'), 1)
         self.assertEqual(page.count("↑ Back to results overview"), 7)  # every category after the overview
         figures = len(re.findall(r'<figure[ >]', page))  # including figures with an interactive chart
-        self.assertEqual(page.count("<summary>About this chart</summary>"), figures)
+        # Every figure has its reading guide: a disclosure, or plain text when the figure is already inside a
+        # disclosure (the results page keeps disclosures one level deep).
+        guides = page.count("<summary>About this chart</summary>") + page.count('<p class="guide-title">About this chart</p>')
+        self.assertEqual(guides, figures)
         self.assertIn('<p class="finding">2 of 8 variants were seen in both sources', page)
         self.assertIn("Additional figures", page)
         self.assertIn("Detailed tables", page)

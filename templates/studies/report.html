@@ -1,13 +1,25 @@
 {% extends "studies/_layout.html" %}
-{% from "_surveillance_overview.html" import surveillance_overview with context %}
+{% from "_surveillance_overview.html" import surveillance_overview, provenance_block with context %}
+{% from "studies/_inputs.html" import inputs_used with context %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block content %}
 <section>
   <p class="sprint-tag"><a href="{{ url_for('studies.history', study_id=study.id) }}">{{ study.name }} · history</a></p>
   <h2>{{ report.title }}</h2>
-  <p class="statement">Retained report of data revision {{ revision }}, created {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}. Its numbers do not change after later imports or corrections.</p>
-  {{ surveillance_overview(report.overview, None, {}) }}
+  <p class="statement" id="report-state">Retained report of data revision {{ revision }}, created {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}. Its numbers do not change after later imports or corrections.
+    {% if current is not none and current != revision %}The study is now at revision {{ current }}: for the current numbers open <a href="{{ url_for('studies.study_page', study_id=study.id) }}">the study page</a>.{% else %}Revision {{ revision }} is the study's current revision.{% endif %}
+    {% if report.kind == 'analysis' %}It includes the detailed analysis of revision {{ revision }}.{% else %}It holds the overview only (made when the batch was committed).{% endif %}</p>
+  {{ surveillance_overview(overview, None, figure_views or {}, retained=report.kind) }}
+  {{ provenance_block(overview, retained=report.kind) }}
+  {% if run %}
+  <h3>Detailed analysis of this report</h3>
+  <p class="help">Run {{ run.id }}, {{ run.status }}{% if run.finished_at %} {{ run.finished_at.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}; code version {{ run.code_version or 'not recorded' }}.{% set steps = (run.parameters or {}).get('failed_steps') or [] %}{% if steps %} Optional steps that did not complete: {% for step in steps %}{{ step.Analysis }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+  {{ inputs_used(run.input_manifest, study.id) }}
+  {% if not run.input_manifest %}<p class="help">This analysis was run before the list of inputs was recorded.</p>{% endif %}
+  {% endif %}
   <h3>Files of this report</h3>
   <ul class="notes">{% for file in files %}<li><a href="{{ url_for('studies.artifact', study_id=study.id, artifact_id=file.id) }}">{{ file.filename }}</a> ({{ '{:,}'.format(file.size) }} bytes, SHA-256 {{ file.sha256[:12] }}…)</li>{% endfor %}</ul>
 </section>
 {% endblock %}
+{# Printed disclosures open, as on the results page. #}
+{% block scripts %}{% include "_print_disclosures.html" %}{% endblock %}

@@ -91,11 +91,16 @@ def is_gzip(path):
         return handle.read(2) == b"\x1f\x8b"
 
 
-def plain_copy(path, destination, display_name=None, limit=None):
+ONE_OFF_LIMIT_ADVICE = ("(the limit applies to all files in one upload); analyze large files with "
+                        "run_integrated_analysis.py on your own computer.")
+
+
+def plain_copy(path, destination, display_name=None, limit=None, limit_advice=ONE_OFF_LIMIT_ADVICE):
     """Copy `path` to `destination`, decompressing gzip data with a size limit.
 
     `display_name` is the user's file name for messages; `limit` overrides the
-    per-file decompressed-size limit (used to enforce a per-request total).
+    per-file decompressed-size limit (used to enforce a per-request total);
+    `limit_advice` ends the message when the limit is reached (a saved study says its own).
     """
 
     path = Path(path)
@@ -117,8 +122,7 @@ def plain_copy(path, destination, display_name=None, limit=None):
                 if written > limit:
                     raise ValueError(
                         f"{name} expands to more than {limit // (1024 * 1024)} MB when "
-                        "decompressed (the limit applies to all files in one upload); analyze "
-                        "large files with run_integrated_analysis.py on your own computer."
+                        f"decompressed {limit_advice}"
                     )
                 target.write(block)
     except (OSError, EOFError, zlib.error) as error:

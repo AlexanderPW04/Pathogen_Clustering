@@ -7,30 +7,40 @@ membership of the study; anonymous one-off analyses and the public synthetic exa
 """
 
 import io
+import json
 import pickle
-import subprocess
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 
+import pandas as pd
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required, login_user, logout_user
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from werkzeug.datastructures import FileStorage
 
 from base64 import b64encode
 
-from genomics.surveillance_overview import analyzed_ids, overview_charts
-from studies import auth
-from studies.assembly import assemble, inputs_digest
-from studies.config import settings
+from genomics.input_inspection import ROLE_LABELS
+from genomics.surveillance_overview import TABLE_NAME, analyzed_ids, export_summary, overview_charts
+from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS, NOT_USED
+from studies import auth, study_settings
+from studies.assembly import NO_INPUTS, NO_INPUTS_NEXT_STEP, assemble, key_choices
+from studies.config import (ANALYSIS_MAX_BYTES, ANALYSIS_MAX_FILES, BATCH_MAX_FILES, LARGEST_ID, code_version,
+                            settings)
 from studies.db import Database
-from studies.ingest import commit_batch, discard_batch, stage_batch
-from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Specimen, SpecimenVersion,
-                            Study, User)
-from studies.reports import create_overview_report, report_files, reports_of, save_artifact
-from studies.state import (freshness, latest_revision, latest_successful_run, register_at, revision_snapshot,
-                           run_revision_number, study_overview)
+from studies.ingest import (SCIENTIFIC_ROLES, ImportRefused, commit_batch, discard_batch, not_stored_text,
+                            relabel_pairs, restage_batch, shortened, stage_batch)
+from studies.inputs import has_inputs, study_state
+from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Report, Specimen,
+                            SpecimenVersion, Study, StudyChange, User, stored)
+from studies.reports import (FIGURE_FILE, MEDIA, OVERVIEW_FILES, create_overview_report, freeze_overview_report,
+                             overview_files, overview_only, report_files, report_title, reports_of, save_artifact)
+from studies.state import (earlier_ids, freshness, freshness_text, interrupt_stale_runs, latest_revision,
+                           latest_successful_run, undone_corrections,
+                           register_at, revision_by_number, revision_snapshot, scope_options, scope_snapshot,
+                           source_snapshots, study_nextstrain, study_overview, study_provenance)
 from studies.storage import ArtifactMissing, LocalArtifactStore
 
 blueprint = Blueprint("studies", __name__, url_prefix="/studies")
@@ -38,7 +48,6 @@ STATE = {"db": None, "store": None, "settings": None}
 SNAPSHOT_KEYS = ["dashboard", "analysis_complete", "summary", "clusters", "related_pair_count", "candidates",
                  "input_names", "input_notes", "interactive_figures", "downloads", "skipped_downloads", "download_id",
                  "notice", "error", "integrated_error", "analysis_plan", "import_details"]
-MAX_BATCH_FILES = 20
 
 
 # ---------------------------------------------------------------------------------------------
@@ -73,12 +82,12 @@ def artifact_store():
     return STATE["store"]
 
 
-def code_version():
-    try:
-        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5,
-                              cwd=Path(__file__).resolve().parent).stdout.strip() or "unknown"
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
+@blueprint.record_once
+def secure_sign_in_cookie(state):
+    """On a shared host the sign-in cookie travels over HTTPS only (studies.config), unless switched off."""
+
+    if settings()["secure_cookie"]:
+        state.app.config["SESSION_COOKIE_SECURE"] = True
 
 
 @blueprint.before_request
@@ -86,6 +95,10 @@ def studies_available():
     on, reason = enabled()
     if not on:
         return render_template("studies/disabled.html", reason=reason), 503
+    if getattr(current_user, "is_authenticated", False) and not current_user.is_active:
+        logout_user()  # an account that was deactivated loses its open session at its next request
+    if any(isinstance(value, int) and value > LARGEST_ID for value in (request.view_args or {}).values()):
+        abort(404)  # a study, batch, file, report or specimen number the database cannot even hold does not exist
 
 
 def membership_or_404(session, study_id, needed="viewer"):
@@ -103,7 +116,7 @@ def membership_or_404(session, study_id, needed="viewer"):
 def can_view_study(study_id):
     """For the shared result-download routes: may the signed-in user open this study's results?"""
 
-    if not getattr(current_user, "is_authenticated", False):
+    if not getattr(current_user, "is_authenticated", False) or not current_user.is_active:
         return False
     with database().session() as session:
         return auth.allowed(auth.role_of(session, study_id), "viewer")
@@ -150,7 +163,8 @@ def index():
                 flash("Name the study.")
             else:
                 study = Study(name=name, description=request.form.get("description", "").strip()[:2000],
-                              created_by_id=current_user.id, retention_days=settings()["default_retention_days"])
+                              created_by_id=current_user.id, retention_days=settings()["default_retention_days"],
+                              synthetic=request.form.get("synthetic") == "on")
                 session.add(study)
                 session.flush()
                 session.add(Membership(study_id=study.id, user_id=current_user.id, role="owner"))
@@ -166,6 +180,23 @@ def index():
         return render_template("studies/list.html", studies=studies)
 
 
+OVERVIEW_SETTINGS = ("context", "nextstrain", "synthetic")  # the settings an overview prints
+# A study that holds a specimen register and no scientific files is a normal state: say what its overview covers.
+REGISTER_ONLY = ("The overview covers the specimen register alone: the specimens registered, received and sequenced, "
+                 "and the QC outcomes and genotypes as the laboratory reported them.")
+
+
+def can_analyze(session, study_id, current):
+    """Does the study hold scientific files a detailed analysis could read? (A register-only study does not.)"""
+
+    if current is None:
+        return False
+    try:
+        return has_inputs(study_state(session, artifact_store(), study_id, current.number))
+    except ArtifactMissing:
+        return True  # a damaged file: the run itself then records and explains the failure
+
+
 def study_header(session, study, role, current):
     fresh = freshness(session, study.id, current.number if current else None)
     last = None
@@ -175,9 +206,13 @@ def study_header(session, study, role, current):
     return {"id": study.id, "name": study.name, "role": role, "synthetic": study.synthetic,
             "archived": study.archived_at is not None, "revision": current.number if current else None,
             "snapshot": revision_snapshot(session, study.id, current.number) if current else None,
+            "sources": source_snapshots(session, study.id, current.number) if current else [],
             "last_import": last, "freshness": fresh,
             "analysis_time": f"{run.finished_at:%Y-%m-%d %H:%M} UTC" if run and run.finished_at else None,
             "can_upload": auth.allowed(role, "uploader") and study.archived_at is None,
+            "can_analyze": can_analyze(session, study.id, current),
+            # one statement, then the next input needed (FIX_PLAN_2 V9)
+            "needs_inputs": REGISTER_ONLY + " " + NO_INPUTS_NEXT_STEP,
             "specimens": session.scalar(select(func.count(Specimen.id)).where(Specimen.study_id == study.id))}
 
 
@@ -195,19 +230,142 @@ def study_page(study_id):
         page.update(step=3, study=study_header(session, study, role, current))
         run = latest_successful_run(session, study_id)
         if run is not None:
-            restored = restore_run_page(session, study_id, run)
-            if restored is None:
-                page["study"]["restore_note"] = ("The saved results page of this analysis could not be rebuilt by this "
-                                                 "version of the application; its retained reports remain available.")
-            else:
+            restored, note = restore_run_page(session, study_id, run)
+            if restored is not None:
                 page.update(restored)
+                if note:
+                    page["study"]["restore_note"] = note
+            else:
+                not_rebuilt(page["study"])
         if current is not None:
-            overview = study_overview(session, study, current.number, run)
+            register = register_at(session, study_id, current.number)
+            options = scope_options(register)
+            filters, ignored = read_filters(request.args, options)
+            overview = study_overview(session, study, current.number, run, filters=filters, register=register)
             if page.get("dashboard"):
                 page["dashboard"]["surveillance"] = overview
-            page["study"].update(overview=overview, figure_views=overview_figure_views(overview),
-                                 overview_links=overview_links(session, study_id, current.id))
+            frozen, outdated = overview_links(session, study_id, current.id, run)
+            page["study"].update(
+                overview=overview, figure_views=overview_figure_views(overview),
+                # Beside the overview: the exports of exactly what is shown. A selection is built on demand and
+                # never kept; the whole revision comes from its retained report (built now when that report is
+                # missing, was made before a setting that the overview prints was changed, or was made with
+                # another detailed analysis than the one the page uses).
+                overview_links=frozen if frozen and not filters else export_links(study_id, filters),
+                filters={"options": options, "selected": filter_query(filters), "ignored": ignored,
+                         "chosen": bool(filters), "revision": current.number, "frozen": bool(frozen),
+                         "report_predates_settings": outdated == "settings",
+                         "report_predates_analysis": outdated == "analysis",
+                         "frozen_links": frozen if filters else None})
     return web.render_page(web.default_values({}), page)
+
+
+def not_rebuilt(header):
+    """The header of a study whose newest successful analysis has a saved results page that cannot be rebuilt.
+
+    Nothing of that analysis is shown, so the freshness sentence says so (never "up to date"), and the page
+    offers the analysis again (study_header.html, index.html).
+    """
+
+    fresh = header["freshness"]
+    analysed = fresh["analysis_revision"]
+    before = freshness_text(fresh["current"], analysed)
+    sentence = (f"Overview includes revision {fresh['current']}; the saved results page of the detailed analysis of "
+                f"revision {analysed} could not be rebuilt by this version of the application (its retained reports "
+                "remain available).")
+    fresh["text"] = sentence + fresh["text"][len(before):] if fresh["text"].startswith(before) else fresh["text"]
+    header["restore_failed"] = True
+
+
+# ---------------------------------------------------------------------------------------------
+# Selecting the scope of the overview (GET parameters from, to, site, source, typing)
+# ---------------------------------------------------------------------------------------------
+
+def read_filters(args, options):
+    """The selection asked for in the address -> (filters for study_overview, sentences about ignored values).
+
+    A value that is not a real date, or names a site, source system or typing context the revision does not
+    have, is left out and said so on the page: the overview never silently shows something else.
+    """
+
+    filters, ignored = {}, []
+    for name, key, word in [("from", "date_from", "start"), ("to", "date_to", "end")]:
+        value = args.get(name, "").strip()
+        if value and not study_settings.calendar_day(value):
+            ignored.append(f"The {word} date “{value[:40]}” is not a calendar date written as YYYY-MM-DD; it was "
+                           "ignored.")
+        elif value:
+            filters[key] = value
+    if "date_from" in filters and "date_to" in filters and filters["date_from"] > filters["date_to"]:
+        ignored.append(f"The start date {filters.pop('date_from')} is after the end date {filters.pop('date_to')}; "
+                       "both were ignored.")
+    for name, key, word in [("site", "sites", "site"), ("source", "sources", "source system")]:
+        wanted = [value.strip() for value in args.getlist(name) if value.strip()]
+        known = [value for value in wanted if value in options[key]]
+        ignored += [f"“{value[:60]}” is not a {word} of this revision; it was ignored." for value in wanted
+                    if value not in known]
+        if known:
+            filters[key] = known
+    typing = args.get("typing", "").strip()
+    if typing and typing not in {context["key"] for context in options["typing"]}:
+        ignored.append(f"“{typing[:60]}” is not a typing context of this revision; it was ignored.")
+    elif typing:
+        filters["typing"] = typing
+    return filters, ignored
+
+
+def filter_query(filters):
+    """The validated selection as the address parameters that ask for it (for links and the form's values)."""
+
+    names = {"date_from": "from", "date_to": "to", "sites": "site", "sources": "source", "typing": "typing"}
+    return {names[key]: value for key, value in filters.items()}
+
+
+def export_links(study_id, filters):
+    """[(label, url)] of the overview's on-demand exports for a selection (or for the whole current revision)."""
+
+    links = []
+    for name, label in OVERVIEW_FILES.items():
+        if filters:  # labeled as what it is: a filtered view, not the revision's retained report
+            label = f"Filtered view ({name.rsplit('.', 1)[1].upper()})"
+        links.append((label, url_for("studies.overview_export", study_id=study_id, name=name,
+                                     **filter_query(filters))))
+    return links
+
+
+def simulated_name(name, simulated):
+    """The download name of a file of a study: SIMULATED_<name> when the study holds simulated records."""
+
+    import app as web
+
+    return web.SIMULATED_PREFIX + name if simulated else name
+
+
+@blueprint.route("/<int:study_id>/overview/<name>")
+@login_required
+def overview_export(study_id, name):
+    """One export (CSV, figure or PDF) of the overview as selected in the address, built now from the same object
+    as the page. It is a view of the current revision, labeled as such; it is never kept as a retained report.
+    """
+
+    if name not in OVERVIEW_FILES:
+        abort(404)
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id)
+        current = latest_revision(session, study_id)
+        if current is None:
+            abort(404)
+        register = register_at(session, study_id, current.number)
+        filters, _ = read_filters(request.args, scope_options(register))
+        overview = study_overview(session, study, current.number, latest_successful_run(session, study_id),
+                                  filters=filters, register=register)
+        title = report_title(study.name, current.number) + (", filtered view" if filters else "")
+        number, simulated = current.number, study.synthetic
+    content = overview_files(overview, title, names=[name])[name]
+    stem, suffix = name.rsplit(".", 1)
+    download = f"{stem}_revision{number}_filtered.{suffix}" if filters else name
+    return send_file(io.BytesIO(content), mimetype=MEDIA["." + suffix], as_attachment=True,
+                     download_name=simulated_name(download, simulated))
 
 
 def overview_figure_views(overview):
@@ -220,52 +378,146 @@ def overview_figure_views(overview):
     return views
 
 
-def overview_links(session, study_id, revision_id):
-    """Download links of the newest retained report of this revision (the same numbers as the page)."""
+def saved_figure_views(overview):
+    """The charts of a stored overview (a retained report). An object saved by an earlier version that the
+    chart code cannot draw gives no charts; its numbers and files are still shown."""
 
-    from studies.models import Report
+    try:
+        return overview_figure_views(overview)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return {}
+
+
+def overview_links(session, study_id, revision_id, run=None):
+    """Download links of the newest retained report of this revision -> (links, outdated).
+
+    links: [(label, url)] in the order CSV, figure, PDF, or None when the revision has no retained report or the
+    report no longer prints what the page shows now (it keeps the text of its time). outdated says why:
+    "settings" when the study's settings (declared context, Nextstrain connection, simulated-records label)
+    changed after it was made; "analysis" when the page uses another detailed analysis (`run`, the newest
+    successful one) than the report was made with, e.g. an earlier revision analyzed after the commit.
+    """
 
     report = session.scalars(select(Report).where(Report.study_id == study_id, Report.revision_id == revision_id)
                              .order_by(Report.id.desc())).first()
     if report is None:
-        return None
-    labels = {"surveillance_overview.csv": "Overview (CSV)", "surveillance_overview.png": "Overview figure (PNG)",
-              "surveillance_overview.pdf": "Overview (PDF)"}
-    return [(labels[item.filename], url_for("studies.artifact", study_id=study_id, artifact_id=item.id))
-            for item in report_files(session, report.id) if item.filename in labels]
+        return None, None
+    changed = session.scalar(select(func.max(StudyChange.created_at)).where(
+        StudyChange.study_id == study_id, StudyChange.kind.in_(OVERVIEW_SETTINGS)))
+    if changed is not None and changed > report.created_at:
+        return None, "settings"
+    if report.analysis_run_id is not None:  # an analysis report names its run
+        other_run = run is None or run.id != report.analysis_run_id
+    else:  # an overview-only report used the newest analysis finished before it was made
+        other_run = run is not None and run.finished_at is not None and run.finished_at > report.created_at
+    if other_run:
+        return None, "analysis"
+    urls = {item.filename: url_for("studies.artifact", study_id=study_id, artifact_id=item.id)
+            for item in report_files(session, report.id)}
+    return [(label, urls[name]) for name, label in OVERVIEW_FILES.items() if name in urls], None
 
 
 def restore_run_page(session, study_id, run):
-    """The saved results page of a run, with its result files back in the download cache (owned by the study)."""
+    """The saved results page of a run, with its result files back in the download cache (owned by the study).
+
+    Returns (page, note): page None when the saved page cannot be rebuilt; note says what could not be restored.
+    A missing or damaged retained file never takes the study page down.
+    """
 
     import app as web
 
     snapshot = session.scalars(select(Artifact).where(Artifact.analysis_run_id == run.id,
                                                       Artifact.kind == "analysis_snapshot")).first()
-    if snapshot is None:
-        return None
     store = artifact_store()
+    unreadable = ("The saved results page of this analysis could not be rebuilt by this version of the application; "
+                  "its retained reports remain available.")
+    if snapshot is None:
+        return None, unreadable
     try:
         page = pickle.loads(store.get(snapshot.storage_key, snapshot.sha256))  # written by this server only
-    except (ArtifactMissing, pickle.UnpicklingError, AttributeError, ImportError, EOFError):
-        return None
+    except (ArtifactMissing, pickle.UnpicklingError, AttributeError, ImportError, EOFError, TypeError):
+        return None, unreadable
     download_id = page.get("download_id")
-    if download_id:
-        with web.RESULT_LOCK:
-            present = download_id in web.RESULT_DOWNLOADS
-        if not present:
-            files = {}
-            for artifact in session.scalars(select(Artifact).where(Artifact.analysis_run_id == run.id,
-                                                                   Artifact.kind == "result_file")):
-                files[artifact.filename] = (store.get(artifact.storage_key, artifact.sha256), artifact.media_type)
-            web.store_result_files(files, download_id=download_id, owner=study_id, packed_already=False)
+    if not download_id:
+        return page, None
+    with web.RESULT_LOCK:
+        cached = web.RESULT_DOWNLOADS.get(download_id)
+        # An entry near the end of its lifetime is put back too: the links on the page then work for the full
+        # lifetime again. (An expired entry stays in the cache until something else evicts it.)
+        fresh = cached is not None and monotonic() - cached[0] < web.RESULT_DOWNLOAD_SECONDS / 2
         web.RESULT_OWNERS[download_id] = study_id
-    return page
+        simulated = session.get(Study, study_id).synthetic  # the label may have been set after the run
+        if simulated:
+            web.SIMULATED_RESULTS.add(download_id)
+    if fresh:
+        return page, None
+    files, damaged = {}, []
+    for artifact in session.scalars(select(Artifact).where(Artifact.analysis_run_id == run.id,
+                                                           Artifact.kind == "result_file")):
+        try:
+            files[artifact.filename] = (store.get(artifact.storage_key, artifact.sha256), artifact.media_type)
+        except ArtifactMissing:
+            damaged.append(artifact.filename)
+    web.store_result_files(files, download_id=download_id, owner=study_id, packed_already=False, simulated=simulated)
+    note = (f"{len(damaged)} retained result file(s) of this analysis are missing or damaged in the file store and "
+            f"cannot be downloaded ({', '.join(damaged[:5])}{' …' if len(damaged) > 5 else ''}); restore them from a "
+            "backup. Everything else is shown.") if damaged else None
+    return page, note
 
 
 # ---------------------------------------------------------------------------------------------
 # Add or update a batch
 # ---------------------------------------------------------------------------------------------
+
+# The named file fields of the batch form: (role, label, accepted extensions, several files allowed).
+TABLES = ".csv,.tsv,.txt,.xlsx"
+ROLE_FIELDS = [("fasta", "Individual sequences (FASTA)", ".fasta,.fa,.fna", True),
+               ("metadata", "Individual-sequence metadata", TABLES, True),
+               ("reference", "Reference genome (one FASTA sequence)", ".fasta,.fa,.fna", False),
+               ("snv", "Pooled variant calls (table, iVar, or VCF)", TABLES + ",.vcf", True),
+               ("pooled_metadata", "Pooled-sample metadata", TABLES, True),
+               ("positions", "Per-position depth or A/C/G/T counts", TABLES, True),
+               ("annotation", "Genome annotation (GenBank or GFF3)", ".gb,.gbk,.genbank,.gff,.gff3", False),
+               ("masked_sites", "Masked sites", TABLES, False),
+               ("signatures", "Documented variant profiles", TABLES, False)]
+
+
+def active_files(session, study_id):
+    """The scientific files that still supply records to the study (what a replacement can select)."""
+
+    current = latest_revision(session, study_id)
+    if current is None:
+        return []
+    try:
+        state = study_state(session, artifact_store(), study_id, current.number)
+    except ArtifactMissing:
+        return []
+    return [{"id": holder["artifact_id"], "name": holder["name"], "label": ROLE_LABELS.get(holder["role"], holder["role"]),
+             "batch": holder["batch_key"], "revision": holder["revision"], "active": len(holder["active"]),
+             "units": len(holder["index"]["units"])} for holder in state["holders"] if holder["active"]]
+
+
+def declaration(form):
+    """What a batch's scientific files are, as the form states it (keyword arguments of stage_batch), plus its
+    specimen ID corrections when the form has that field (otherwise a restaged batch keeps its own)."""
+
+    stated = {"scientific_mode": form.get("scientific_mode", "add"), "note": form.get("note", "")[:500],
+              # File numbers are ASCII digits only; anything else is ignored (the preview then says what is missing).
+              "replaces": [int(value) for value in form.getlist("replaces")
+                           if value.isascii() and value.isdigit()],
+              "reference_effect": form.get("reference_effect") or None}
+    if "specimen_relabels" in form:
+        stated["relabels"] = relabel_pairs(form["specimen_relabels"])  # a longer field is refused, never cut
+    return stated
+
+
+def batch_limits():
+    import app as web
+
+    megabytes = web.app.config["MAX_CONTENT_LENGTH"] / (1024 * 1024)
+    return {"files": BATCH_MAX_FILES, "megabytes": f"{megabytes:g}",
+            "analysis_megabytes": ANALYSIS_MAX_BYTES // (1024 * 1024)}
+
 
 @blueprint.route("/<int:study_id>/batches/new", methods=["GET", "POST"])
 @login_required
@@ -274,22 +526,32 @@ def new_batch(study_id):
     with database().session() as session:
         study, role = membership_or_404(session, study_id, "uploader")
         if study.archived_at is not None:
-            abort(403)
-        namespaces = sorted(set(session.scalars(select(ImportBatch.source_namespace)
-                                                .where(ImportBatch.study_id == study_id))))
+            abort(403, auth.ARCHIVED_REFUSAL)
+        namespaces = sorted(set(session.scalars(select(ImportBatch.source_namespace).where(
+            ImportBatch.study_id == study_id, ImportBatch.status == "committed"))))
+        in_use = active_files(session, study_id) if request.method == "GET" else []
     if request.method == "GET":
-        return render_template("studies/batch_new.html", study=study, namespaces=namespaces,
+        return render_template("studies/batch_new.html", study=study, namespaces=namespaces, active_files=in_use,
+                               role_fields=ROLE_FIELDS, limits=batch_limits(),
                                today=datetime.now(timezone.utc).strftime("%Y-%m-%d"))
     files = []
-    for field, role_name in [("register", "register"), ("files", None), ("reference", "reference")]:
+    fields = [("register", "register"), ("files", None), ("reference", "reference")]
+    for field, role_name in fields + [(f"file_{name}", name) for name, _, _, _ in ROLE_FIELDS]:
         for upload in request.files.getlist(field):
             if upload and upload.filename:
                 files.append((upload.read(), Path(upload.filename).name, role_name))
-    if len(files) > MAX_BATCH_FILES:
-        abort(413)
-    batch_id = stage_batch(database(), artifact_store(), study_id, current_user.id,
-                           request.form.get("source_namespace", ""), request.form.get("batch_key", ""),
-                           request.form.get("mode", "delta"), request.form.get("source_snapshot", "").strip(), files)
+    if len(files) > BATCH_MAX_FILES:
+        flash(f"A batch holds at most {BATCH_MAX_FILES} files; this one had {len(files)}. Nothing was imported: "
+              "split the files over several batches.")
+        return redirect(url_for("studies.new_batch", study_id=study_id))
+    try:
+        batch_id = stage_batch(database(), artifact_store(), study_id, current_user.id,
+                               request.form.get("source_namespace", ""), request.form.get("batch_key", ""),
+                               request.form.get("mode", "delta"), request.form.get("source_snapshot", "").strip(),
+                               files, **declaration(request.form))
+    except ValueError as error:  # for example the server is busy reading another upload
+        flash(f"The batch could not be checked: {error}")
+        return redirect(url_for("studies.new_batch", study_id=study_id))
     return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
 
 
@@ -307,9 +569,70 @@ def batch(study_id, batch_id):
         study, role = membership_or_404(session, study_id)
         item = batch_or_404(session, study_id, batch_id)
         revision = session.get(DatasetRevision, item.revision_id) if item.revision_id else None
-        return render_template("studies/batch.html", study=study, batch=item, role=role,
-                               revision=revision.number if revision else None,
-                               can_upload=auth.allowed(role, "uploader"))
+        files = [{"id": artifact.id, "name": artifact.filename, "size": artifact.size, "sha256": artifact.sha256,
+                  "scientific": artifact.role in SCIENTIFIC_ROLES,
+                  "label": ROLE_LABELS.get(artifact.role, "not recognized")}
+                 for artifact in session.scalars(select(Artifact).where(
+                     Artifact.batch_id == batch_id, Artifact.kind == "upload").order_by(Artifact.id))]
+        can_upload = auth.allowed(role, "uploader") and study.archived_at is None
+        # An upload that could not be stored cannot be staged again from this batch (restage_batch refuses).
+        not_stored = (item.summary or {}).get("not_stored")
+        can_restage = (can_upload and item.status in ("staged", "rejected", "failed") and bool(files)
+                       and not not_stored)
+        return render_template("studies/batch.html", study=study, batch=item, role=role, files=files,
+                               not_stored=not_stored_text(not_stored) if not_stored else None,
+                               revision=revision.number if revision else None, can_upload=can_upload,
+                               can_restage=can_restage, scientific_mode=stored(item.scientific_mode, "add"),
+                               active_files=active_files(session, study_id) if can_restage else [],
+                               not_used=NOT_USED, corrections=[pair for pair in (item.summary or {}).get("relabels")
+                                                               or [] if pair[0] and pair[1]])
+
+
+@blueprint.route("/<int:study_id>/batches/<int:batch_id>/restage", methods=["POST"])
+@login_required
+@auth.csrf_protected
+def restage(study_id, batch_id):
+    """"Stage these files again as ...": a new staged batch from the stored files, with another declaration."""
+
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id, "uploader")
+        batch_or_404(session, study_id, batch_id)
+        if study.archived_at is not None:
+            abort(403, auth.ARCHIVED_REFUSAL)
+    try:
+        new_id = restage_batch(database(), artifact_store(), batch_id, current_user.id, **declaration(request.form))
+    except (ImportRefused, ArtifactMissing, ValueError) as error:
+        flash(f"These files could not be staged again: {error}")
+        return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
+    return redirect(url_for("studies.batch", study_id=study_id, batch_id=new_id))
+
+
+@blueprint.route("/<int:study_id>/batches/<int:batch_id>/mapping", methods=["POST"])
+@login_required
+@auth.csrf_protected
+def apply_mapping(study_id, batch_id):
+    """"Apply mapping": a new staged batch from the stored files, with the register columns the form chose.
+
+    The batch keeps what it declared about its scientific files; only the reading of the register changes.
+    """
+
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id, "uploader")
+        item = batch_or_404(session, study_id, batch_id)
+        if study.archived_at is not None:
+            abort(403, auth.ARCHIVED_REFUSAL)
+        science = (item.summary or {}).get("scientific") or {}
+        declared = {"scientific_mode": stored(item.scientific_mode, "add"), "note": stored(item.correction_note, ""),
+                    "replaces": science.get("replaces") or (), "reference_effect": science.get("reference_effect")}
+    choices = {field: request.form.get(f"map_{field}", "").strip() for field in REGISTER_FIELDS}
+    # Every field left blank chooses nothing: the earlier choices (or the source's proposal) are kept, not dropped.
+    mapping = {field: column for field, column in choices.items() if column} or None
+    try:
+        new_id = restage_batch(database(), artifact_store(), batch_id, current_user.id, **declared, mapping=mapping)
+    except (ImportRefused, ArtifactMissing, ValueError) as error:
+        flash(f"The mapping could not be applied: {error}")
+        return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
+    return redirect(url_for("studies.batch", study_id=study_id, batch_id=new_id))
 
 
 @blueprint.route("/<int:study_id>/batches/<int:batch_id>/commit", methods=["POST"])
@@ -317,11 +640,14 @@ def batch(study_id, batch_id):
 @auth.csrf_protected
 def commit(study_id, batch_id):
     with database().session() as session:
-        membership_or_404(session, study_id, "uploader")
+        study, _ = membership_or_404(session, study_id, "uploader")
         batch_or_404(session, study_id, batch_id)
+        if study.archived_at is not None:  # refused before the import service: the batch stays staged
+            flash(auth.ARCHIVED_REFUSAL)
+            return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
     status, message = commit_batch(database(), artifact_store(), batch_id, current_user.id)
     if status == "committed":
-        refresh_overview_report(study_id)
+        refresh_overview_report(study_id)  # exactly one per revision: a repeated request adds none
         flash(message + " The overview is updated; the detailed analysis has not been run for this revision yet.")
         return redirect(url_for("studies.study_page", study_id=study_id))
     flash(message)
@@ -333,25 +659,24 @@ def commit(study_id, batch_id):
 @auth.csrf_protected
 def discard(study_id, batch_id):
     with database().session() as session:
-        membership_or_404(session, study_id, "uploader")
+        study, _ = membership_or_404(session, study_id, "uploader")
         batch_or_404(session, study_id, batch_id)
+        archived = study.archived_at is not None
+    if archived:
+        flash(auth.ARCHIVED_REFUSAL)
+        return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
     discard_batch(database(), batch_id)
     return redirect(url_for("studies.history", study_id=study_id))
 
 
 def refresh_overview_report(study_id):
-    """Freeze the overview of the newest revision as a retained report (numbers never change afterwards)."""
+    """Freeze the overview of the newest revision as a retained report, once (numbers never change afterwards)."""
 
-    with database().session() as session:
-        study = session.get(Study, study_id)
-        current = latest_revision(session, study_id)
-        run = latest_successful_run(session, study_id)
-        create_overview_report(session, artifact_store(), study, current.number,
-                               study_overview(session, study, current.number, run))
+    return freeze_overview_report(database(), artifact_store(), study_id)
 
 
 # ---------------------------------------------------------------------------------------------
-# Detailed analysis of the current revision (the existing pipeline on the cumulative inputs)
+# Detailed analysis of one revision (the existing pipeline on that revision's active inputs)
 # ---------------------------------------------------------------------------------------------
 
 @blueprint.route("/<int:study_id>/analysis", methods=["POST"])
@@ -359,16 +684,22 @@ def refresh_overview_report(study_id):
 @auth.csrf_protected
 def analysis(study_id):
     with database().session() as session:
-        membership_or_404(session, study_id, "uploader")
+        study, _ = membership_or_404(session, study_id, "uploader")
+        if study.archived_at is not None:
+            abort(403, auth.ARCHIVED_REFUSAL)
     status, message = run_detailed_analysis(study_id, current_user.id)
     flash(message)
     return redirect(url_for("studies.study_page", study_id=study_id))
 
 
-def run_detailed_analysis(study_id, user_id):
-    """Run the existing analysis on the study's cumulative inputs at its newest revision; returns (status, message).
+def run_detailed_analysis(study_id, user_id, number=None):
+    """Run the existing analysis on the active inputs of one revision; returns (status, message).
 
-    A failure is recorded on the run and leaves the last successful analysis (and its reports) in place.
+    `number` selects an earlier revision (tests and the command line; the page always runs the newest). A run of
+    a revision that was analyzed before reuses that run's stored settings, so a re-run reads the same inputs
+    with the same settings. Status "not-run" means nothing was started (no revision, or no scientific files:
+    a register-only study is a normal state, not a failed analysis). Every failure after that is recorded on
+    the run and leaves the last successful analysis (and its reports) in place.
     """
 
     import app as web
@@ -376,52 +707,100 @@ def run_detailed_analysis(study_id, user_id):
     db, store = database(), artifact_store()
     with db.session() as session:
         study = session.get(Study, study_id)
-        revision = latest_revision(session, study_id)
+        if study.archived_at is not None:  # the web route and the command line both end here
+            return "not-run", auth.ARCHIVED_REFUSAL
+        revision = revision_by_number(session, study_id, number) if number else latest_revision(session, study_id)
         if revision is None:
-            return "failed", "Import a batch before running the detailed analysis."
-        files, problems = assemble(session, store, study_id, revision.number)
-        register = register_at(session, study_id, revision.number)
-        register["snapshot"] = revision_snapshot(session, study_id, revision.number)
+            return "not-run", (f"This study has no revision {number}." if number
+                               else "Import a batch before running the detailed analysis.")
         number, synthetic = revision.number, study.synthetic
-        run = AnalysisRun(study_id=study_id, revision_id=revision.id, status="running", code_version=code_version(),
-                          triggered_by_id=user_id, parameters={"settings": web.default_values({}),
-                                                               "inputs_sha256": inputs_digest(files)})
+        try:
+            files, problems, manifest = assemble(session, store, study_id, number)
+        except ArtifactMissing as error:
+            files, manifest = [], None
+            problems = [f"A retained input file could not be read back ({error}). Restore it from a backup."]
+        except Exception as error:  # noqa: BLE001 - recorded on a failed run, never an error page
+            files, manifest = [], None
+            problems = [f"The inputs of revision {number} could not be put together ({type(error).__name__}: "
+                        f"{error}). Nothing was analyzed; please report this message."]
+        if manifest is not None and not manifest["units_used"] and not problems:
+            return "not-run", NO_INPUTS
+        earlier = [run.parameters.get("settings") for run in session.scalars(
+            select(AnalysisRun).where(AnalysisRun.study_id == study_id, AnalysisRun.revision_id == revision.id)
+            .order_by(AnalysisRun.id)) if (run.parameters or {}).get("settings")]
+        values = earlier[0] if earlier else web.default_values({})
+        register = register_at(session, study_id, number)
+        register["snapshot"] = scope_snapshot(source_snapshots(session, study_id, number), register["table"])
+        # What the run's own files (overview CSV and figure, summary JSON, PDF report, workbook) print about
+        # where the data come from: this study and revision, not "an uploaded snapshot".
+        provenance = study_provenance(session, study, number, number, len(register["table"]))
+        provenance["nextstrain"] = study_nextstrain(study, register["table"])
+        version = code_version()
+        digest = manifest["inputs_digest"] if manifest else None
+        if manifest is not None:
+            manifest.update(settings=values, code_version=version)
+        run = AnalysisRun(study_id=study_id, revision_id=revision.id, status="running", code_version=version,
+                          triggered_by_id=user_id, parameters={"settings": values, "inputs_sha256": digest},
+                          input_manifest=manifest, inputs_digest=digest)
         session.add(run)
         session.flush()
         run_id = run.id
-    if not files:
-        problems = problems or ["No sequences or pooled variant files have been imported yet; the overview is "
-                                "available, the detailed analysis needs scientific files."]
     if problems:
-        return finish_failed(run_id, "; ".join(problems))
+        return finish_failed(run_id, shortened(problems))
+    size = sum(len(content) for content, _, _ in files)
+    if len(files) > ANALYSIS_MAX_FILES or size > ANALYSIS_MAX_BYTES:
+        return finish_failed(run_id, f"The inputs of revision {number} ({len(files)} files, "
+                             f"{size / 1024 / 1024:.1f} MB) are more than one detailed analysis reads on this server "
+                             f"({ANALYSIS_MAX_FILES} files, {ANALYSIS_MAX_BYTES // 1024 // 1024} MB). Nothing is "
+                             "wrong with the data; the overview is not affected.")
     page, outcome = web.new_page(), {}
     try:
         uploads = [(FileStorage(stream=io.BytesIO(content), filename=name), role) for content, name, role in files]
-        token = web.stage_uploads(uploads, synthetic="study" if synthetic else None)
+        token = web.stage_uploads(uploads, synthetic="study" if synthetic else None, max_files=ANALYSIS_MAX_FILES,
+                                  max_bytes=ANALYSIS_MAX_BYTES)
         item = web.staged_item(token)
         try:
-            review = web.review_dataset(item["files"], item["inspections"], {}, {}, {})
+            review = web.review_dataset(item["files"], item["inspections"], {}, key_choices(files, manifest), {})
             if not review["ready"]:
                 return finish_failed(run_id, "The combined inputs did not pass review: "
-                                     + "; ".join(review["problems"][:5]))
-            values = web.default_values({})
+                                     + shortened(review["problems"]))
             thresholds, date_window, error = web.check_settings(values)
+            if error:
+                return finish_failed(run_id, f"The stored analysis settings were refused: {error}")
             with web.run_folder() as folder:
                 paths, names = web.prepare_inputs(item["files"], review, folder, {})
+                # result_owner: the result files belong to the study from the moment they are cached.
                 page.update(input_notes=names.pop("_notes", []), import_details=web.import_details(review, names),
-                            synthetic_source=synthetic, register_override=register, analysis_plan=review["analyses"])
+                            synthetic_source=synthetic, register_override=register, analysis_plan=review["analyses"],
+                            result_owner=study_id, overview_provenance=provenance)
                 web.run_analyses(paths, names, values, thresholds, date_window, folder, page, outcome=outcome)
         finally:
             with web.STAGED_LOCK:
                 web.remove_staged(token)
+        problem = run_problem(page, had_sequences="fasta" in paths)
+        if problem:
+            return finish_failed(run_id, problem)
+        return persist_run(study_id, run_id, number, page, outcome.get("result"))
     except Exception as error:  # noqa: BLE001 - recorded on the run; the earlier analysis stays in place
         return finish_failed(run_id, f"{type(error).__name__}: {error}")
+
+
+def run_problem(page, had_sequences):
+    """Why a finished pipeline call counts as a failed run, or None.
+
+    A run fails when the integrated analysis reported an error, or when sequences were among the inputs and their
+    comparison did not complete. Optional steps that failed on their own do not fail the run (they are listed).
+    """
+
     if page.get("server_busy"):
-        return finish_failed(run_id, "Another analysis was running on this server; try again in a minute.")
-    result = outcome.get("result")
+        return "Another analysis was running on this server; try again in a minute."
+    if page.get("integrated_error"):
+        return page["integrated_error"]
+    if had_sequences and not page.get("analysis_complete"):
+        return page.get("error") or "The comparison of the individual sequences did not complete."
     if not page.get("download_id") or not (page.get("dashboard") or page.get("analysis_complete")):
-        return finish_failed(run_id, page.get("integrated_error") or page.get("error") or "The analysis produced no results.")
-    return persist_run(study_id, run_id, number, page, result)
+        return page.get("error") or "The analysis produced no results."
+    return None
 
 
 def finish_failed(run_id, message):
@@ -429,6 +808,37 @@ def finish_failed(run_id, message):
         run = session.get(AnalysisRun, run_id)
         run.status, run.error, run.finished_at = "failed", message[:4000], datetime.now(timezone.utc)
     return "failed", "The detailed analysis failed; the last successful analysis is still shown. " + message[:300]
+
+
+def run_overview_files(files, overview, title):
+    """{name: bytes}: the run's overview files rebuilt from the study overview `overview` (only names the run has).
+
+    The pipeline wrote them from the register alone; a study links pooled specimens with their source system in
+    view and states the run's finish time, so the run's CSV, figure and summary JSON (which the PDF report and
+    the workbook read) are replaced by the study's version of the same overview.
+    """
+
+    from genomics.report_exports import SUMMARY_NAME, plain
+
+    rebuilt = overview_files(overview, title, names=(TABLE_NAME, FIGURE_FILE))
+    changed = {name: content for name, content in rebuilt.items() if name in files}
+    if SUMMARY_NAME in files:
+        summary = json.loads(files[SUMMARY_NAME].decode("utf-8"))
+        if summary.get("surveillance"):
+            summary["surveillance"] = export_summary(overview)
+            changed[SUMMARY_NAME] = json.dumps(summary, default=plain, indent=1).encode("utf-8")
+    return changed
+
+
+SIMULATED_RECORDS = "Simulated study records (not real surveillance data)"
+
+
+def simulated_provenance(content):
+    """provenance.csv (bytes) with a first row saying that a simulated study's records are simulated."""
+
+    table = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False)
+    row = pd.DataFrame([{"Category": "Data source", "Field": "Simulated records", "Value": SIMULATED_RECORDS}])
+    return pd.concat([row, table], ignore_index=True).to_csv(index=False).encode("utf-8")
 
 
 def persist_run(study_id, run_id, number, page, result):
@@ -440,25 +850,35 @@ def persist_run(study_id, run_id, number, page, result):
     with web.RESULT_LOCK:
         stored = dict(web.RESULT_DOWNLOADS[page["download_id"]][1])
     files = {name: zlib.decompress(content) for name, (content, _) in stored.items()}
-    reports = {}
-    if SUMMARY_NAME in files:
-        for name in (PDF_NAME, XLSX_NAME):
-            reports[name], _ = build_from_stored(name, files.get)
     web.RESULT_OWNERS[page["download_id"]] = study_id
     store = artifact_store()
     with database().session() as session:
-        for name, content in files.items():
-            save_artifact(session, store, study_id, name, content, "result_file", run_id=run_id)
-        snapshot = pickle.dumps({key: page.get(key) for key in SNAPSHOT_KEYS}, protocol=pickle.HIGHEST_PROTOCOL)
-        save_artifact(session, store, study_id, "results_page.pickle", snapshot, "analysis_snapshot", run_id=run_id)
         run = session.get(AnalysisRun, run_id)
         ids = analyzed_ids(result) if result else {"sequences": set(), "pooled_specimens": set(),
                                                    "pooled_libraries": set(), "pooled_specimen_column": False}
         run.analyzed = {key: sorted(value) if isinstance(value, set) else value for key, value in ids.items()}
+        # Optional steps that failed on their own: kept with the run and listed in the history.
+        run.parameters = {**run.parameters, "failed_steps": list((result or {}).get("failed_steps", []))}
         run.status, run.finished_at = "succeeded", datetime.now(timezone.utc)
         session.flush()
         study = session.get(Study, study_id)
         overview = study_overview(session, study, number, run)
+        # One report, one overview: the run's own overview files are replaced by the study overview (pooled links
+        # resolved with their source system, the run's finish time), so every file of the report agrees.
+        changed = run_overview_files(files, overview, report_title(study.name, number, detailed=True))
+        if study.synthetic and "provenance.csv" in files:
+            changed["provenance.csv"] = simulated_provenance(files["provenance.csv"])
+        files.update(changed)
+        web.store_result_files({name: (content, stored[name][1]) for name, content in files.items()},
+                               download_id=page["download_id"], owner=study_id, simulated=study.synthetic)
+        reports = {}
+        if SUMMARY_NAME in files:
+            for name in (PDF_NAME, XLSX_NAME):
+                reports[name], _ = build_from_stored(name, files.get)
+        for name, content in files.items():
+            save_artifact(session, store, study_id, name, content, "result_file", run_id=run_id)
+        snapshot = pickle.dumps({key: page.get(key) for key in SNAPSHOT_KEYS}, protocol=pickle.HIGHEST_PROTOCOL)
+        save_artifact(session, store, study_id, "results_page.pickle", snapshot, "analysis_snapshot", run_id=run_id)
         extra = dict(reports)
         if SUMMARY_NAME in files:
             extra[SUMMARY_NAME] = files[SUMMARY_NAME]
@@ -470,11 +890,15 @@ def persist_run(study_id, run_id, number, page, result):
 # History, specimens, reports, files, members
 # ---------------------------------------------------------------------------------------------
 
+SEARCH_LIMIT = 50  # specimens listed by one history search (the page says when there are more)
+
+
 @blueprint.route("/<int:study_id>/history")
 @login_required
 def history(study_id):
     with database().session() as session:
         study, role = membership_or_404(session, study_id)
+        interrupt_stale_runs(session, study_id)
         batches = session.scalars(select(ImportBatch).where(ImportBatch.study_id == study_id)
                                   .order_by(ImportBatch.id.desc())).all()
         revisions = {revision.id: revision.number for revision in session.scalars(
@@ -484,12 +908,19 @@ def history(study_id):
         members = session.execute(select(User.username, Membership.role).join(Membership, Membership.user_id == User.id)
                                   .where(Membership.study_id == study_id).order_by(User.username)).all()
         search = request.args.get("specimen", "").strip()
-        found = session.scalars(select(Specimen).where(Specimen.study_id == study_id,
-                                                       Specimen.external_id.contains(search))
-                                .order_by(Specimen.external_id).limit(50)).all() if search else []
+        earlier = {}  # {specimen id: an earlier ID that matches the search} (a corrected specimen ID)
+        for _, specimen_id, old in undone_corrections(session, study_id, 0)[1] if search else []:
+            if search.casefold() in old.casefold():
+                earlier.setdefault(specimen_id, old)
+        matching = select(Specimen).where(Specimen.study_id == study_id, or_(
+            Specimen.external_id.contains(search), Specimen.id.in_(sorted(earlier))))
+        found = session.scalars(matching.order_by(Specimen.external_id).limit(SEARCH_LIMIT)).all() if search else []
+        total = session.scalar(select(func.count()).select_from(matching.subquery())) if search else 0
+        current = latest_revision(session, study_id)
         return render_template("studies/history.html", study=study, role=role, batches=batches, revisions=revisions,
                                runs=runs, reports=reports_of(session, study_id), members=members, search=search,
-                               found=found)
+                               found=found, found_total=total, earlier=earlier, limits=batch_limits(),
+                               analysis_files=ANALYSIS_MAX_FILES, current=current.number if current else None)
 
 
 @blueprint.route("/<int:study_id>/specimens/<int:specimen_id>")
@@ -505,29 +936,37 @@ def specimen(study_id, specimen_id):
             .join(DatasetRevision, SpecimenVersion.revision_id == DatasetRevision.id)
             .join(ImportBatch, SpecimenVersion.batch_id == ImportBatch.id)
             .where(SpecimenVersion.specimen_id == specimen_id).order_by(DatasetRevision.number)).all()
-        return render_template("studies/specimen.html", study=study, specimen=item, versions=versions)
+        # The same ID in another source system of the study is another specimen: named, so the two are not confused.
+        twins = session.scalars(select(Specimen).where(
+            Specimen.study_id == study_id, Specimen.external_id == item.external_id, Specimen.id != item.id)
+            .order_by(Specimen.source_namespace)).all()
+        return render_template("studies/specimen.html", study=study, specimen=item, versions=versions, twins=twins,
+                               earlier_ids=earlier_ids(session, study_id, item.id))
 
 
 @blueprint.route("/<int:study_id>/reports/<int:report_id>")
 @login_required
 def report(study_id, report_id):
-    from studies.models import Report
-
     with database().session() as session:
         study, role = membership_or_404(session, study_id)
         item = session.get(Report, report_id)
         if item is None or item.study_id != study_id:
             abort(404)
         number = session.scalar(select(DatasetRevision.number).where(DatasetRevision.id == item.revision_id))
-        return render_template("studies/report.html", study=study, report=item, revision=number,
-                               files=report_files(session, report_id))
+        run = session.get(AnalysisRun, item.analysis_run_id) if item.analysis_run_id else None
+        current = latest_revision(session, study_id)
+        return render_template("studies/report.html", study=study, report=item, revision=number, run=run,
+                               files=report_files(session, report_id), current=current.number if current else None,
+                               figure_views=saved_figure_views(item.overview),
+                               # an overview-only report shows what its own files print (studies.reports)
+                               overview=overview_only(item.overview) if item.kind == "overview" else item.overview)
 
 
 @blueprint.route("/<int:study_id>/files/<int:artifact_id>")
 @login_required
 def artifact(study_id, artifact_id):
     with database().session() as session:
-        membership_or_404(session, study_id)
+        study, _ = membership_or_404(session, study_id)
         item = session.get(Artifact, artifact_id)
         if item is None or item.study_id != study_id or item.kind == "analysis_snapshot":
             abort(404)
@@ -535,8 +974,10 @@ def artifact(study_id, artifact_id):
             content = artifact_store().get(item.storage_key, item.sha256)
         except ArtifactMissing:
             abort(410, "This retained file is missing or damaged in the artifact store; restore it from a backup.")
+        # A result or report file of a study of simulated records is named SIMULATED_ (uploaded inputs keep theirs).
+        name = Path(item.filename).name
         return send_file(io.BytesIO(content), mimetype=item.media_type, as_attachment=True,
-                         download_name=Path(item.filename).name)
+                         download_name=simulated_name(name, study.synthetic and item.kind != "upload"))
 
 
 @blueprint.route("/<int:study_id>/members", methods=["POST"])
@@ -544,11 +985,16 @@ def artifact(study_id, artifact_id):
 @auth.csrf_protected
 def members(study_id):
     with database().session() as session:
-        membership_or_404(session, study_id, "owner")
+        study, _ = membership_or_404(session, study_id, "owner")
         user = auth.find_user(session, request.form.get("username", ""))
         role = request.form.get("role", "viewer")
-        if user is None or role not in auth.RANK:
-            flash("Unknown user name or role. Accounts are created on the server (manage_studies.py create-user).")
+        if study.archived_at is not None:
+            flash(auth.ARCHIVED_REFUSAL)
+        elif user is None or role not in auth.RANK:
+            flash("Unknown user name or role. Accounts are created by the server administrator.")
+        elif role != "owner" and auth.only_owner(session, study_id, user):
+            flash(f"{user.username} is the only owner of this study. Make another member owner first; a study "
+                  "always keeps at least one owner.")
         else:
             existing = session.scalars(select(Membership).where(Membership.study_id == study_id,
                                                                 Membership.user_id == user.id)).first()
@@ -560,12 +1006,111 @@ def members(study_id):
     return redirect(url_for("studies.history", study_id=study_id))
 
 
+# ---------------------------------------------------------------------------------------------
+# Study settings (owners): declared context, Nextstrain connection, simulated-records label, retention
+# ---------------------------------------------------------------------------------------------
+
+def record_change(session, study, kind, before, after):
+    """Keep one row of the settings history: who changed what, from which value to which."""
+
+    session.add(StudyChange(study_id=study.id, user_id=current_user.id, kind=kind, before=before, after=after))
+
+
+def save_settings(session, study, form, upload):
+    """Apply one section of the settings form; returns the sentence shown afterwards.
+
+    Reports made earlier keep the values of their time (each stores its own overview); only the study page
+    and the reports made from now on use the new values.
+    """
+
+    section = form.get("section")
+    if section == "context":
+        before, after = stored(study.context, {}), study_settings.context_from(form)
+        if before == after:
+            return "Nothing changed."
+        study.context = after or None
+        record_change(session, study, "context", before, after)
+        return ("The declared context was saved. The study page and the reports made from now on use it; earlier "
+                "reports keep the context of their time.")
+    if section == "nextstrain":
+        current = stored(study.nextstrain, {})
+        text = upload.read().decode("utf-8-sig", errors="replace") if upload and upload.filename else ""
+        connection, problem = study_settings.connection_from(form, text, current)
+        if problem:
+            return f"Not saved. {problem}"
+        before, after = study_settings.connection_summary(current), study_settings.connection_summary(connection)
+        if before == after:
+            return "Nothing changed."
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        study.nextstrain = {**connection, "updated_at": stamp} if connection else None
+        record_change(session, study, "nextstrain", before, after)
+        return ("The Nextstrain connection was saved. It is a link: no data are sent to or fetched from the build."
+                if connection else "The Nextstrain connection was removed.")
+    if section == "retention":
+        days, problem = study_settings.retention_from(form)
+        if problem:
+            return f"Not saved. {problem}"
+        if days == study.retention_days:
+            return "Nothing changed."
+        record_change(session, study, "retention", {"retention_days": study.retention_days}, {"retention_days": days})
+        study.retention_days = days
+        return "The retention period was recorded. Nothing is deleted automatically when it passes."
+    return "Nothing changed."
+
+
+@blueprint.route("/<int:study_id>/settings", methods=["GET", "POST"])
+@login_required
+@auth.csrf_protected
+def study_settings_page(study_id):
+    """The owner's settings of one study, with the history of every change made to them."""
+
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id, "owner")
+        if request.method == "POST":
+            if study.archived_at is not None:
+                flash("The study is archived (read-only); its settings can no longer be changed.")
+            else:
+                flash(save_settings(session, study, request.form, request.files.get("included_file")))
+            return redirect(url_for("studies.study_settings_page", study_id=study_id))
+        rows = session.execute(select(StudyChange, User.username).outerjoin(User, User.id == StudyChange.user_id)
+                               .where(StudyChange.study_id == study_id).order_by(StudyChange.id.desc())).all()
+        changes = [{"when": change.created_at, "user": username or "unknown", "kind": change.kind,
+                    "lines": study_settings.change_lines(change.before, change.after)} for change, username in rows]
+        return render_template("studies/settings.html", study=study, context=stored(study.context, {}),
+                               link=stored(study.nextstrain, {}), changes=changes, options=study_settings)
+
+
+@blueprint.route("/<int:study_id>/synthetic", methods=["POST"])
+@login_required
+@auth.csrf_protected
+def mark_synthetic(study_id):
+    """Label the study as holding simulated records. The label can be set, never removed: a study that holds
+    simulated records must not be presentable as real data later."""
+
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id, "owner")
+        if study.archived_at is not None:  # the same rule as the settings form
+            flash("The study is archived (read-only); its settings can no longer be changed.")
+            return redirect(url_for("studies.study_settings_page", study_id=study_id))
+        if not study.synthetic:
+            study.synthetic = True
+            record_change(session, study, "synthetic", {"synthetic": False}, {"synthetic": True})
+    import app as web
+    with web.RESULT_LOCK:  # the open result links of the study's runs are named SIMULATED_ from now on
+        web.SIMULATED_RESULTS.update(key for key, owner in web.RESULT_OWNERS.items() if owner == study_id)
+    flash("The study is now labeled as simulated records on its pages and in new reports. This label stays.")
+    return redirect(url_for("studies.study_settings_page", study_id=study_id))
+
+
 @blueprint.route("/<int:study_id>/archive", methods=["POST"])
 @login_required
 @auth.csrf_protected
 def archive(study_id):
     with database().session() as session:
         study, _ = membership_or_404(session, study_id, "owner")
+        if study.archived_at is not None:  # a second request (a stale page) keeps the recorded time
+            flash("The study is already archived; nothing changed.")
+            return redirect(url_for("studies.study_page", study_id=study_id))
         study.archived_at = datetime.now(timezone.utc)
     flash("The study is archived: it stays readable and accepts no more imports. Nothing was deleted.")
     return redirect(url_for("studies.study_page", study_id=study_id))

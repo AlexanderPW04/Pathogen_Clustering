@@ -31,7 +31,7 @@ All 20 open findings and the common-slope limitation have a status; none is an u
 | Resolved and tested | F-05, F-16, F-17, F-18, F-19, F-20, F-21, F-22, F-23, F-24, F-25, F-26, F-27, F-28, F-30, F-31, F-33 (dependency item mitigated), F-38, and new F-40, F-41 |
 | Resolved (documentation and wording reviewed) | F-32, F-37 |
 | Mitigated and documented | Common-slope limitation (direction withheld when sites differ; undetected heterogeneity remains) |
-| Accepted architectural limitation | F-39 (no accounts or permanent storage) |
+| Accepted architectural limitation | F-39 (no accounts or permanent storage). Note added 2026-12-03: this held for the release candidate; later work added optional saved studies with accounts (`docs/PERSISTENT_STUDIES.md`). One-off analyses still have no account or storage. |
 | Unresolved release blocker | none |
 
 ## 5. Scientific decisions implemented

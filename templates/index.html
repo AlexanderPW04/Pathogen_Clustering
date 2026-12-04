@@ -7,9 +7,12 @@
   {% if refresh_url %}<meta http-equiv="refresh" content="3;url={{ refresh_url }}">{% endif %}
   {% include "_styles.html" %}
 </head>
-<body>
+{# The results workspace is wider than the upload and review forms: plots, tables and panels use the room,
+   while paragraphs keep their own reading width (see "Results workspace" in _styles.html). #}
+{% set wide = step == 3 and (dashboard or study or analysis_complete) %}
+<body{% if wide %} class="results-page"{% endif %}>
   <header class="page app-header">
-    <div class="header-inner">
+    <div class="header-inner{% if wide %} wide{% endif %}{% if study %} study-bar{% endif %}">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M10 6c0 7 12 7 12 13s-12 6-12 7M22 6c0 7-12 7-12 13s12 6 12 7M11.5 10h9M11.5 22h9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
         <div>
@@ -17,6 +20,14 @@
           <p class="lead">Analyze pathogen sequences, genetic variation, and sequencing evidence to support public health surveillance.</p>
         </div>
       </div>
+      {% if study %}
+      {# A saved study is not a step of the one-off workflow: it gets the navigation of the study pages. #}
+      <nav class="study-nav no-print" aria-label="Studies">
+        <a href="{{ url_for('studies.index') }}">My saved studies</a>
+        <a href="{{ url_for('index') }}">New one-off analysis</a>
+        {% if current_user.is_authenticated %}<form method="post" action="{{ url_for('studies.logout') }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Sign out {{ current_user.username }}</button></form>{% endif %}
+      </nav>
+      {% else %}
       {# Four stages; the optional publication review belongs to Review. step: 1 upload, 2 review, 4 publication review, 3 results. #}
       {% set stage = {1: 1, 2: 2, 4: 2, 3: 4}.get(step, 1) %}
       <ol class="steps progress" aria-label="Progress">
@@ -26,9 +37,11 @@
       </ol>
       {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
       {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} No data yet? <a href="#examples">Try an example</a>.{% endif %}</p>{% endif %}
+      {% endif %}
     </div>
   </header>
-  <main>
+  <main{% if wide %} class="wide"{% endif %}>
+    {% from "_plain_text.html" import plain_setup %}
 
     {% if step >= 2 and not study %}{% include "_toolbar.html" %}{% endif %}
     {% if study %}{% include "_study_header.html" %}{% endif %}
@@ -105,11 +118,10 @@
       </details>
     {% endmacro %}
 
+    {# The box keeps the line breaks of a message (white-space: pre-wrap), so its own tags are written without
+       white space between them: otherwise the template's indentation prints as blank lines. #}
     {% if error %}
-      <section class="error" role="alert">
-        <strong>Analysis could not be completed.</strong>
-        <div>{{ error }}</div>
-      </section>
+      <section class="error" role="alert"><strong>{% if dashboard %}The sequence comparison could not be completed; the other analyses are shown below.{% else %}Analysis could not be completed.{% endif %}</strong><div>{{ error }}</div></section>
     {% endif %}
 
 
@@ -137,6 +149,7 @@
             {% if r.problems %}
               <h3>Some information needs your attention</h3>
               <ul class="problems">{% for item in r.problems %}<li>{{ item }}</li>{% endfor %}</ul>
+              {% if r.register_only and studies_enabled %}<p class="help" id="register-only">A saved study keeps specimen records between imports and shows the overview without scientific files. <a href="{{ url_for('studies.index') }}">Open saved studies</a>.</p>{% endif %}
               <p class="help">Fix them below and press <em>Update review</em>, or go <em>Back to upload</em> to change files.</p>
             {% elif r.ready %}
               <h3>Ready to analyze</h3>
@@ -152,7 +165,7 @@
           {% endif %}
           {% set snv_records = namespace(total=0) %}
           {% for entry in r.files %}{% if entry.role == 'snv' and entry.info.records %}{% set snv_records.total = snv_records.total + entry.info.records|int %}{% endif %}{% endfor %}
-          <div class="metric-row recognition" aria-label="What was recognized">
+          <div class="metric-row recognition" role="group" aria-label="What was recognized">
             <div class="metric"><span class="metric-value">{{ r.files|length }}</span><span class="metric-label">files recognized</span></div>
             {% if r.individual_ids %}<div class="metric"><span class="metric-value">{{ r.individual_ids|length }}</span><span class="metric-label">individual sequences</span></div>{% endif %}
             {% if r.pooled_ids %}<div class="metric"><span class="metric-value">{{ r.pooled_ids|length }}</span><span class="metric-label">pooled samples</span></div>{% endif %}
@@ -163,7 +176,7 @@
           {{ review_actions(r, 'top-actions') }}
 
           <h3>Files recognized</h3>
-          <div class="scroll"><table class="files-table">
+          <div class="scroll" role="region" aria-label="Table: files recognized" tabindex="0"><table class="files-table">
             <thead><tr><th>File</th><th>Detected data</th><th>Contents</th></tr></thead>
             <tbody>
             {% for entry in r.files %}{% set info = entry.info %}{% set question = info|file_question(entry.role) %}
@@ -181,7 +194,7 @@
                   {% if not info.refused %}
                   <details class="cell-details"><summary>File details</summary>
                     {% if info.format %}<p class="help">Format: {{ info.format }}{% if info.compressed %} (gzip-compressed){% endif %}</p>{% endif %}
-                    <p class="help">{{ info.role_evidence }}</p>
+                    <p class="help">{{ entry.role_evidence if entry.role_evidence is defined else info.role_evidence }}</p>
                     {% if info.ids %}<p class="help">IDs: {{ info.ids[:8]|join(', ') }}{% if info.ids|length > 8 %}, … ({{ info.ids|length }} in total){% endif %}</p>{% endif %}
                     {% if info.reference_ids %}<p class="help">Reference: {{ info.reference_ids|join(', ') }}</p>{% endif %}
                     {% if info.notes %}<ul class="notes">{% for item in info.notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
@@ -194,7 +207,8 @@
                     {% endif %}
                   </details>
                   {% endif %}
-                  {% if info.problems %}<ul class="problems">{% for item in info.problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
+                  {% set file_problems = entry.info_problems if entry.info_problems is defined else info.problems %}
+                  {% if file_problems %}<ul class="problems">{% for item in file_problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
                 <td>{{ info|contents_summary(entry.role) }}</td>
               </tr>
             {% endfor %}
@@ -213,15 +227,25 @@
 
           {% for entry in r.files %}{% if entry.matches %}
             {% set ambiguous = entry.matches|selectattr('status', 'equalto', 'ambiguous')|list %}
-            <details class="more" {% if entry.problems or ambiguous %}open{% endif %}>
-              <summary>Columns used from {{ entry.info.name }}{% if ambiguous %} — {{ ambiguous|length }} to confirm{% endif %}</summary>
-              <div class="scroll"><table>
+            {% set is_register = entry.role == 'register' %}
+            <details class="more" {% if entry.problems or ambiguous or entry.mapping_needed %}open{% endif %}>
+              <summary>Columns used from {{ entry.info.name }}{% if entry.mapping_needed %} — choose the columns{% elif ambiguous %} — {{ ambiguous|length }} to confirm{% endif %}</summary>
+              {% if is_register %}<p class="help">Each register field reads one column of your file. Headers are matched by name, then by a documented alias; choose a column yourself where your laboratory uses another header. Values are never translated. Press <em>Update review</em> after a change.</p>{% endif %}
+              <div class="scroll" role="region" aria-label="Table: columns used from {{ entry.info.name }}" tabindex="0"><table>
                 <thead><tr><th>Standard field</th><th>Needed for</th><th>Column used</th><th>Evidence</th></tr></thead>
                 <tbody>{% for match in entry.matches %}
                   <tr>
                     <td>{{ match.field }}{% if match.required %} <span class="badge needs">required</span>{% endif %}</td>
                     <td>{{ match.purpose }}</td>
-                    <td>{% if match.status == 'ambiguous' %}
+                    <td>{% if is_register %}
+                        {# Every field has a select, so each choice is posted again by Update review and by Run. #}
+                        {% set undecided = match.status == 'ambiguous' or (match.status == 'missing' and match.required) %}
+                        <select name="map_{{ entry.index }}_{{ match.field }}" aria-label="Column for {{ match.field }}">
+                          {% if undecided %}<option value="" selected>Choose…</option>{% endif %}
+                          {% if not match.required %}<option value="{{ register_not_used if match.candidates else '' }}" {% if match.status == 'missing' %}selected{% endif %}>(not used)</option>{% endif %}
+                          {% for column in entry.register_columns %}<option value="{{ column }}" {% if match.column == column %}selected{% endif %}>{{ column }}</option>{% endfor %}
+                        </select>
+                      {% elif match.status == 'ambiguous' %}
                         <select name="map_{{ entry.index }}_{{ match.field }}" aria-label="Column for {{ match.field }}">
                           <option value="">Choose…</option>
                           {% for column in match.candidates %}<option value="{{ column }}">{{ column }}</option>{% endfor %}
@@ -233,6 +257,7 @@
                   </tr>{% endfor %}
                 </tbody>
               </table></div>
+              {% if is_register and entry.unused_columns %}<p class="help" id="register-unused">Columns of this file that no register field reads: {{ entry.unused_columns|join(', ') }}. They are not read, and the overview exports name them.</p>{% endif %}
               <p class="help">All columns: {{ entry.info.columns|join(', ') }}</p>
             </details>
           {% endif %}{% endfor %}
@@ -254,7 +279,7 @@
                 {% if rd.partial %}<p class="warnings"><strong>Required for one analysis:</strong> {{ rd.partial|join('; ') }}. Everything else can still run.</p>{% endif %}
                 {% if not rd.blocking and not rd.partial %}<p>All required fields were found.</p>{% endif %}
                 <p class="help"><strong>Required</strong>: needed to run. <strong>Recommended</strong>: one step is limited without it. <strong>Optional</strong>: context or precision. Missing values are never filled in or set to zero.</p>
-                <div class="scroll"><table><thead><tr><th>Level</th><th>Field</th><th>Status</th><th>What was found</th><th>Used for</th>{% if enrich %}<th>Could publications help?</th>{% endif %}</tr></thead>
+                <div class="scroll" role="region" aria-label="Table: sample metadata check" tabindex="0"><table><thead><tr><th>Level</th><th>Field</th><th>Status</th><th>What was found</th><th>Used for</th>{% if enrich %}<th>Could publications help?</th>{% endif %}</tr></thead>
                   <tbody>{% for row in rd.rows %}<tr><td><span class="badge level {{ row.Level|lower }}">{{ row.Level }}</span></td><td>{{ row.Field }}{% if rd.mode == 'combined' %}<br><span class="help">{{ row.Source }}</span>{% endif %}</td><td><span class="badge {{ row.Tone }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td><td>{{ row.Used_For }}</td>{% if enrich %}<td>{% if row.Sprint4 %}{{ 'Possibly. ' if row.Sprint4_Possible }}{{ row.Sprint4 }}{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
                 {% if rd.consequences %}<h4>Effects of missing or imprecise information</h4><ul class="warnings">{% for item in rd.consequences %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
                 {% if rd.enrichable %}<p class="help">The optional publication review could look for: {{ rd.enrichable|join(', ') }}.</p>{% endif %}
@@ -266,12 +291,12 @@
               {% if r.pooled_ids %}<p class="help"><strong>Pooled sample IDs:</strong> {{ r.pooled_ids[:15]|join(', ') }}{% if r.pooled_ids|length > 15 %}, …{% endif %}</p>{% endif %}
               {% if r.compatibility %}
                 <h4>Reference compatibility</h4>
-                <div class="scroll"><table><thead><tr><th>Source</th><th>Reference</th><th>How it is checked</th></tr></thead>
+                <div class="scroll" role="region" aria-label="Table: reference compatibility" tabindex="0"><table><thead><tr><th>Source</th><th>Reference</th><th>How it is checked</th></tr></thead>
                   <tbody>{% for row in r.compatibility %}<tr><td>{{ row.Source }}</td><td>{{ row.Reference }}</td><td>{{ row.Status }}</td></tr>{% endfor %}</tbody></table></div>
               {% endif %}
               {% if r.completeness %}
                 <h4>Metadata available</h4>
-                <div class="scroll"><table><thead><tr><th>Source</th><th>Samples</th><th>With date</th><th>With location</th><th>With coordinates</th><th>Genome coverage</th></tr></thead>
+                <div class="scroll" role="region" aria-label="Table: metadata available" tabindex="0"><table><thead><tr><th>Source</th><th>Samples</th><th>With date</th><th>With location</th><th>With coordinates</th><th>Genome coverage</th></tr></thead>
                   <tbody>{% for row in r.completeness %}<tr><td>{{ row.Source }}</td><td>{{ row.Samples }}</td><td>{{ row.With_Collection_Date }}</td><td>{{ row.With_Location }}</td><td>{{ row.With_Coordinates }}</td><td>{{ row.With_Genome_Coverage }}</td></tr>{% endfor %}</tbody></table></div>
               {% endif %}
               {% if r.annotation_notes %}<ul class="notes">{% for item in r.annotation_notes %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
@@ -279,11 +304,11 @@
             {% for entry in r.files %}{% if entry.info.preview %}
               {% set source_columns = entry.info.source_columns or entry.info.columns|length %}
               <details class="more"><summary>Preview of {{ entry.info.name }} ({{ entry.info.source_records or entry.info.records }} rows as uploaded{% if source_columns > 10 %}; first 10 of {{ source_columns }} columns{% endif %}{% if entry.info.source_records and entry.info.source_records != entry.info.records %}; {{ entry.info.records }} records after reading the layout{% endif %})</summary>
-                <div class="scroll"><table><thead><tr>{% for name in entry.info.preview[0].keys() %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+                <div class="scroll" role="region" aria-label="Table: preview of {{ entry.info.name }}" tabindex="0"><table><thead><tr>{% for name in entry.info.preview[0].keys() %}<th>{{ name }}</th>{% endfor %}</tr></thead>
                   <tbody>{% for row in entry.info.preview %}<tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
             {% endif %}{% endfor %}
             <details class="more" {% if not r.analysis_readiness %}open{% endif %}><summary>Analysis plan by input file</summary>
-              <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Needs</th><th>With these files</th></tr></thead>
+              <div class="scroll" role="region" aria-label="Table: analysis plan by input file" tabindex="0"><table><thead><tr><th>Analysis</th><th>Status</th><th>Needs</th><th>With these files</th></tr></thead>
                 <tbody>{% for row in (r.readiness.analyses if r.readiness else r.analyses) %}<tr><td>{{ row.Analysis|plain }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Needs }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
             </details>
           </div>
@@ -301,7 +326,7 @@
                 {% else %}
                   <p><strong>{{ p.eligible }} of {{ p.samples }} samples</strong> have collection details that publications might improve{% if p.counts %}: {% for gap, count in p.counts.items() %}{{ gap|lower }} ({{ count }}){% if not loop.last %}; {% endif %}{% endfor %}{% else %}: none{% endif %}.</p>
                   {% if p.rows %}<details class="more"><summary>Samples with gaps (first {{ p.rows|length }})</summary>
-                    <div class="scroll"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>Gaps</th></tr></thead>
+                    <div class="scroll" role="region" aria-label="Table: samples with gaps" tabindex="0"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>Gaps</th></tr></thead>
                       <tbody>{% for row in p.rows %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Sample_Source }}</td><td>{{ row.Location or '—' }}</td><td>{{ row.Collection_Date or '—' }}</td><td>{{ row.Gaps|join('; ') }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
                   <p class="help">Nothing has been sent yet. <em>Find and Check Publications</em> is a free search (NCBI and PubTator; no AI); Claude is offered only if evidence is found and you approve its cost.</p>
                 {% endif %}
@@ -319,28 +344,39 @@
       </section>
     {% endif %}
 
-    {% if notice %}
+    {# A failure is stated before any note: the reader first learns what did not run. #}
+    {% if integrated_error %}
+      <section class="error" role="alert"><strong>The integrated (reference-based) analysis could not be completed.</strong><div>{{ integrated_error }}</div></section>
+    {% endif %}
+
+    {% if notice and not dashboard %}
       <details class="panel notice-panel">
         <summary>Notes from the sequence comparison</summary>
-        <p class="note" style="white-space:pre-wrap">{{ notice }}</p>
+        <p class="note" style="white-space:pre-wrap">{{ plain_setup(notice) }}</p>
       </details>
     {% endif %}
 
-    {% if integrated_error %}
-      <section class="error">
-        <strong>The integrated (reference-based) analysis could not be completed.</strong>
-        <div>{{ integrated_error }}</div>
-      </section>
-    {% endif %}
+    {# A chart's reading guide: what it shows, how to read it, its limitation, method and source. #}
+    {% macro guide_facts(item) %}
+      <dl class="facts">
+        {% if item.guide %}<dt>What it shows</dt><dd>{{ item.guide.measures }}</dd>
+        <dt>How to read it</dt><dd>{{ item.guide.axes }} {{ item.guide.colors }}</dd>
+        <dt>Limitation</dt><dd>{{ item.guide.limitation }}</dd>{% endif %}
+        {% if item.details %}<dt>Method details</dt><dd>{{ item.details }}</dd>{% endif %}
+        {% if item.guide %}<dt>Source</dt><dd>{{ item.guide.origin|plain }}</dd>{% endif %}
+      </dl>
+    {% endmacro %}
 
-    {% macro show_figure(item) %}
+    {# One figure. nested: the figure is already inside a disclosure, so its guide is plain text under the
+       caption (disclosures are one level deep) instead of a second disclosure. #}
+    {% macro show_figure(item, nested=False) %}
       {% set chart = interactive_figures.get(item.name) %}
       <figure{% if chart %} class="has-ichart"{% endif %}>
         <p class="figure-title"><strong>{{ item.title }}</strong></p>
         {# Interactive chart (static/charts): shown by the script when its data loads; the static PNG below stays for printing, the PDF, and as the fallback. #}
-        {% if chart %}<div class="ichart no-print" data-chart="{{ chart }}" data-results="{{ item.download_id }}" data-title="{{ item.title }}" hidden></div>{% endif %}
+        {% if chart %}<div class="ichart no-print" data-chart="{{ chart }}" data-results="{{ item.download_id }}" data-title="{{ item.title }}"{% if simulated_run(item.download_id) %} data-simulated="yes"{% endif %} hidden></div>{% endif %}
         <div class="static-figure">
-        {% if item.wide %}<div class="scroll wide-figure"><img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}"></div>
+        {% if item.wide %}<div class="scroll wide-figure" role="region" aria-label="Wide figure: {{ item.title }}" tabindex="0"><img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}"></div>
         <p class="help no-print">Wide figure: scroll sideways, or download the PNG.</p>
         {% else %}<img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}">{% endif %}
         </div>
@@ -348,16 +384,8 @@
           {% if item.interpretation %}<p class="finding">{{ item.interpretation }}</p>{% endif %}
           {% if item.caption %}<p>{{ item.caption }}</p>{% endif %}
           {% if item.guide or item.details %}
-            <details class="guide">
-              <summary>About this chart</summary>
-              <dl class="facts">
-                {% if item.guide %}<dt>What it shows</dt><dd>{{ item.guide.measures }}</dd>
-                <dt>How to read it</dt><dd>{{ item.guide.axes }} {{ item.guide.colors }}</dd>
-                <dt>Limitation</dt><dd>{{ item.guide.limitation }}</dd>{% endif %}
-                {% if item.details %}<dt>Method details</dt><dd>{{ item.details }}</dd>{% endif %}
-                {% if item.guide %}<dt>Source</dt><dd>{{ item.guide.origin|plain }}</dd>{% endif %}
-              </dl>
-            </details>
+            {% if nested %}<div class="guide guide-open"><p class="guide-title">About this chart</p>{{ guide_facts(item) }}</div>
+            {% else %}<details class="guide" data-print="skip"><summary>About this chart</summary>{{ guide_facts(item) }}</details>{% endif %}
           {% endif %}
           <a class="no-print static-png" href="{{ url_for('result_download', download_id=item.download_id, filename=item.filename) }}">Download chart (PNG)</a>
         </figcaption>
@@ -366,19 +394,19 @@
 
     {% macro table_rows(rows) %}{% for row in rows %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}{% endmacro %}
 
-    {% macro show_table(table) %}
-      <h3>{{ table.title }}</h3>
+    {# One table (always inside a disclosure). Rows beyond the first screenful are in the same table, which then
+       scrolls inside its own labeled box with the headings in view: no second disclosure to open. Print shows
+       the first rows and says where the others are. #}
+    {% macro show_table(table, level=3) %}
+      <h{{ level }}>{{ table.title }}</h{{ level }}>
       {% if table.rows %}
-        <div class="scroll"><table>
+        {% set extra = table.more_rows or [] %}
+        <div class="scroll{% if extra %} tall{% endif %}" role="region" aria-label="Table: {{ table.title }}{% if extra %} ({{ table.rows|length + extra|length }} rows, scrolls){% endif %}" tabindex="0"><table>
           <thead><tr>{% for column in table.columns %}<th>{{ column|replace('_', ' ') }}</th>{% endfor %}</tr></thead>
           <tbody>{{ table_rows(table.rows) }}</tbody>
+          {% if extra %}<tbody class="more-rows">{{ table_rows(extra) }}</tbody>{% endif %}
         </table></div>
-        {% if table.more_rows %}
-          <details><summary>Show {{ table.more_rows|length }} more rows</summary>
-            <div class="scroll"><table><thead><tr>{% for column in table.columns %}<th>{{ column|replace('_', ' ') }}</th>{% endfor %}</tr></thead>
-              <tbody>{{ table_rows(table.more_rows) }}</tbody></table></div>
-          </details>
-        {% endif %}
+        {% if extra %}<p class="note print-only">Printed: the first {{ table.rows|length }} of {{ table.rows|length + extra|length }} rows listed on the results page.</p>{% endif %}
         {% if table.total > table.shown %}<p class="note">Showing {{ table.shown }} of {{ table.total }} rows; download the CSV for all rows.</p>{% endif %}
         {% if table.filename and download_id %}<p class="help"><a href="{{ url_for('result_download', download_id=download_id, filename=table.filename) }}" title="{{ table.filename }}">Download the full table</a> (every row, full precision)</p>{% endif %}
       {% else %}<p class="note">No rows.</p>{% endif %}
@@ -401,7 +429,7 @@
         <p><strong>Unique samples represented in candidate pairs:</strong> {{ summary.candidate_unique_samples }}</p>
       </div>
       <p class="note">Candidate pairs are relationships among {{ summary.candidate_unique_samples }} of the {{ summary.unique_samples }} original samples, not additional samples.</p>
-      <h4>Alignment and geography details</h4>
+      <h3 class="as-h4">Alignment and geography details</h3>
         <p><strong>Sequences aligned by MAFFT:</strong> {{ summary.aligned_sequences }}<br>
           <strong>Distinct locations resolved by GeoNames:</strong> {{ summary.geonames_resolved }}<br>
           <strong>Distinct locations too coarse for distance comparison:</strong> {{ summary.coarse_locations }}<br>
@@ -431,6 +459,8 @@
 
       <h3>Similar and close in time, but location too broad</h3>
       <p class="note">Not part of the potential clusters, and not confirmed outbreaks.</p>
+      {# Bulk detail that print leaves out. An older test pins this tag as written, so the print rules name it
+         by its class instead of the data-print="skip" mark used everywhere else. #}
       <details class="candidate-details">
         <summary>Show candidate pairs ({{ candidates|length }})</summary>
         {% if candidates %}
@@ -475,11 +505,11 @@
           <summary>Model comparison and {{ 'calibrated and hypothetical' if u.calibrated else 'hypothetical' }} scenarios</summary>
           <p class="help">{{ u.explanation }}{% if not u.calibrated %} {{ u.headline }}{% endif %}</p>
           <p class="help">"Not calibrated (sensitivity scenario)" rows use an assumed rho; they are not estimates from this upload.{% if u.calibrated %} Calibrated rows use rho from technical replicates.{% endif %}</p>
-          <div class="scroll"><table><caption>Uncertainty models compared (median over observations)</caption>
+          <div class="scroll" role="region" aria-label="Table: uncertainty models compared" tabindex="0"><table><caption>Uncertainty models compared (median over observations)</caption>
             <thead><tr>{% for name in u.comparison.columns %}<th>{{ name }}</th>{% endfor %}</tr></thead>
             <tbody>{{ table_rows(u.comparison.rows) }}</tbody></table></div>
           {% if u.examples %}
-            <div class="scroll"><table><caption>Example observations: frequency, depth, and both intervals</caption>
+            <div class="scroll" role="region" aria-label="Table: example observations" tabindex="0"><table><caption>Example observations: frequency, depth, and both intervals</caption>
               <thead><tr>{% for name in u.examples[0].keys() %}<th>{{ name }}</th>{% endfor %}</tr></thead>
               <tbody>{% for row in u.examples %}<tr>{% for value in row.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
           {% endif %}
@@ -489,33 +519,33 @@
     {% endmacro %}
 
     {% macro grouping_panel(g) %}
-      <details class="experimental-panel" id="mutation-frequency-groups">
+      {# One disclosure (closed at first: the method is experimental); what was nested inside it is under headings. #}
+      <details class="experimental-panel" id="mutation-frequency-groups" data-print="skip">
         <summary>{{ g.title }} <span class="badge experimental">{{ g.badge }}</span></summary>
         <p>{{ g.explanation }}</p>
         <p class="conclusion"><span class="badge {{ 'limited' if g.experimental else 'skipped' }}">{{ g.badge }}</span>
           {% for reason in g.reasons %}{{ reason }} {% endfor %}</p>
         {{ stat_grid(g.stats) }}
-        {% if g.figures %}{{ show_figure(g.figures[0]) }}{% endif %}
+        {% if g.figures %}{{ show_figure(g.figures[0], nested=True) }}{% endif %}
         {% if g.methods %}
-          <div class="scroll"><table><caption>Grouping methods in this run</caption>
+          <div class="scroll" role="region" aria-label="Table: grouping methods in this run" tabindex="0"><table><caption>Grouping methods in this run</caption>
             <thead><tr>{% for name in g.methods.columns %}<th>{{ name }}</th>{% endfor %}</tr></thead>
             <tbody>{{ table_rows(g.methods.rows) }}</tbody></table></div>
         {% endif %}
         {% if g.figures|length > 1 or g.summary_table or g.comparison or g.overlap %}
-          <details class="more"><summary>Group details and comparisons</summary>
-            {% for item in g.figures[1:] %}{{ show_figure(item) }}{% endfor %}
+          <h3>Group details and comparisons</h3>
+            {% for item in g.figures[1:] %}{{ show_figure(item, nested=True) }}{% endfor %}
             {% if g.summary_table %}{{ show_table(g.summary_table) }}{% endif %}
             {% if g.comparison %}
-              <div class="scroll"><table><caption>Agreement between methods and hypothetical rho scenarios</caption>
+              <div class="scroll" role="region" aria-label="Table: agreement between grouping methods" tabindex="0"><table><caption>Agreement between methods and hypothetical rho scenarios</caption>
                 <thead><tr>{% for name in g.comparison.columns %}<th>{{ name }}</th>{% endfor %}</tr></thead>
                 <tbody>{{ table_rows(g.comparison.rows) }}</tbody></table></div>
             {% endif %}
             {% if g.overlap %}{{ show_table(g.overlap) }}{% endif %}
-          </details>
         {% endif %}
-        <details class="more"><summary>Methods and limitations</summary>
+        <h3>Methods and limitations</h3>
           {% if g.validation %}<p class="help"><strong>Validation:</strong> {{ g.validation }}</p>{% endif %}
-          <ul class="notes">{% for item in g.limitations %}<li>{{ item }}</li>{% endfor %}</ul></details>
+          <ul class="notes">{% for item in g.limitations %}<li>{{ item }}</li>{% endfor %}</ul>
       </details>
     {% endmacro %}
 
@@ -538,7 +568,7 @@
           <details class="more"><summary>All annotation counts</summary>{{ stat_grid(a.stats) }}</details>
           {% if a.figures %}{{ show_figure(a.figures[0]) }}{% endif %}
           {% if a.table %}
-            <details class="more"><summary>Mutation table ({{ '{:,}'.format(a.table.total) }} mutations)</summary>
+            <details class="more" data-print="skip"><summary>Mutation table ({{ '{:,}'.format(a.table.total) }} mutations)</summary>
               {{ show_table(a.table) }}</details>
           {% endif %}
           <details class="more"><summary>Codons, coding regions, and checks</summary>
@@ -555,7 +585,7 @@
 
     {% macro category_tail(c) %}
       {% if c.tables %}
-        <details class="more">
+        <details class="more" data-print="skip">
           <summary>Detailed tables ({{ c.tables|length }})</summary>
           {% for table in c.tables %}{{ show_table(table) }}{% endfor %}
         </details>
@@ -569,91 +599,103 @@
       <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a></p>
     {% endmacro %}
 
-    {% from "_surveillance_overview.html" import surveillance_overview with context %}
+    {% from "_surveillance_overview.html" import surveillance_overview, register_checks, provenance_block with context %}
+    {% from "studies/_inputs.html" import inputs_used with context %}
+
+    {# One finding. In the main list its measurement sits behind "Details"; inside the "more findings"
+       disclosure it is a plain second line (disclosures are one level deep). #}
+    {% macro finding_item(item, nested=False) %}
+      <li>{{ item.text }}{% if item.link %} (<a href="{{ item.link[0] }}">{{ item.link[1] }}</a>).{% endif %}{% if item.detail %}
+        {% if nested %}<span class="help">{{ item.detail }}</span>{% else %}<details class="finding-details"><summary>Details</summary><span class="help">{{ item.detail }}</span></details>{% endif %}{% endif %}</li>
+    {% endmacro %}
+
+    {# The counts of the files a detailed analysis read (pooled samples, sequences, mutations, ...). #}
+    {% macro run_metric_cards(av) %}
+      {% if analysis_complete and summary %}
+        <div class="metric"><span class="metric-value">{{ summary.unique_samples }}</span><span class="metric-label">sequences analyzed</span></div>
+        {% if not dashboard.availability.available.pooled %}<div class="metric"><span class="metric-value">{{ summary.pairwise_comparisons }}</span><span class="metric-label">comparable sequence pairs</span></div>{% endif %}
+        <div class="metric"><span class="metric-value">{{ related_pair_count }}</span><span class="metric-label">related pairs meeting all criteria</span></div>
+        <div class="metric"><span class="metric-value">{{ clusters|length }}</span><span class="metric-label">potential clusters</span></div>
+      {% endif %}
+      {% for card in av.metric_cards %}<div class="metric"><span class="metric-value">{{ card.value }}</span><span class="metric-label">{{ card.label }}</span>{% if card.detail %}<span class="metric-detail">{{ card.detail }}</span>{% endif %}</div>{% endfor %}
+    {% endmacro %}
+
+    {# Results overview. Order (DESIGN D7): compact header, primary numbers (the four register cards, or the run's
+       own counts when no register supports them), two overview panels, the full-width time panel, the run's
+       counts as one line, three main findings, the limitations that change how to read the page. Everything
+       else about data and methods is in the last section of the page. #}
     {% macro overview_category(c, av) %}
-      <section id="overview" class="result-section overview" aria-labelledby="overview-title">
-        <div class="overview-head">
-          <div>
-            <p class="sprint-tag">Results</p>
-            <h2 id="overview-title">{{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span></h2>
-            <p class="dataset-line">{% if av.dataset %}{{ av.dataset|join(' · ') }}{% endif %}</p>
+      {% set sv = dashboard.surveillance %}
+      {% set cards = sv and sv.metrics %}
+      {% set analysis_revision = study.freshness.analysis_revision if study else none %}
+      <section id="overview" class="result-section overview" aria-labelledby="{{ 'overview-title' if not study else ('sv-title' if sv and sv.register else 'analysis-title') }}">
+        {% if not study %}
+          <div class="overview-head">
+            <div>
+              <p class="sprint-tag">Results</p>
+              <h2 id="overview-title">{{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span></h2>
+              {% if av.dataset %}<p class="dataset-line"><a href="#input-files">{{ av.dataset|length }} input file{{ '' if av.dataset|length == 1 else 's' }}</a>, settings, and methods are listed under <a href="#data-methods">Data and methods</a>.</p>{% endif %}
+            </div>
+            {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
           </div>
-          {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
-        </div>
-        {% set sv = dashboard.surveillance %}
-        {% if sv %}{{ surveillance_overview(sv, dashboard.download_id, study.figure_views if study else dashboard.figure_views, study.overview_links if study else None) }}{% endif %}
-        {% if sv and sv.metrics %}<h3 class="sv-subhead">Records analyzed in this run</h3>{% endif %}
-        <div class="metric-row" aria-label="Key numbers">
-          {% if analysis_complete and summary %}
-            <div class="metric"><span class="metric-value">{{ summary.unique_samples }}</span><span class="metric-label">sequences analyzed</span></div>
-            {% if not dashboard.availability.available.pooled %}<div class="metric"><span class="metric-value">{{ summary.pairwise_comparisons }}</span><span class="metric-label">comparable sequence pairs</span></div>{% endif %}
-            <div class="metric"><span class="metric-value">{{ related_pair_count }}</span><span class="metric-label">related pairs meeting all criteria</span></div>
-            <div class="metric"><span class="metric-value">{{ clusters|length }}</span><span class="metric-label">potential clusters</span></div>
-          {% endif %}
-          {% for card in av.metric_cards %}<div class="metric"><span class="metric-value">{{ card.value }}</span><span class="metric-label">{{ card.label }}</span>{% if card.detail %}<span class="metric-detail">{{ card.detail }}</span>{% endif %}</div>{% endfor %}
-        </div>
-        <ul class="key-facts">{% for text in av.key_metrics if text.startswith('Reference genome') or text.startswith('Collection dates') %}<li>{{ text }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if sv %}{{ surveillance_overview(sv, none if study else dashboard.download_id, study.figure_views if study else dashboard.figure_views, study.overview_links if study else None, study_page=study is not none, details=False) }}{% endif %}
+        {% if study %}
+          {# The sections from here on show the detailed analysis, which can be older than the overview above. #}
+          <div class="overview-head analysis-head">
+            <h3 id="analysis-title">Detailed analysis of revision {{ analysis_revision }}: {{ av.title }} <span class="badge {{ 'completed' if av.status == 'Completed' else 'limited' }}">{{ av.status }}</span>{% if study.freshness.stale %} <span class="badge limited stale-badge">Older than the overview (revision {{ study.revision }})</span>{% endif %}{% if sv and sv.selection and sv.selection.active %} <span class="help inline-help" id="analysis-scope">all analyzed data of revision {{ analysis_revision }} (not filtered)</span>{% endif %}</h3>
+            {% if dashboard.report_downloads %}<a class="button-link primary-download no-print" href="#downloads">Download results</a>{% endif %}
+          </div>
+        {% endif %}
+        {% if cards %}
+          {# With the register cards above, the run's own counts are one line; the cards with their details are
+             under Data and methods. Without register cards the run's counts are the primary numbers (below). #}
+          <p class="run-counts" id="run-counts"><strong class="sv-subhead">{{ 'Records analyzed' if study else 'Records analyzed in this run' }}:</strong>
+            {% if analysis_complete and summary %}<span>{{ summary.unique_samples }} sequences analyzed</span> <span>{{ related_pair_count }} related pairs meeting all criteria</span> <span>{{ clusters|length }} potential clusters</span>{% endif %}
+            {% for card in av.metric_cards %}<span>{{ card.value }} {{ card.label }}</span> {% endfor %}
+          </p>
+        {% else %}
+          {% if study %}<h4 class="sv-subhead">Records analyzed in the detailed analysis of revision {{ analysis_revision }}</h4>{% endif %}
+          <div class="metric-row" role="group" aria-label="{{ ('Records analyzed in the detailed analysis of revision ' ~ analysis_revision) if study else 'Key numbers' }}">{{ run_metric_cards(av) }}</div>
+          <ul class="key-facts">{% for text in av.key_metrics if text.startswith('Reference genome') or text.startswith('Collection dates') %}<li>{{ text }}</li>{% endfor %}</ul>
+        {% endif %}
         {% set s = dashboard.overview %}
-        <h3>Main findings</h3>
-        <ul class="findings">
-          {% for item in dashboard.surveillance_findings[:6] %}<li>{{ item.Statement }}{% if item.Measurement or item.Supporting_Table %}
-            <details class="finding-details"><summary>Details</summary><span class="help">{{ item.Measurement }}{% if item.Measurement and item.Supporting_Table %}. {% endif %}{% if item.Supporting_Table %}File: {{ item.Supporting_Table }}{% endif %}</span></details>{% endif %}</li>{% endfor %}
-          {% for item in s.findings %}<li>{{ item }}</li>{% endfor %}
-          {% if analysis_complete and summary %}<li>{{ related_pair_count }} sequence pair(s) met all screening criteria, forming {{ clusters|length }} potential cluster(s).{% if candidates %} {{ candidates|length }} more pair(s) were similar and close in time, but their locations were too broad to check.{% endif %}</li>{% endif %}
-          {% if enrichment_note %}<li>Sample information from publications: {{ enrichment_note }}</li>{% endif %}
-          {% if enrichment_report %}<li>Sample information from publications: {{ enrichment_report.summary['Approved'] }} of {{ enrichment_report.summary['Proposed metadata improvements'] }} proposed improvement(s) approved; {{ enrichment_report.summary['Values changed'] }} value(s) used (<a href="#enrichment-report">report</a>).</li>{% endif %}
-        </ul>
-        {% if dashboard.surveillance_findings|length > 6 %}<p class="help">{{ dashboard.surveillance_findings|length - 6 }} more in integrated_surveillance_findings.csv.</p>{% endif %}
-        {% if dashboard.cross_source.story %}<p><a href="#shared-variant-example">Follow one shared variant step by step →</a></p>{% endif %}
+        {# Every finding in the order used so far; the first three are shown, the rest are one click away. #}
+        {% set findings = [] %}
+        {% for item in dashboard.surveillance_findings[:6] %}{% set _ = findings.append({'text': item.Statement, 'detail': [item.Measurement, ('File: ' ~ item.Supporting_Table) if item.Supporting_Table else '']|select|join('. ')}) %}{% endfor %}
+        {% for text in s.findings %}{% set _ = findings.append({'text': text}) %}{% endfor %}
+        {% if analysis_complete and summary %}{% set _ = findings.append({'text': related_pair_count ~ ' sequence pair(s) met all screening criteria, forming ' ~ clusters|length ~ ' potential cluster(s).' ~ ((' ' ~ candidates|length ~ ' more pair(s) were similar and close in time, but their locations were too broad to check.') if candidates else '')}) %}{% endif %}
+        {% if enrichment_note %}{% set _ = findings.append({'text': 'Sample information from publications: ' ~ enrichment_note}) %}{% endif %}
+        {% if enrichment_report %}{% set _ = findings.append({'text': 'Sample information from publications: ' ~ enrichment_report.summary['Approved'] ~ ' of ' ~ enrichment_report.summary['Proposed metadata improvements'] ~ ' proposed improvement(s) approved; ' ~ enrichment_report.summary['Values changed'] ~ ' value(s) used', 'link': ['#enrichment-report', 'report']}) %}{% endif %}
+        {# Findings and the limitations that change how to read them, side by side when the width allows. #}
+        <div class="findings-row">
+        <div class="findings-main">
+        <h3 id="main-findings">Main findings</h3>
+        {% if study %}<p class="help findings-source">From the detailed analysis of revision {{ analysis_revision }}; not affected by overview filters.</p>
+        {% elif cards %}<p class="help findings-source">From the detailed analysis of the files in this run (the register supplies the cards above).</p>{% endif %}
+        <ul class="findings">{% for item in findings[:3] %}{{ finding_item(item) }}{% endfor %}</ul>
+        {% set more_findings = dashboard.surveillance_findings|length - 6 %}
+        {% if findings|length > 3 or more_findings > 0 %}
+          <details class="more" id="all-findings">
+            <summary>More findings ({{ findings|length - 3 }})</summary>
+            <ul class="findings">{% for item in findings[3:] %}{{ finding_item(item, nested=True) }}{% endfor %}</ul>
+            {% if more_findings > 0 %}<p class="help">{{ more_findings }} more in integrated_surveillance_findings.csv.</p>{% endif %}
+          </details>
+        {% endif %}
+        {% if dashboard.cross_source.story %}<p class="no-print"><a href="#shared-variant-example">Follow one shared variant step by step →</a></p>{% endif %}
+        </div>
         <div class="limits">
           <h3>Important limitations</h3>
           <ul class="notes">{% for text in av.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
         </div>
-        {% if av.limitation_details %}
-          <details class="more">
-            <summary>Methods and limitations</summary>
-            <ul class="notes">{% for text in av.limitation_details %}<li>{{ text }}</li>{% endfor %}</ul>
-          </details>
-        {% endif %}
+        </div>
         {% if av.unavailable %}
           <details class="more" id="unavailable-analyses">
             <summary>Unavailable analyses ({{ av.unavailable|length }})</summary>
             <ul class="unavailable-list">{% for row in av.unavailable %}<li><strong>{{ row.Analysis|plain }}</strong> <span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span> {{ row.Reason }}{% if row.Enable %} <span class="help inline-help">To enable: {{ row.Enable }}</span>{% endif %}</li>{% endfor %}</ul>
           </details>
         {% endif %}
-        {% if av.denominators %}
-          <details class="more">
-            <summary>Count definitions</summary>
-            <p class="help">Counts come from different processing stages, so they differ on purpose.</p>
-            <div class="scroll"><table class="counts"><thead><tr><th>Count</th><th>Value</th><th>What it counts</th></tr></thead>
-              <tbody>{% for row in av.denominators %}<tr><td>{{ row.label }}</td><td>{{ '{:,}'.format(row.value) }}</td><td>{{ row.definition }}</td></tr>{% endfor %}</tbody></table></div>
-          </details>
-        {% endif %}
-        <details class="more">
-          <summary>Analysis details</summary>
-          <h3>Summary</h3>
-          <ul class="key-metrics">{% for text in av.key_metrics %}<li>{{ text }}</li>{% endfor %}</ul>
-          {% if input_names %}
-            <h3>Files analyzed</h3>
-            <p>{% for key, name in input_names.items() %}<strong>{{ input_labels.get(key, key) }}:</strong> {{ name }}<br>{% endfor %}</p>
-          {% endif %}
-          {% if s.integration %}
-            <h3>How the sources were connected</h3>
-            <dl class="facts">{% for label, text in s.integration %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
-          {% endif %}
-          {% if s.analyses %}
-            <h3>Analyses in this run</h3>
-            <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Detail</th></tr></thead>
-              <tbody>{% for row in s.analyses %}<tr><td>{{ row.Analysis|plain }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td></tr>{% endfor %}</tbody></table></div>
-          {% endif %}
-        </details>
-        {% if c.secondary or c.tables %}
-          <details class="more">
-            <summary>Input completeness</summary>
-            {% for item in c.secondary %}{{ show_figure(item) }}{% endfor %}
-            {% for table in c.tables %}{{ show_table(table) }}{% endfor %}
-          </details>
-        {% endif %}
+        <p class="help methods-pointer no-print">Input files, provenance, count definitions, methods, and run details: <a href="#data-methods">Data and methods</a>.</p>
         {% if enrichment and not is_literature_example %}
           <div class="revisit-line no-print" id="revisit-enrichment"><strong>Find missing sample dates and locations</strong> <span class="help inline-help">Optional publication search; only date and distance results would change.</span>
             <form method="post" action="{{ url_for('literature_open') }}" class="inline-form"><input type="hidden" name="token" value="{{ enrichment.token }}"><button type="submit" class="secondary small">{% if enrichment_report %}Revisit publication review{% else %}Search publications{% endif %}</button></form></div>
@@ -661,10 +703,19 @@
       </section>
     {% endmacro %}
 
+    {# "Data and methods" (DESIGN D7, last part of the page): reports and downloads first, then what went into the
+       page. One level of disclosures. The section keeps the id "downloads" so earlier links still land here. #}
     {% macro downloads_category(c) %}
+      {% set av = dashboard.availability %}
+      {% set s = dashboard.overview %}
+      {% set sv = dashboard.surveillance %}
+      {% set overview = (dashboard.categories|selectattr('id', 'equalto', 'overview')|list or [none])[0] %}
       <section id="downloads" class="result-section downloads-bar" aria-labelledby="downloads-title">
-        <h2 id="downloads-title">Downloads</h2>
+        <h2 id="downloads-title">Data and methods</h2>
         <span id="provenance"></span>
+        <h3 class="first">Reports and downloads</h3>
+        {# The report, the workbook and the individual files are those of the detailed analysis (FIX_PLAN_2 F1). #}
+        {% if study and study.freshness.stale %}<p class="stale-note">From the detailed analysis of revision {{ study.freshness.analysis_revision }}; the overview at the top includes revision {{ study.revision }}.</p>{% endif %}
         {% if study %}<p class="retention-notice">These files are retained in the study and need a signed-in member; the links refresh when the study is reopened. Retained reports: <a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>.</p>{% else %}<p class="retention-notice"><strong>Download soon:</strong> results remain available for up to 10 minutes, sometimes less. Anyone with this results link can download them.</p>{% endif %}
         {% if dashboard.report_downloads %}
           <div class="download-actions no-print">
@@ -688,43 +739,103 @@
           </div>
         {% endif %}
         {% if dashboard.download_groups %}
-          <h3>Individual files</h3>
+          <h4>Individual files</h4>
           <div class="download-groups no-print">
             {% for title, names in dashboard.download_groups %}
-              <details class="more">
+              <details class="more" data-print="skip">
                 <summary>{{ title }} ({{ names|length }} file{{ '' if names|length == 1 else 's' }})</summary>
-                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}" title="{{ name }}">{{ name|file_label(dashboard.figure_titles) }}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(not shown on this page)</span>{% endif %}</li>{% endfor %}</ul>
+                <ul class="downloads">{% for name in names %}<li><a href="{{ url_for('result_download', download_id=download_id, filename=name) }}" title="{{ name }}">{{ name|file_label(dashboard.figure_titles) }}{% if study and name in ['surveillance_overview.csv', 'surveillance_overview.png'] %} of the detailed analysis of revision {{ study.freshness.analysis_revision }}{% endif %}</a>{% if name[:-4] in dashboard.availability.suppressed_figures %} <span class="help inline-help">(not shown on this page)</span>{% endif %}</li>{% endfor %}</ul>
               </details>
             {% endfor %}
           </div>
           <p class="print-only">CSV tables, PNG charts, the Excel workbook, and the PDF report can be downloaded from the results page.</p>
         {% endif %}
-        <details class="more" id="run-details"><summary>Run details</summary>
+
+        <div id="data-methods" class="methods">
+        <h3>Data, provenance, and methods</h3>
+        {% if study and study.freshness.run and study.freshness.run.input_manifest %}
+          <div id="input-files">{{ inputs_used(study.freshness.run.input_manifest, study.id) }}</div>
+        {% elif input_names %}
+          <details class="more" id="input-files">
+            <summary>Input files ({{ input_names|length }})</summary>
+            <p class="file-list">{% for key, name in input_names.items() %}<strong>{{ input_labels.get(key, 'Surveillance sample register' if key == 'register' else key|replace('_', ' ')|capitalize) }}:</strong> {{ name }}<br>{% endfor %}</p>
+          </details>
+        {% endif %}
+        {% if sv %}{{ provenance_block(sv) }}{{ register_checks(sv) }}{% endif %}
+        <details class="more" id="count-definitions">
+          <summary>Counts and their definitions</summary>
+          {% if sv and sv.metrics %}
+            <h4>{{ 'Records analyzed in the detailed analysis of revision ' ~ study.freshness.analysis_revision if study else 'Records analyzed in this run' }}</h4>
+            <div class="metric-row">{{ run_metric_cards(av) }}</div>
+          {% endif %}
+          <ul class="key-metrics">{% for text in av.key_metrics %}<li>{{ text }}</li>{% endfor %}</ul>
+          {% if av.denominators %}
+            <p class="help">Counts come from different processing stages, so they differ on purpose.</p>
+            <div class="scroll" role="region" aria-label="Table: count definitions" tabindex="0"><table class="counts"><thead><tr><th>Count</th><th>Value</th><th>What it counts</th></tr></thead>
+              <tbody>{% for row in av.denominators %}<tr><td>{{ row.label }}</td><td>{{ '{:,}'.format(row.value) }}</td><td>{{ row.definition }}</td></tr>{% endfor %}</tbody></table></div>
+          {% endif %}
+        </details>
+        {% if s.integration %}
+          <details class="more" id="source-linkage">
+            <summary>How the sources were connected</summary>
+            <dl class="facts">{% for label, text in s.integration %}<dt>{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+          </details>
+        {% endif %}
+        {% if s.analyses %}
+          <details class="more" id="analyses-run">
+            <summary>Analyses in this run ({{ s.analyses|length }})</summary>
+            <div class="scroll" role="region" aria-label="Table: analyses in this run" tabindex="0"><table><thead><tr><th>Analysis</th><th>Status</th><th>Detail</th></tr></thead>
+              <tbody>{% for row in s.analyses %}<tr><td>{{ row.Analysis|plain }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Detail }}</td></tr>{% endfor %}</tbody></table></div>
+          </details>
+        {% endif %}
+        {% if av.limitation_details %}
+          <details class="more" id="methods-limitations">
+            <summary>Methods and limitations</summary>
+            <ul class="notes">{% for text in av.limitation_details %}<li>{{ text }}</li>{% endfor %}</ul>
+          </details>
+        {% endif %}
+        {% if overview and (overview.secondary or overview.tables) %}
+          <details class="more" id="input-completeness" data-print="skip">
+            <summary>Input completeness</summary>
+            {% for item in overview.secondary %}{{ show_figure(item, nested=True) }}{% endfor %}
+            {% for table in overview.tables %}{{ show_table(table, level=4) }}{% endfor %}
+          </details>
+        {% endif %}
+        {% if notice %}
+          <details class="more" id="comparison-notes">
+            <summary>Notes from the sequence comparison</summary>
+            <p class="note" style="white-space:pre-wrap">{{ plain_setup(notice) }}</p>
+          </details>
+        {% endif %}
+        <details class="more" id="run-details" data-print="skip"><summary>Run details and parameters</summary>
           {% if analysis_plan %}
             <h4>Selected at review</h4>
-            <div class="scroll"><table><thead><tr><th>Analysis</th><th>Prediction</th><th>Reason</th></tr></thead>
+            <div class="scroll" role="region" aria-label="Table: analyses selected at review" tabindex="0"><table><thead><tr><th>Analysis</th><th>Prediction</th><th>Reason</th></tr></thead>
               <tbody>{% for row in analysis_plan %}<tr><td>{{ row.Analysis }}</td><td>{{ row.Status }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
           {% endif %}
           {% if dashboard.readiness %}
             <h4>Supported by the data (before the run)</h4>
-            <div class="scroll"><table><thead><tr><th>Analysis</th><th>Status</th><th>Why</th></tr></thead>
+            <div class="scroll" role="region" aria-label="Table: analyses supported by the data" tabindex="0"><table><thead><tr><th>Analysis</th><th>Status</th><th>Why</th></tr></thead>
               <tbody>{% for row in dashboard.readiness %}<tr><td>{{ row.Analysis }}</td><td><span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span></td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
           {% endif %}
-          {% if dashboard.analysis_plan %}<h4>Executed: pipeline stages in order</h4>{{ show_table(dashboard.analysis_plan) }}{% endif %}
-          {% if dashboard.import_provenance %}<h4>How each file was read</h4>{{ show_table(dashboard.import_provenance) }}{% endif %}
-          {% if dashboard.matching %}<h4>Sample metadata matching</h4>{{ show_table(dashboard.matching) }}{% endif %}
-          {% if dashboard.provenance %}{{ show_table(dashboard.provenance) }}{% endif %}
+          {% if dashboard.analysis_plan %}<h4>Executed: pipeline stages in order</h4>{{ show_table(dashboard.analysis_plan, level=5) }}{% endif %}
+          {% if dashboard.import_provenance %}<h4>How each file was read</h4>{{ show_table(dashboard.import_provenance, level=5) }}{% endif %}
+          {% if dashboard.matching %}<h4>Sample metadata matching</h4>{{ show_table(dashboard.matching, level=5) }}{% endif %}
+          {% if dashboard.provenance %}{{ show_table(dashboard.provenance, level=4) }}{% endif %}
           <h4>Data handling</h4>
-          <p class="help">Uploaded files were deleted when the analysis ran (uploads are otherwise kept for at most 30 minutes). Results are held in server memory only; a newer analysis can remove them before 10 minutes.</p>
+          {% if study %}<p class="help">The files of this analysis and its results are retained with the study. Nothing is deleted automatically; the History page lists every import, analysis, and report.</p>
+          {% else %}<p class="help">Uploaded files were deleted when the analysis ran (uploads are otherwise kept for at most 30 minutes). Results are held in server memory only; a newer analysis can remove them before 10 minutes.</p>{% endif %}
         </details>
-        <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a> · <a href="{{ url_for('index') }}">Start a new analysis</a></p>
+        <p class="print-only" id="print-note">This print leaves out bulk detail: the chart reading guides ("About this chart"), additional figures, table rows beyond the first screenful, the lists of individual files, and the run details. All of it is on the results page and in the downloads.</p>
+        </div>
+        <p class="back-top no-print"><a href="#overview">↑ Back to results overview</a> · {% if study %}<a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>{% else %}<a href="{{ url_for('index') }}">Start a new analysis</a>{% endif %}</p>
       </section>
     {% endmacro %}
 
     {% macro longitudinal_panel(l) %}
       <div class="longitudinal-panel" id="longitudinal">
         <h3>Longitudinal Monitoring <span class="badge limited">Not a validated early-warning system</span></h3>
-        <div class="metric-row" aria-label="Longitudinal monitoring counts">
+        <div class="metric-row" role="group" aria-label="Longitudinal monitoring counts">
           {% if l.pooled %}
             <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.mutations) }}</span><span class="metric-label">pooled mutations with repeated observations</span></div>
             <div class="metric"><span class="metric-value">{{ '{:,}'.format(l.pooled.fitted) }}</span><span class="metric-label">modeled (eligible)</span><span class="metric-detail">{{ l.pooled.sites }} sampling site(s)</span></div>
@@ -736,7 +847,7 @@
           {% endif %}
         </div>
         <p class="help">{% if l.pooled %}{{ l.estimands.pooled }}{% endif %}{% if l.individual %} {{ l.estimands.individual }}{% endif %}</p>
-        {% if interactive_figures.get('longitudinal') %}<div class="ichart ichart-longitudinal no-print" data-chart="longitudinal" data-results="{{ download_id }}" data-title="Changes over time" hidden></div>{% endif %}
+        {% if interactive_figures.get('longitudinal') %}<div class="ichart ichart-longitudinal no-print" data-chart="longitudinal" data-results="{{ download_id }}" data-title="Changes over time"{% if simulated_run(download_id) %} data-simulated="yes"{% endif %} hidden></div>{% endif %}
         <div class="static-figure">
         {% if l.selector %}
           <div class="selector-row no-print">
@@ -749,11 +860,12 @@
             {% for item in l.selector %}<div class="longitudinal-figure" data-figure="{{ item.figure }}"{% if not loop.first %} hidden{% endif %}>{{ show_figure(item.view) }}</div>{% endfor %}
           </div>
           <p class="help">Charts for the {{ l.selector|length }} modeled mutation(s) with the most repeated observations, not the largest changes.</p>
+          {% if l.selector|length > 1 %}<p class="note print-only">Printed: the chart of {{ l.selector[0].label }}; the charts of the other {{ l.selector|length - 1 }} modeled mutation(s) are on the results page.</p>{% endif %}
         {% endif %}
         {% if l.estimates %}{{ show_figure(l.estimates) }}{% endif %}
         </div>
         {% if not l.selector and not l.estimates %}<p class="statement">No mutation met the model eligibility rules; only descriptive changes are shown below.</p>{% endif %}
-        {% if l.table %}<details class="more"><summary>Modeled mutations ({{ l.table.total }})</summary>{{ show_table(l.table) }}</details>{% endif %}
+        {% if l.table %}<details class="more" data-print="skip"><summary>Modeled mutations ({{ l.table.total }})</summary>{{ show_table(l.table) }}</details>{% endif %}
         {% if l.reasons %}
           <details class="more">
             <summary>Why other mutations were not modeled</summary>
@@ -774,6 +886,8 @@
     {% macro render_category(c) %}
       <section id="{{ c.id }}" class="result-section" aria-labelledby="{{ c.id }}-title">
         <h2 id="{{ c.id }}-title">{{ c.title }}</h2>
+        {# A stale detailed analysis says so beside each of its sections (a reader may jump straight to one). #}
+        {% if study and study.freshness.stale %}<p class="stale-note">From the detailed analysis of revision {{ study.freshness.analysis_revision }}; the overview at the top includes revision {{ study.revision }}.</p>{% endif %}
         {% if c.purpose %}<p class="purpose">{{ c.purpose }}</p>{% endif %}
         {% for text in c.statements %}<p class="statement">{{ text }}</p>{% endfor %}
         {% if c.id == 'temporal' and c.longitudinal %}{{ longitudinal_panel(c.longitudinal) }}{% if c.primary or c.stats %}<h3>Descriptive trends and sampling</h3>{% endif %}{% endif %}
@@ -801,15 +915,33 @@
           </details>
         {% endif %}
         {% if c.id == 'advanced' and c.grouping %}{{ grouping_panel(c.grouping) }}{% endif %}
-        {% if c.secondary %}
-          <details class="more">
-            <summary>Additional figures ({{ c.secondary|length }})</summary>
-            {% for item in c.secondary %}{{ show_figure(item) }}{% endfor %}
+        {# The overview's own charts are shown once, at the top: a results page saved by an earlier version still
+           lists them here, so they are left out by name. #}
+        {% set secondary = c.secondary|rejectattr('name', 'in', ['surveillance_overview', 'overview_outcomes', 'overview_genotype_time'])|list %}
+        {% if secondary %}
+          <details class="more" data-print="skip">
+            <summary>Additional figures ({{ secondary|length }})</summary>
+            {% for item in secondary %}{{ show_figure(item, nested=True) }}{% endfor %}
           </details>
         {% endif %}
         {{ category_tail(c) }}
       </section>
     {% endmacro %}
+
+    {% if study and not dashboard and study.overview %}
+      {# A study without a detailed analysis (for example register records only): the overview, one statement of
+         what the detailed analysis needs, and the same closing "Data and methods" block. No empty sections. #}
+      <section id="overview" class="result-section overview" aria-labelledby="sv-title">
+        {{ surveillance_overview(study.overview, none, study.figure_views or {}, study.overview_links, study_page=True, details=False) }}
+        <p class="statement" id="study-next-step">{% if study.restore_failed %}The detailed analyses are not shown: {% if study.can_upload %}running the detailed analysis for revision {{ study.revision }} {{ 'shows them' if study.freshness.stale else 'again rebuilds them' }}.{% elif study.archived %}the study is archived, so it cannot be run again.{% else %}an uploader or owner of the study can run the detailed analysis {{ 'of revision ' ~ study.revision ~ ' to show them' if study.freshness.stale else 'again to rebuild them' }}.{% endif %}
+          {%- elif study.can_analyze %}The detailed analyses appear here after a detailed analysis has run for this study.{% else %}{{ study.needs_inputs }}{% endif %}</p>
+      </section>
+      <section id="data-methods" class="result-section downloads-bar" aria-labelledby="data-methods-title">
+        <h2 id="data-methods-title">Data and methods</h2>
+        {{ provenance_block(study.overview, retained='not_shown' if study.restore_failed else none) }}{{ register_checks(study.overview) }}
+        <p class="help history-link">Imports, earlier revisions, retained reports, and members: <a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>.</p>
+      </section>
+    {% endif %}
 
     {% if analysis_complete or dashboard %}
       {% if is_synthetic_example and not is_literature_example %}
@@ -835,6 +967,12 @@
           <p>Every site, specimen, date, and read count is invented (seed 20261126); the true trends are in examples/longitudinal/make_longitudinal_example.py.</p>
         </section>
       {% endif %}
+      {% if synthetic_source and not study and not (is_synthetic_example or is_integrated_example or is_longitudinal_example or is_literature_example) %}
+        <section class="synthetic-note compact-note">
+          <h2>SYNTHETIC example data</h2>
+          <p>These files are simulated records for demonstration; none of it is real surveillance data.</p>
+        </section>
+      {% endif %}
       {% if is_literature_example %}
         <section class="synthetic-note">
           <h2>SYNTHETIC literature-enrichment example</h2>
@@ -848,7 +986,8 @@
           <span class="nav-label">On this page</span>
           {% for c in dashboard.categories %}
             {% if c.id == 'downloads' and (enrichment_report or (enrichment and is_literature_example)) %}<a href="#{{ 'enrichment-report' if enrichment_report else 'literature' }}">Supporting evidence</a>{% endif %}
-            <a href="#{{ c.id }}">{{ c.nav }}</a>
+            {# The last section is named here, so a results page saved by an earlier version shows the same label. #}
+            <a href="#{{ c.id }}">{{ 'Data and methods' if c.id == 'downloads' else c.nav }}</a>
           {% endfor %}
         </nav>
         <div class="results-main">
@@ -891,15 +1030,19 @@
       {% include "_literature.html" %}
     {% endif %}
 
-    {% include "_how_it_works.html" %}{# the explanation follows the main content on every page #}
+    {# The explanation and the service checks of the one-off workflow; a saved-study page has neither. #}
+    {% if not study %}
+    {% include "_how_it_works.html" %}
     {% include "_status.html" %}
+    {% endif %}
   </main>
+  {% include "_print_disclosures.html" %}
   <div id="working" role="status" aria-live="polite" hidden>
     <span class="spinner" aria-hidden="true"></span>
     <div>
       <p><strong id="working-text">Working…</strong> <span id="working-clock"></span></p>
       <p id="working-stage" hidden></p>
-      <p class="working-help">Keep this page open. Stages come from the server; there is no percentage. If an error page appears, go back: uploads stay on the server for 30 minutes.</p>
+      <p class="working-help">Keep this page open. Stages come from the server; there is no percentage. {% if study %}If an error page appears, open the study page again: the study keeps its files.{% else %}If an error page appears, go back: uploads stay on the server for 30 minutes.{% endif %}</p>
     </div>
   </div>
   <script nonce="{{ csp_nonce }}">
@@ -920,6 +1063,10 @@
       button.addEventListener("click", function () {
         var source = document.getElementById(button.dataset.copyTarget);
         var text = source ? source.textContent.trim() : "";
+        // With the register cards the sentence sits in a closed disclosure: open it, so the reader sees what
+        // was copied (and so the text can be selected when the browser refuses the clipboard).
+        var box = source && source.closest ? source.closest("details") : null;
+        if (box) { box.open = true; }
         function selected() {
           var range = document.createRange();
           range.selectNodeContents(source);
@@ -934,6 +1081,21 @@
           selected();
         }
       });
+    })();
+    // A link to a disclosure, or to something inside one (input files, definitions, methods), opens it first.
+    (function () {
+      function openTarget() {
+        var id = window.location.hash.slice(1);
+        try { id = decodeURIComponent(id); } catch (error) { /* keep the text as written */ }
+        var target = id ? document.getElementById(id) : null;
+        var opened = false;
+        for (var node = target; node; node = node.parentElement) {
+          if (node.tagName === "DETAILS" && !node.open) { node.open = true; opened = true; }
+        }
+        if (opened) { target.scrollIntoView({block: "start"}); }
+      }
+      window.addEventListener("hashchange", openTarget);
+      openTarget();
     })();
     // Publication review: approve every verified proposal (a listener, so no inline handler is needed).
     (function () {
@@ -1039,15 +1201,21 @@
       if (jumpBar && window.IntersectionObserver) {
         var links = {};
         jumpBar.querySelectorAll("a[href^='#']").forEach(function (link) { links[link.getAttribute("href").slice(1)] = link; });
+        var activate = function (id) {
+          Object.keys(links).forEach(function (key) { links[key].classList.remove("active"); });
+          links[id].classList.add("active");
+        };
         var observer = new IntersectionObserver(function (entries) {
           entries.forEach(function (entry) {
-            if (entry.isIntersecting && links[entry.target.id]) {
-              Object.keys(links).forEach(function (key) { links[key].classList.remove("active"); });
-              links[entry.target.id].classList.add("active");
-            }
+            if (entry.isIntersecting && links[entry.target.id]) { activate(entry.target.id); }
           });
         }, {rootMargin: "-15% 0px -75% 0px"});
         Object.keys(links).forEach(function (key) { var target = document.getElementById(key); if (target) { observer.observe(target); } });
+        // At the top of the page the first section is the one being read (the band above may not reach it yet).
+        var first = Object.keys(links)[0];
+        var atTop = function () { if (first && window.scrollY < 40) { activate(first); } };
+        window.addEventListener("scroll", atTop, {passive: true});
+        atTop();
       }
       var outcome = document.getElementById("review-outcome");
       if (outcome && !window.location.hash) {

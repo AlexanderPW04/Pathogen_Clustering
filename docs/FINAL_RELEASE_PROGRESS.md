@@ -96,7 +96,8 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   details"; removed repeated text and rows for evidence that was not uploaded. Presentation only: no
   calculation, threshold, or export column changed. Details: docs/WORDING_CLEANUP_REPORT.md.
 - Visible prose on the results pages fell 23–38% (36–38% on the Fontenele pages; up to 61% in the densest
-  sections). Suite: 878 tests OK, 1 skipped (optional NCBI files). Not committed, pushed, or deployed.
+  sections). Suite: 878 tests OK, 1 skipped (optional NCBI files). Later committed as `045c403` (corrected
+  2026-12-03; the local remote-tracking refs show it on `origin/main` and other remote branches).
 
 ## Usability and performance pass (2026-11-30, branch feat/usability-performance)
 
@@ -106,7 +107,8 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   that will run. Charts: result-first trend takeaways; numbers and method under About this chart. Downloads:
   two main actions, one exclusion notice, Individual files, Run details; export and run stages shown.
 - Measured locally (Fontenele mmc2 + FASTA + GenBank): run 22.9 → 19.3 s, peak memory 404 → 410 MB, every CSV
-  download byte-identical. Details: docs/USABILITY_PERFORMANCE_REPORT.md. Not committed, pushed, or deployed.
+  download byte-identical. Details: docs/USABILITY_PERFORMANCE_REPORT.md. Later committed as `a273c8a` (corrected
+  2026-12-03; the local remote-tracking refs show it on `origin/main` and other remote branches).
 
 ## Interactive results charts (2026-11-30, branch feat/interactive-charts)
 
@@ -121,9 +123,10 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
 - Verified: chart data equals the downloaded tables (all 1,057 Fontenele model rows, 0 mismatches), the
   re-run without restrictions reproduces the original results exactly, browser checks on desktop and at 375 px.
   Fontenele locally: chart data 0.53 s and 1.7 MB compressed per result; charts draw in 37–424 ms; interactions
-  9–515 ms. Details: docs/INTERACTIVE_CHARTS_REPORT.md. Not committed, pushed, or deployed.
+  9–515 ms. Details: docs/INTERACTIVE_CHARTS_REPORT.md. Later committed as `6b421d0` (corrected 2026-12-03; on
+  the remote branches `graph_update` and `Nextstrain`, not on `main`).
 
-## Surveillance overview (2026-12-02, branch feat/surveillance-overview)
+## Surveillance overview (2026-12-02, branch feat/surveillance-overview; committed as `108a410`)
 
 - The Overview section now starts with a results header (data source, scope, register snapshot, analysis time,
   share actions) and a surveillance overview built from an optional surveillance sample register (one row per
@@ -133,9 +136,10 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   existing counts stay primary and no laboratory metric is shown.
 - Verified with the input contract's synthetic register (8 / 6 / 4, recovery 66.7%, A 50%, B 25%, unassigned 25%,
   coverage 75%) and the bundled synthetic example; new tests in tests/test_surveillance_overview.py. Details:
-  docs/SURVEILLANCE_OVERVIEW.md. Not committed, pushed, or deployed.
+  docs/SURVEILLANCE_OVERVIEW.md (rewritten 2026-12-03 for the current behavior). Later committed as `108a410`
+  (corrected 2026-12-03; on the remote branch `Nextstrain`, not on `main`; not deployed).
 
-## Persistent studies (2026-12-02, branch feat/surveillance-overview)
+## Persistent studies (2026-12-02, branch feat/surveillance-overview; committed as `108a410`)
 
 - Scope correction: retained studies with cumulative batch imports. SQLAlchemy + Alembic models and migration,
   SQLite locally (PostgreSQL for a deployment), a checksummed local artifact store, Flask-Login accounts with
@@ -145,5 +149,37 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   study header with freshness on the existing results page.
 - Verified locally: tests/test_studies.py (18 tests: Batch A 8/6/4 -> Batch B 10/8/6, 75%, A3/B2/U1; repeats no-op;
   restart and cache expiry; historical report unchanged; atomic and concurrent commits; access; backup/restore;
-  failed newer analysis). Production persistence is not configured (studies stay off on Render until it is). Not
-  committed, pushed, or deployed. Details: docs/PERSISTENT_STUDIES.md.
+  failed newer analysis). Production persistence is not configured (studies stay off on Render until it is).
+  Later committed as `108a410` (corrected 2026-12-03; on the remote branch `Nextstrain`, not on `main`; not
+  deployed). Details: docs/PERSISTENT_STUDIES.md (rewritten 2026-12-03).
+
+## Surveillance continuity (2026-12-03, branch feat/surveillance-continuity, working tree on top of `108a410`)
+
+- What changed (four workstreams plus a test and documentation pass; nothing committed, pushed, merged, or
+  deployed):
+  - Register: aliases and previewed column mapping in the one-off review, the study batch preview ("Apply
+    mapping"), and the command line (`--map FIELD=HEADER`); early-stage registers; a declared register is one
+    whatever its headers; Excel date cells at midnight read as dates.
+  - Overview model: scope selection with excluded counts by reason, typing contexts per scheme and version,
+    declared study context, typing outside the composition, the provenance block in every export, a compact
+    overview PDF shared by one-off runs and studies, chart grouping (top 8, Other, Unassigned) with stable colors.
+  - Saved studies: record-level corrections and replacements of scientific files with a reference rule and an
+    inputs manifest per analysis (earlier reports byte-identical); identity rules across source systems
+    (`ID (source)`); a settings page (context, per-study Nextstrain link with an optional supplied ID list,
+    on-only simulated label, retention days); overview filters with on-demand filtered exports; gzip files in
+    batches; a read-only `manage_studies.py retention-report`; migration `0002_input_corrections`.
+  - Results page: header, primary numbers, two panels, one full-width time panel, three findings, detailed
+    analyses, "Data and methods" last; fluid width up to 1680 px; labeled scroll regions; disclosures print open.
+- Tests: whole suite `Ran 1187 tests in 1572.199s / OK (skipped=1)` (baseline before the workstreams: 957). New
+  modules: `test_register_mapping`, `test_overview_scope`, `test_study_corrections`, `test_study_retention`,
+  `test_results_layout`, `test_study_integration`, `test_generality`.
+- Browser: headless Chrome only, widths 320, 360, 768, 1280, 1440, 1920 px, no page-level horizontal scrolling on
+  the main page cases; Letter and A4 PDFs of representative pages. 200%/400% zoom not checked separately; printed
+  pages keep blank areas at some section ends.
+- Not verified: PostgreSQL, any object store, durable storage on the hosted service (not configured; saved
+  studies stay off there until a database, a persistent file folder, and a fixed secret key are set), any real
+  laboratory register. Only manual batches and the command line bring data into a study; there is no live feed
+  and no Nextstrain synchronization.
+- Documentation: `README.md`, `docs/SURVEILLANCE_OVERVIEW.md`, `docs/PERSISTENT_STUDIES.md`, new
+  `docs/SURVEILLANCE_CAPABILITIES.md` (inputs → outputs → fallbacks, declined items), `PROJECT_HANDOFF.md` top
+  section, `studies.example.env`, the file list in `CLAUDE.md`.

@@ -89,7 +89,8 @@ export async function mount(container, context) {
   const estimateScope = el("p", { className: "ichart-scope" });
   const estimateBlock = el("div", { className: "ichart-block" }, [el("h4", { text: "Estimated change per mutation" }),
     el("p", { className: "help", text: "Click a mutation to open its time course." }), estimateBar, estimateScope,
-    el("div", { className: "ichart-scroll" }, estimatePlot)]);
+    el("div", { className: "ichart-scroll", role: "region", tabindex: "0",
+                "aria-label": "Estimated change per mutation (scrolls)" }, estimatePlot)]);
 
   container.replaceChildren(topBar, versionNote, summary, el("div", { className: "ichart-grid" }, [courseBlock, estimateBlock]));
   const courseExports = exportsAndTable(courseBlock, coursePlot, courseView);

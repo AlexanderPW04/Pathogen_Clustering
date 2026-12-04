@@ -97,7 +97,8 @@ def one_at_a_time(function):
             INSPECTION_LOCK.release()
     return guarded
 from genomics.metadata_readiness import metadata_readiness
-from genomics.surveillance_register import looks_like_register, parse_register, squash as register_squash
+from genomics.surveillance_register import (COLUMNS as REGISTER_COLUMNS, OUTCOME_COLUMNS, has_register_keys,
+                                            looks_like_register, map_register, mapping_problems, parse_register)
 from geocode_locations import is_state_only_location
 from genomics.file_formats import (
     ALIGNMENT_KIND,
@@ -389,13 +390,7 @@ def inspect_table(path, info, sheet=None, header_row=None, sample_from_filename=
 
     if looks_like_register(table.columns):
         # One row per biological specimen with laboratory outcomes; never read as sample metadata.
-        info["format"] = REGISTER_FORMAT
-        info["candidates"] = ["register"]
-        key = next(column for column in table.columns if register_squash(column) == register_squash("Specimen_ID"))
-        info["ids"] = column_values(table, key)
-        info["notes"].append("Recognized a surveillance sample register (Specimen_ID, Sample_Kind, and laboratory "
-                             "outcome columns). It adds specimen accounting to the overview and is checked in "
-                             "this review.")
+        recognize_register(info, table)
         return
 
     info["format"] = STANDARD_TABLE_FORMAT
@@ -473,6 +468,12 @@ def inspect_table(path, info, sheet=None, header_row=None, sample_from_filename=
             "This table has variant positions but no sample column. If the file holds the results of one "
             "sample, tick 'Use the file name as the sample ID' under 'How to read this file' and press "
             f"Update review (the sample would be '{file_stem(info['name'])}').")
+        info["unrecognized"] = info["problems"][-1]
+        return
+    if not candidates and has_register_keys(table.columns):
+        # No other role fits and the two key columns are there (by name or documented alias): a register before
+        # any outcome is recorded, or one whose headers are documented aliases.
+        recognize_register(info, table)
         return
     if not candidates:
         reason = explain_snv_columns(table.columns) if looks_like_variants(table.columns) else None
@@ -480,6 +481,36 @@ def inspect_table(path, info, sheet=None, header_row=None, sample_from_filename=
             reason += " If this is a paper's supplement, another table may hold the per-sample values."
         info["problems"].append(reason or "The columns do not match any supported table. Required columns "
                                           "depend on the file: see the file guides on the upload page.")
+        info["unrecognized"] = info["problems"][-1]  # not shown when the user says the file is the register
+
+
+def recognize_register(info, table):
+    """Mark an inspected table as a surveillance sample register (its columns are mapped in the review).
+
+    The note says what was found: "early-stage" only when neither outcome column is there under any accepted
+    header, so a complete register with alias headers is not described as lacking them.
+    """
+
+    info["format"] = REGISTER_FORMAT
+    info["candidates"] = ["register"]
+    matches, _ = map_register(table.columns)
+    found = {match["field"] for match in matches if match["status"] != "missing"}
+    key = next((match["column"] for match in matches if match["field"] == "Specimen_ID" and match["column"]), None)
+    info["ids"] = column_values(table, key) if key else []
+    if found & set(OUTCOME_COLUMNS):
+        info["notes"].append("Recognized a surveillance sample register (Specimen_ID, Sample_Kind, and laboratory "
+                             "outcome columns). It adds specimen accounting to the overview and is checked in "
+                             "this review.")
+    else:
+        info["notes"].append("Recognized an early-stage surveillance sample register: specimen IDs and kinds "
+                             "without a Sequenced or Genome_QC_Status column. Specimens are counted as registered; "
+                             "the sequenced, usable-genome, and recovery numbers need those columns.")
+
+
+def declared_register(role, info):
+    """A table the user says is the register is read as one whatever its headers (mapped in the review)."""
+
+    return role == "register" and info["kind"] in {TABLE_KIND, EXCEL_KIND}
 
 
 def count_variants(table, columns):
@@ -615,6 +646,16 @@ def apply_declared_role(info, role):
         info["role_status"] = "declared"
         info["role_evidence"] = f"Uploaded as '{label}'; the content fits this role."
         return info
+    if declared_register(role, info):
+        # Laboratory exports use their own headers: the register field decides the role, and the review
+        # asks which column holds each field.
+        info["suggested_role"] = role
+        info["role_status"] = "declared"
+        also = ", ".join(ROLE_LABELS[name] for name in info["candidates"])
+        info["role_evidence"] = (f"Uploaded as '{label}', so it is read as the register whatever its headers: check "
+                                 "or choose its columns under 'Columns used' below."
+                                 + (f" (Its content also fits: {also}.)" if also else ""))
+        return info
     detected = ", ".join(ROLE_LABELS[name] for name in info["candidates"]) or "none of the supported roles"
     info["suggested_role"] = None
     info["role_status"] = "conflict"
@@ -719,8 +760,15 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
             continue
         if role == "ignore":
             continue
-        if role not in info["candidates"] and not (role in FASTA_ROLES and info["kind"] == FASTA_KIND):
+        fits = (role in info["candidates"] or (role in FASTA_ROLES and info["kind"] == FASTA_KIND)
+                or declared_register(role, info))
+        if not fits:
             entry["problems"].append(f"The content does not fit the role '{ROLE_LABELS[role]}'.")
+        if declared_register(role, info):  # "not recognized" does not apply to a file declared as the register
+            entry["info_problems"] = [problem for problem in info["problems"] if problem != info.get("unrecognized")]
+            if role != info.get("suggested_role"):  # chosen in this review: say so instead of "no role matched"
+                entry["role_evidence"] = ("You chose to read this file as the surveillance sample register: check or "
+                                          "choose its columns under 'Columns used' below.")
         review["by_role"].setdefault(role, []).append(entry)
         if role in TABLE_ROLES and info["kind"] in {TABLE_KIND, EXCEL_KIND} and not native_format(info):
             file_options = options.get("files", {}).get(index, {})
@@ -770,7 +818,7 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
     for entry in review["files"]:
         for problem in entry["problems"]:
             review["problems"].append(f"{entry['info']['name']}: {problem}")
-        for problem in entry["info"]["problems"]:
+        for problem in entry.get("info_problems", entry["info"]["problems"]):
             if not entry["info"]["refused"] and entry["role"] not in {None, "ignore"}:
                 review["problems"].append(f"{entry['info']['name']}: {problem}")
 
@@ -781,7 +829,7 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
                 "code. Their amino-acid consequences will be reported as not predicted unless you choose the "
                 "organism's genetic code under Advanced settings ('Genetic code for coding regions that state "
                 "none'). The standard code is never assumed.")
-    register_review(review, staged)
+    register_review(review, staged, choices)
     individual_review(review, options)
     pooled_review(review, options.get("date_order", "auto"))
     compatibility_review(review)
@@ -798,11 +846,13 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
     return review
 
 
-def register_review(review, staged):
+def register_review(review, staged, choices=None):
     """Check an optional surveillance sample register now, so problems are fixed before the run.
 
     The register is validated on its own (genomics.surveillance_register); it never passes through the
-    individual FASTA-metadata validator and changes no scientific input.
+    individual FASTA-metadata validator and changes no scientific input. Its headers are matched by name,
+    then by documented alias, then by the user's choices (`choices` = {file index: {field: column}}); the
+    result is kept as the entry's `matches`, so the review shows it and the run uses exactly this reading.
     """
 
     entries = review["by_role"].get("register", [])
@@ -811,19 +861,34 @@ def register_review(review, staged):
     entry = entries[0]
     name = entry["info"]["name"]
     try:
-        parsed = parse_register(read_raw_table(staged[entry["index"]], entry["info"]), name)
+        table = read_raw_table(staged[entry["index"]], entry["info"])
+        matches, unused = map_register(table.columns, (choices or {}).get(entry["index"], {}))
+        parsed = parse_register(table, name, mapping=matches)
     except Exception as error:  # an unreadable register is a review problem, not a crash
         review["problems"].append(f"{name}: the surveillance sample register could not be read ({error}).")
         return
-    entry["register"] = parsed
+    entry.update(matches=matches, unused_columns=unused, register_columns=[str(column) for column in table.columns],
+                 register=parsed)
     review["register"] = parsed
-    for problem in parsed["problems"]:
+    review["mappings"][entry["index"]] = matches
+    # While a column choice is missing only that is asked for; the rows are checked once the columns are known.
+    waiting = mapping_problems(matches)
+    entry["mapping_needed"] = bool(waiting)
+    for problem in waiting or parsed["problems"]:
         review["problems"].append(f"{name} (surveillance sample register): {problem}")
     for warning in parsed["warnings"] + parsed["notes"]:
         review["warnings"].append(f"{name} (surveillance sample register): {warning}")
     if not any(role in review["by_role"] for role in ("fasta", "snv", "reference")):
-        review["problems"].append("The surveillance sample register is used together with individual sequences or "
-                                  "pooled variant files; add those files, or the register alone cannot be analyzed.")
+        review["register_only"] = True
+        # Saved studies are named only on a server where they are switched on (options["studies_enabled"], app.py).
+        if review["options"].get("studies_enabled"):
+            review["problems"].append("A sample register cannot be analyzed on its own here. Add individual "
+                                      "sequences or pooled variant files for a one-off analysis, or keep the "
+                                      "specimen records in a saved study.")
+        else:
+            review["problems"].append("The surveillance sample register is used together with individual sequences "
+                                      "or pooled variant files; add those files, or the register alone cannot be "
+                                      "analyzed.")
 
 
 def pooled_validation_review(review, staged, options):
@@ -1394,10 +1459,15 @@ def analysis_plan(review, options):
                     if "signatures" in roles else "No profile table"))
     if "register" in roles:
         parsed = review.get("register") or {}
-        plan.append(row("Surveillance overview from the sample register", parsed.get("table") is not None,
-                        "A valid surveillance sample register (one row per specimen)",
-                        f"{len(parsed['table']):,} registered specimen(s)" if parsed.get("table") is not None
-                        else "Fix the register problems listed above"))
+        valid = parsed.get("table") is not None
+        analyzable = has_fasta or has_snv or has_reference  # a register alone is not a one-off analysis
+        plan.append(row("Surveillance overview from the sample register", valid and analyzable,
+                        "A valid surveillance sample register with sequences or pooled variant files",
+                        f"{len(parsed['table']):,} registered specimen(s)" if valid and analyzable else
+                        "Needs individual sequences or pooled variant files"
+                        + (" (a register alone is kept in a saved study)"
+                           if (review.get("options") or {}).get("studies_enabled") else "")
+                        if valid else "Fix the register problems listed above"))
     return plan
 
 
@@ -1597,9 +1667,11 @@ def prepare_inputs(staged, review, folder, options=None):
             derived.to_csv(paths["pooled_metadata"], index=False)
             names["pooled_metadata"] = "Coordinates from the variant table columns"
     if "register" in roles and (review.get("register") or {}).get("table") is not None:
+        # The register as the review read it (mapped columns, standard names): the run uses the review's
+        # parsed register, and this copy gives the same specimens if it is ever read again.
         entry = roles["register"][0]
         paths["register"] = folder / "surveillance_register.csv"
-        read_raw_table(staged[entry["index"]], entry["info"]).to_csv(paths["register"], index=False)
+        review["register"]["table"][REGISTER_COLUMNS].to_csv(paths["register"], index=False)
         names["register"] = entry["info"]["name"]
     names["_provenance"] = import_provenance(review)
     return paths, names
@@ -1660,6 +1732,22 @@ def prepared_pooled_metadata(review, entry, options):
     return table
 
 
+REGISTER_LAYOUT = "Surveillance sample register: one row per specimen"
+
+
+def layout_label(info, role):
+    """The "Layout" a person reads for a file (display only; every decision reads info["layout"] itself).
+
+    A table's layout defaults to the long variant layout before anything is detected, so that label is shown only
+    for a pooled variant table; a register says what it is, and other files show their format.
+    """
+
+    layout = info.get("layout")
+    if layout == LONG_LAYOUT and role != "snv":
+        return REGISTER_LAYOUT if role == "register" else info.get("format") or info["kind"]
+    return layout or info.get("format") or info["kind"]
+
+
 def import_provenance(review):
     """One row per file decision: layout, worksheet, header row, field columns, and transformations."""
 
@@ -1668,7 +1756,7 @@ def import_provenance(review):
         info, role = entry["info"], entry["role"]
         if info["refused"] or role in {None, "ignore"}:
             continue
-        name, layout = info["name"], info.get("layout") or info.get("format") or info["kind"]
+        name, layout = info["name"], layout_label(info, role)
 
         def add(item, source, transformation="", decided="Detected"):
             rows.append({"File": name, "Role": ROLE_LABELS.get(role, role), "Layout": layout, "Item": item,
@@ -1714,6 +1802,8 @@ def import_provenance(review):
                     add(match["field"], f"column '{base_columns[match['field']]}'", "recognized name", "Detected")
             elif not (match["field"] == "Sample_ID" and info.get("sample_from_filename")):
                 add(match["field"], f"column '{match['column']}'", match["evidence"], decided)
+        for column in entry.get("unused_columns", []):  # register columns that no field reads
+            add("Column not used", f"column '{column}'", "no register field reads this column")
         for field, text in entry.get("interpretation", []):
             add(field, "Option on the review page", text, "User")
         definition = entry.get("options", {}).get("depth_definition")

@@ -26,7 +26,8 @@ CATEGORIES = {
     "quality": ("Sequencing Evidence", "Read depth, quality control, and how precisely each frequency is known."),
     "advanced": ("Advanced Analysis",
                  "Population structure and experimental methods; these results depend strongly on the method."),
-    "downloads": ("Downloads", ""),
+    # The last section: reports and downloads first, then input files, provenance, definitions and methods.
+    "downloads": ("Data and methods", ""),
 }
 ORDER = {
     "pooled": ["overview", "variation", "temporal", "quality", "advanced", "downloads"],
@@ -50,7 +51,7 @@ GROUP_TITLES = {"downloads": "Analysis record, input mapping, and provenance"}
 
 NAV_LABELS = {"overview": "Overview", "cross-source": "Cross-source evidence", "relationships": "Sample relationships",
               "variation": "Genetic variation", "temporal": "Changes over time", "quality": "Sequencing evidence",
-              "advanced": "Advanced analysis", "downloads": "Downloads"}
+              "advanced": "Advanced analysis", "downloads": "Data and methods"}
 
 
 def category(identifier, **content):

@@ -35,6 +35,9 @@ SECONDARY = {
     "mutation_profile_heatmap": "advanced", "mutation_group_heatmap": "advanced",
     "mutation_group_trajectories": "advanced", "grouping_comparison": "advanced",
 }
+# The surveillance overview draws its own figures at the top of the page; they are shown there once and are
+# not repeated under a category's "Additional figures" (their PNG files stay in the downloads).
+OVERVIEW_FIGURES = {"surveillance_overview", "overview_outcomes", "overview_genotype_time"}
 # Order of the main figures in the PDF report (only those that are shown first on the website).
 REPORT_ORDER = ["cross_source", "genetic_distances", "genome_positions", "mutation_annotation_overview",
                 "longitudinal_estimates", "longitudinal_pooled_1", "longitudinal_individual_1",
@@ -116,13 +119,18 @@ def figure_reasons(result, available):
 
 
 def figure_roles(result, available, suppressed):
-    """{figure name: (category, 'primary' or 'secondary')} for every figure that is shown."""
+    """{figure name: (category, 'primary' or 'secondary')} for every figure that is shown.
+
+    The overview's own figures get the role 'overview': no category lists them (the overview shows them).
+    """
 
     roles = {}
     for name in result["figures"]:
         if name in suppressed:
             continue
-        if name in PRIMARY:
+        if name in OVERVIEW_FIGURES:
+            roles[name] = ("downloads", "overview")
+        elif name in PRIMARY:
             roles[name] = (PRIMARY[name], "primary")
         else:
             roles[name] = (SECONDARY.get(name, "quality"), "secondary")

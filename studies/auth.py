@@ -23,6 +23,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from studies.models import Membership, User
 
 RANK = {"viewer": 1, "uploader": 2, "owner": 3}
+# One sentence for every refusal on an archived study (web pages and command line alike).
+ARCHIVED_REFUSAL = ("The study is archived (read-only): it accepts no more imports, analyses, or member changes. "
+                    "Archiving is final: a study cannot be un-archived.")
 login_manager = LoginManager()
 login_manager.login_view = "studies.login"
 login_manager.login_message = "Sign in to open saved studies."
@@ -48,6 +51,16 @@ def role_of(session, study_id, user=None):
         return None
     return session.scalar(select(Membership.role).where(Membership.study_id == study_id,
                                                         Membership.user_id == user.id))
+
+
+def only_owner(session, study_id, user):
+    """Is this user the study's last owner who can sign in? (A study always keeps one active owner, or nobody
+    could manage it; an owner whose account is deactivated does not count.)"""
+
+    owners = session.scalars(select(Membership.user_id).join(User, User.id == Membership.user_id)
+                             .where(Membership.study_id == study_id, Membership.role == "owner",
+                                    User.active.is_(True))).all()
+    return user.id in owners and len(owners) == 1
 
 
 def allowed(role, needed):

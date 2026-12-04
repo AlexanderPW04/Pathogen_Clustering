@@ -1,0 +1,6 @@
+Accession,Pathogen,Gene_Segment,Collection_Date,Location_Name,Latitude,Longitude,Host_Source
+ISO-000417,Synthetic test virus,Complete genome,2027-02-01,Harbor Clinic North,12.3400,45.6700,Synthetic test specimen
+ISO-KX0102,Synthetic test virus,Complete genome,2027-02-03,Harbor Clinic North,12.3400,45.6700,Synthetic test specimen
+ISO-KX0103,Synthetic test virus,Complete genome,2027-02-09,Riverside Annex,12.4100,45.7300,Synthetic test specimen
+ISO-KX0104,Synthetic test virus,Complete genome,2027-02-10,Riverside Annex,12.4100,45.7300,Synthetic test specimen
+ISO-KX0105,Synthetic test virus,Complete genome,2027-02-16,Harbor Clinic North,12.3400,45.6700,Synthetic test specimen

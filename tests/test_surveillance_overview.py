@@ -3,12 +3,18 @@
 Expected values come from the input contract's synthetic register (tests/fixtures/
 surveillance_contract_register.csv) and are written here independently; production code has no constants
 for them. The page, CSV, workbook, JSON summary, and PDF must state the same values.
+
+The website tests use the project's fake aligner (tests/fake_mafft.py) and no GeoNames account, like the other
+web test modules, so they do not depend on a MAFFT installation. Column mapping, scope selection, typing
+contexts and a second cohort through the ordinary routes are in tests/test_register_mapping.py and
+tests/test_overview_scope.py.
 """
 
 import io
 import json
 import os
 import re
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,15 +22,21 @@ from unittest.mock import patch
 import openpyxl
 import pandas as pd
 
-from app import STAGED, app
-from genomics import report_exports
-from genomics.surveillance_overview import SYNTHETIC, build_overview, nextstrain_link, overview_table
-from genomics.surveillance_register import COLUMNS, blank_template, looks_like_register, parse_text
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_mafft import make_fake_mafft  # noqa: E402
+
+from app import STAGED, app  # noqa: E402
+from genomics import report_exports  # noqa: E402
+from genomics.surveillance_overview import SYNTHETIC, build_overview, nextstrain_link, overview_table  # noqa: E402
+from genomics.surveillance_register import COLUMNS, blank_template, looks_like_register, parse_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = (ROOT / "tests" / "fixtures" / "surveillance_contract_register.csv").read_text(encoding="utf-8")
 EXAMPLES = ROOT / "examples"
 NO_RUN = {"individual": None, "pooled": None}
+# The example's reference sequence, for the fake aligner (as in tests/test_mode_upload.py).
+EXAMPLE_REFERENCE = ((EXAMPLES / "integrated" / "synthetic_reference.fasta").read_text(encoding="utf-8")
+                     .split("\n", 1)[1].replace("\n", ""))
 
 
 def edited(changes, text=CONTRACT):
@@ -137,6 +149,45 @@ class UnknownAndZeroTest(unittest.TestCase):
         self.assertEqual(overview["statuses"]["not_sequenced"], 1)
         self.assertIn("1 sequencing status unknown", cards(overview)["received"]["detail"])
 
+    def test_a2_pooled_specimens_without_any_sequencing_status_are_never_0_sequenced(self):
+        from surveillance_fixtures import POOLED_REGISTER
+
+        pooled = pd.read_csv(io.StringIO(POOLED_REGISTER), dtype=str, keep_default_na=False).drop(
+            columns=["Snapshot_Date"], errors="ignore")
+        contract = pd.read_csv(io.StringIO(CONTRACT), dtype=str, keep_default_na=False)
+        for status, expected in [("", None), ("yes", len(pooled))]:
+            both = pd.concat([contract, pooled.assign(Sequenced=status)], ignore_index=True).fillna("")
+            overview = overview_for(both.to_csv(index=False))
+            self.assertEqual(overview["pooled"]["sequenced"], expected)
+            table = overview_table(overview)
+            row = table[table["Metric"].eq("Pooled specimens sequenced")].iloc[0]
+            with app.test_request_context():
+                page = app.jinja_env.from_string(
+                    '{% from "_surveillance_overview.html" import surveillance_overview %}'
+                    '{{ surveillance_overview(sv, None, {}) }}').render(sv=overview)
+            shown = re.search(r'sv-pooled">(.*?)</p>', page, re.S).group(1)
+            written = []
+            real = report_exports.Page.write
+            with patch.object(report_exports.Page, "write",
+                              lambda page, text, *a, **k: written.append(str(text)) or real(page, text, *a, **k)):
+                report_exports.overview_pdf(overview)
+            written = " ".join(written)
+            count = len(pooled)
+            if expected is None:
+                self.assertEqual((row["Value"], row["Detail"]), (
+                    "Not available", "Not shown because the sequencing status was not provided (unknown for all "
+                                     f"{count} pooled specimens)."))
+                self.assertIn(f"{count} registered; sequencing status not provided", shown)
+                sentence = f"Pooled specimens in the register: {count} (sequencing status not provided)."
+                self.assertIn(sentence, overview["summary"])
+                self.assertIn(sentence, written)
+                for text in (shown, overview["summary"], written):
+                    self.assertNotIn("0 sequenced", text)
+            else:  # a known status: the numbers and words as before
+                self.assertEqual(row["Value"], count)
+                self.assertIn(f"{count} registered, {count} sequenced", shown)
+                self.assertIn(f"Pooled specimens in the register: {count} ({count} sequenced).", overview["summary"])
+
     def test_a_zero_denominator_is_unavailable_not_zero_percent(self):
         nothing = edited({specimen: {"Sequenced": "no", "Genome_QC_Status": "pending"}
                           for specimen in [f"DEMO-SP00{number}" for number in range(1, 9)]})
@@ -217,6 +268,18 @@ class NextstrainTest(unittest.TestCase):
         with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": "https://nextstrain.org/groups/lab/dataset"}):
             self.assertTrue(nextstrain_link()["configured"])
 
+    def test_fix_b_an_address_with_user_information_is_refused_by_the_same_rule_as_the_study_setting(self):
+        # FIX_PLAN_2 E8: one shared rule (genomics.surveillance_overview.has_user_information).
+        from studies.study_settings import dataset_address_problem
+        address = "https://reader:hunter2@nextstrain.org/groups/lab/dataset"
+        with patch.dict(os.environ, {"NEXTSTRAIN_DATASET_URL": address}):
+            link = nextstrain_link()
+        self.assertFalse(link["configured"])
+        self.assertIsNone(link["url"])
+        self.assertNotIn("hunter2", json.dumps(link))
+        self.assertIn("user name or password", link["text"])
+        self.assertIn("user name or password", dataset_address_problem(address))
+
 
 def run_example(client, field):
     review = client.post("/", data={field: "1"}).get_data(as_text=True)
@@ -227,6 +290,12 @@ def run_example(client, field):
 class WebsiteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # The fake aligner and no GeoNames account: the page and exports are tested, not the external tools.
+        cls.patches = [patch.dict(os.environ, {"GEONAMES_USERNAME": ""}),
+                       patch("align_sequences.shutil.which", return_value="mafft"),
+                       patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(EXAMPLE_REFERENCE))]
+        for item in cls.patches:
+            item.start()
         cls.client = app.test_client()
         cls.review, cls.page = run_example(cls.client, "run_surveillance_example")
         cls.download_id = re.search(r"/results/([A-Za-z0-9_-]+)/surveillance_overview\.csv", cls.page).group(1)
@@ -234,6 +303,8 @@ class WebsiteTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        for item in cls.patches:
+            item.stop()
         STAGED.clear()
 
     def get(self, name):
@@ -243,6 +314,10 @@ class WebsiteTest(unittest.TestCase):
         self.assertIn("Surveillance sample register", self.review)
         self.assertIn("10 specimen rows", self.review)
         self.assertIn("Surveillance overview from the sample register", self.review)
+        # The register's columns are shown like every other table's, one select per field.
+        self.assertIn("Columns used from synthetic_surveillance_register.csv", self.review)
+        self.assertEqual(len(re.findall(r'<select name="map_\d+_[A-Za-z_]+" aria-label="Column for ', self.review)),
+                         len(COLUMNS))
 
     def test_overview_is_first_and_existing_sections_follow(self):
         sections = re.findall(r'<section id="([a-z-]+)" class="result-section', self.page)
@@ -255,13 +330,18 @@ class WebsiteTest(unittest.TestCase):
 
     def test_page_shows_the_synthetic_label_and_the_contract_totals(self):
         start = self.text.index('class="sv"')
-        block = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.text[start:start + 8000]))
+        end = self.text.index('sv-footer"', start) + 1500  # the whole overview block, whatever its length
+        block = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.text[start:end]))
         self.assertIn("Synthetic example (simulated data)", block)
+        self.assertIn("Simulated records", block)
+        self.assertIn("SYNTHETIC example data", self.text)  # every synthetic source has a banner on the page
         for text in ["Specimens received 8", "Specimens sequenced 6", "Usable representative genomes 4",
                      "Genome recovery 66.7%", "4 / 6 sequenced specimens", "Genotype A 2 / 4 (50.0%)",
                      "Unassigned 1 / 4 (25.0%)", "4 linked to sequences analyzed in this run"]:
             self.assertIn(text, block)
         self.assertIn("not configured", block)  # no Nextstrain dataset is configured in the tests
+        self.assertIn("QC outcomes: laboratory-reported (imported with the register)", block)  # beside the cards
+        self.assertIn("Whole register (no filter)", block)  # a one-off result states its whole-register scope
 
     def test_csv_workbook_json_and_pdf_agree_with_the_page(self):
         table = pd.read_csv(io.BytesIO(self.get("surveillance_overview.csv").data), dtype=str, keep_default_na=False)
@@ -298,6 +378,21 @@ class WebsiteTest(unittest.TestCase):
         self.assertTrue(self.get("surveillance_overview.png").data.startswith(b"\x89PNG"))
         report = self.get("analysis_report.pdf").data
         self.assertTrue(report.startswith(b"%PDF"))
+
+    def test_the_compact_overview_pdf_is_offered_beside_the_csv_and_png(self):
+        self.assertIn(f"/results/{self.download_id}/surveillance_overview.pdf", self.page)
+        compact = self.get("surveillance_overview.pdf")
+        self.assertEqual(compact.status_code, 200)
+        self.assertTrue(compact.data.startswith(b"%PDF"))
+
+    def test_overview_figures_are_shown_once(self):
+        for title in ["Sequencing outcomes by week received", "Genotype composition by week of collection"]:
+            self.assertEqual(self.text.count(f"<strong>{title}</strong>"), 1, title)
+        additional = "".join(re.findall(r"<summary>Additional figures.*?</details>", self.text, re.S))
+        self.assertNotIn("Sequencing outcomes by week", additional)
+        self.assertNotIn("Genotype composition by week", additional)
+        for name in ["surveillance_overview.png", "overview_outcomes.png", "overview_genotype_time.png"]:
+            self.assertEqual(len(re.findall(rf'/{name}" title="{name}"', self.text)), 1, name)  # still one download
 
 
 class WithoutRegisterTest(unittest.TestCase):

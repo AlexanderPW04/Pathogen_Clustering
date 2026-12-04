@@ -1,8 +1,10 @@
-{# System status: what each external program or service is for, and what still works without it. #}
+{# System status: what each external program or service is for, and what still works without it.
+   Messages are shown without the names of server settings (plain_setup): setting up a server is in the README. #}
+{% from "_plain_text.html" import plain_setup %}
 <details id="status" class="panel status-panel" {% if system_status %}open{% endif %}>
   <summary><h2>System status and external services</h2></summary>
   <p class="note">Checks run only when you press the button and are reused for five minutes. No request is sent to Claude unless you press its own check button.</p>
-  <div class="scroll"><table class="status-table">
+  <div class="scroll" role="region" aria-label="Table: system status and external services" tabindex="0"><table class="status-table">
     <thead><tr><th>Service</th><th>What it does here</th><th>Status</th><th>If it is unavailable</th></tr></thead>
     <tbody>
       <tr><td><strong>MAFFT</strong><br><span class="help">program on the computer running this site</span></td>
@@ -10,8 +12,8 @@
         <td>{% if system_status %}<strong>MAFFT: {{ system_status.mafft.status }}</strong> — {{ system_status.mafft.message }} {% if system_status.mafft.version %}Version: {{ system_status.mafft.version }}.{% endif %}{% else %}<span class="note">Not checked yet</span>{% endif %}</td>
         <td>Individual-sequence comparison and reference placement of individual sequences cannot run. Pooled sequencing analysis still works.</td></tr>
       <tr><td><strong>GeoNames</strong><br><span class="help">external web service</span></td>
-        <td>Turns a place name into approximate coordinates when metadata has no coordinates (needs GEONAMES_USERNAME).</td>
-        <td>{% if system_status %}<strong>GeoNames: {{ system_status.geonames.status }}</strong> — {{ system_status.geonames.message }}{% else %}<span class="note">Not checked yet</span>{% endif %}</td>
+        <td>Turns a place name into approximate coordinates when metadata has no coordinates (needs a GeoNames account set up by the server administrator).</td>
+        <td>{% if system_status %}<strong>GeoNames: {{ system_status.geonames.status }}</strong> — {{ plain_setup(system_status.geonames.message) }}{% else %}<span class="note">Not checked yet</span>{% endif %}</td>
         <td>Places without coordinates stay unresolved; every analysis that does not need geocoding still runs.</td></tr>
       <tr><td><strong>PubTator3 and NCBI</strong><br><span class="help">free external services</span></td>
         <td>Find and retrieve publications linked to samples for the optional publication review.</td>
@@ -19,7 +21,7 @@
         <td>Publications cannot be searched; the genomic analyses are unaffected.</td></tr>
       <tr><td><strong>Claude API</strong><br><span class="help">external, paid, off by default</span></td>
         <td>Reads selected publication passages, only after you approve a cost estimate.</td>
-        <td>{% if system_status and system_status.ai %}<strong>Claude API configuration: {{ system_status.ai.status }}</strong> — {{ system_status.ai.message }}{% if system_status.claude_check %}<br><strong>Claude API check: {{ system_status.claude_check.status }}</strong> — {{ system_status.claude_check.message }}{% endif %}{% else %}<span class="note">Not checked yet</span>{% endif %}</td>
+        <td>{% if system_status and system_status.ai %}<strong>Claude API configuration: {{ system_status.ai.status }}</strong> — {{ plain_setup(system_status.ai.message) }}{% if system_status.claude_check %}<br><strong>Claude API check: {{ system_status.claude_check.status }}</strong> — {{ plain_setup(system_status.claude_check.message) }}{% endif %}{% else %}<span class="note">Not checked yet</span>{% endif %}</td>
         <td>The AI review of publications is unavailable; every genomic analysis and the free publication search still work.</td></tr>
     </tbody>
   </table></div>

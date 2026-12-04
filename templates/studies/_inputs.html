@@ -1,0 +1,57 @@
+{# Shared pieces of the saved-study pages about scientific files:
+   declaration_fields  what a batch's scientific files are (new data, correction, replacement), on the batch form
+                       and in "Stage these files again as ..." on the preview;
+   inputs_used         which files and records one detailed analysis read (the run's stored manifest). #}
+
+{% macro declaration_fields(active_files, mode, note, replaces, reference_effect) %}
+  <div class="field-grid roomy">
+    <label>The scientific files of this batch are
+      <select name="scientific_mode">
+        <option value="add"{% if mode == 'add' %} selected{% endif %}>New data</option>
+        <option value="correct"{% if mode == 'correct' %} selected{% endif %}>Correction</option>
+        <option value="replace"{% if mode == 'replace' %} selected{% endif %}>Replacement or withdrawal</option>
+      </select>
+      <span class="help">New data: records the study does not hold yet. Correction: of records already in the study. Replacement or withdrawal: of earlier files. The same record sent again changes nothing. The same ID with different content is refused as new data and accepted as a correction; all other records stay.</span></label>
+    <label>Why (required for a correction or replacement) <input type="text" name="note" maxlength="500" value="{{ note }}" placeholder="for example: sample 12 was re-sequenced">
+      <span class="help">Kept with the study's history and shown with every analysis that uses the corrected records.</span></label>
+    <label>If the reference genome sequence changes, the earlier variant, depth and annotation files
+      <select name="reference_effect">
+        <option value=""{% if not reference_effect %} selected{% endif %}>(the reference does not change)</option>
+        <option value="retire"{% if reference_effect == 'retire' %} selected{% endif %}>are retired: results called against the new reference are imported</option>
+        <option value="keep"{% if reference_effect == 'keep' %} selected{% endif %}>stay: the earlier reference file was the wrong file</option>
+      </select>
+      <span class="help">Positions are never moved to another reference. To analyze two references side by side, use two studies.</span></label>
+  </div>
+  {% if active_files %}
+  <details class="more"{% if replaces %} open{% endif %}><summary>Earlier files this batch replaces or withdraws ({{ active_files|length }} in use)</summary>
+    <p class="help">Only for a replacement: every record of a selected file stops being used from the new revision on (the file itself is kept). Select files and upload nothing to withdraw them. Files are never matched by name.</p>
+    <ul class="notes plain-list">
+      {% for file in active_files %}
+      <li><label class="check"><input type="checkbox" name="replaces" value="{{ file.id }}"{% if file.id in replaces %} checked{% endif %}>
+        <span>{{ file.name }}: {{ file.label }}, batch {{ file.batch }} (revision {{ file.revision }}), {{ file.active }} of {{ file.units }} record(s) in use</span></label></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+{% endmacro %}
+
+{% macro inputs_used(manifest, study_id) %}
+  {% if manifest %}
+  <details class="more"><summary>Inputs used: {{ manifest.units_used }} record(s) from {{ manifest.files|selectattr('used')|list|length }} file(s){% if manifest.reference %}, reference {{ manifest.reference.id }}{% endif %}</summary>
+    <p class="help">Checksum of these inputs: {{ manifest.inputs_digest[:16] }}… {% if manifest.code_version %}Code version: {{ manifest.code_version }}.{% endif %} The same inputs always give this checksum, however they were packed into files.</p>
+    {% for declaration in manifest.reference_declarations %}
+      <p class="statement">Reference {{ 'relabeled' if declaration.change == 'relabel' else 'changed' }} in revision {{ declaration.revision }} (batch {{ declaration.batch }}{% if declaration.user %}, by {{ declaration.user }}{% endif %}): {{ declaration.earlier or declaration['from'].id }} → {{ declaration['to'].id }}{% if declaration.effect == 'retire' %}; the files called against {{ declaration.earlier or declaration['from'].id }} were retired{% elif declaration.effect == 'keep' %}; declared that the existing variant, depth and annotation files were called against {{ declaration['to'].id }}, so they were kept{% elif declaration.change == 'relabel' %}; the sequence is the same, so files with positions on it were kept{% endif %}.{% if declaration.note %} Note: {{ declaration.note }}{% endif %}</p>
+    {% endfor %}
+    <div class="scroll" role="region" aria-label="Table: inputs used by this analysis" tabindex="0"><table>
+      <thead><tr><th>File</th><th>Contains</th><th>Batch</th><th>Revision</th><th>Records used</th><th>Not used</th></tr></thead>
+      <tbody>{% for file in manifest.files %}<tr>
+        <td>{% if study_id and file.artifact_id is number %}<a href="{{ url_for('studies.artifact', study_id=study_id, artifact_id=file.artifact_id) }}">{{ file.name }}</a>{% else %}{{ file.name }}{% endif %}<br><span class="help">SHA-256 {{ file.sha256[:12] }}…</span></td>
+        <td>{{ file.role|replace('_', ' ') }}{% if file.key_source == 'file_name' %}<br><span class="help">library ID taken from the file name</span>{% endif %}</td>
+        <td>{{ file.batch_key }}{% if file.source %} ({{ file.source }}){% endif %}</td><td>{{ file.revision }}</td>
+        <td>{{ file.used }} of {{ file.units }}</td>
+        <td>{% for item in file.excluded[:5] %}{{ item.unit }}: {{ item.reason }}{% if item.batch %} (batch {{ item.batch }}, revision {{ item.revision }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% if file.excluded_count > 5 %} … {{ file.excluded_count }} in total{% endif %}{% if not file.excluded_count %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+  {% endif %}
+{% endmacro %}

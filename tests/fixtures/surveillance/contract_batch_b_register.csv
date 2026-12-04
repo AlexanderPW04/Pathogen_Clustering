@@ -1,0 +1,4 @@
+Specimen_ID,Sample_Kind,Representative_Sequence_ID,Collection_Date,Received_Date,Location_Name,Sequenced,Genome_QC_Status,Genome_QC_Rule,Genotype,Typing_Scheme,Typing_Version,Snapshot_Date
+DEMO-SP007,individual,DEMO-SEQ007,2026-11-30,2026-12-01,Site A,yes,pass,DEMO-QC-v1,Genotype B,DEMO-TYPING,DEMO-v1,2026-12-09
+DEMO-SP009,individual,DEMO-SEQ009,2026-12-07,2026-12-08,Site A,yes,pass,DEMO-QC-v1,Genotype A,DEMO-TYPING,DEMO-v1,2026-12-09
+DEMO-SP010,individual,,2026-12-08,2026-12-09,Site B,no,pending,,,,,2026-12-09

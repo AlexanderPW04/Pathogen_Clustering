@@ -1,181 +1,711 @@
-# Persistent surveillance studies (2026-12-02)
+# Persistent surveillance studies (updated 2026-12-03)
 
-Branch `feat/surveillance-overview`. A *study* keeps its data between visits. Each committed import batch becomes a
-numbered **data revision**. Specimen changes are kept as immutable versions. Detailed analyses and reports are
-tied to the revision they used, and their files are kept in a durable artifact store. The one-off analysis
-(upload → review → results, held in memory for about 10 minutes) and the public synthetic examples are unchanged
-and need no account.
+Branch `feat/surveillance-continuity`. The first version of saved studies is commit `108a410` (December 2).
+Scientific-file corrections, identity rules (including the explicit correction of a specimen ID), register mapping
+in batches, the settings page, overview filters, the retention report, the account commands of the command line,
+the five review fix rounds of December 3, and a closing correction of two findings are in the working tree of this branch and are **not committed**.
+Nothing was pushed, merged, or deployed by this work.
+
+A *study* keeps its data between visits. Each committed import batch becomes a numbered **data revision**.
+Specimen changes are kept as immutable versions. Detailed analyses and reports are tied to the revision they used,
+and their files are kept in the study's artifact folder with checksums.
+
+Two ways to use the application, stated once:
+- **One-off analysis** (upload → review → results): no account. Uploaded files wait on the server's temporary
+  disk for the review for at most 30 minutes; they are deleted as soon as the analysis runs, and the server keeps
+  at most 6 such upload sets (an older set is removed when a newer one needs room). Result files are kept in server
+  memory for at most 10 minutes after the analysis, and earlier when the cache is full (at most 12 result sets and
+  48 MB compressed by default, `RESULT_CACHE_MB`; the least recently used set goes first). Anyone with the result
+  link can download them until then; a server restart loses them. The public synthetic examples work this way.
+- **Saved study:** needs an account and membership; records, files, and reports stay in the configured database
+  and artifact folder until an administrator removes them. Nothing is deleted automatically.
+
+Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.md`. The overview's metric rules:
+`docs/SURVEILLANCE_OVERVIEW.md`.
 
 ## What a user sees
 
-- **Saved studies** link in the page header. After signing in: *My studies* (role, current revision, last
-  import) and *Create a study*.
-- **Study results page** (`/studies/<id>`). This is the existing results page with a study header on top:
-  - study name and data scope ("cumulative through revision N");
-  - newest source snapshot, last committed import (time and batch key), and when the detailed analysis ran;
-  - a **freshness line**, for example "Overview includes revision 2; detailed analysis last completed for
-    revision 1.", plus the failure reason when a newer detailed analysis failed;
-  - controls: *Add or update a batch*, *Run detailed analysis for revision N*, *History and reports*.
+- **Saved studies** link in the page header ("Saved studies (sign in)", or "My saved studies" after signing in)
+  and on the upload page. Both appear only when saved studies are switched on on that server. After signing
+  in: *My studies* (role, current revision, last import) and *Create a study* (with an option "this study holds
+  simulated records").
+- **Study results page** (`/studies/<id>`): the same results page as a one-off run, with a study header instead
+  of the upload toolbar: study name, revision, newest import, contributing source systems with their newest
+  snapshots, and one freshness sentence (for example "Overview includes revision 2; detailed analysis last
+  completed for revision 1."). Then the overview (always the current revision), the filter form, the detailed
+  analyses (from the newest successful run, with their revision stated), and "Data and methods" last. When the
+  overview is newer than the analysis, "Reports and downloads" (with "Individual files") says "From the detailed
+  analysis of revision K; the overview at the top includes revision N.", and the run's own overview files are
+  labeled "Surveillance overview (CSV) of the detailed analysis of revision K" (likewise the PNG). A study page
+  without register cards shows the run's counts under "Records analyzed in the detailed analysis of revision K".
+- **When the saved results page cannot be rebuilt** by this version of the application, the header does not say a
+  detailed analysis is shown or up to date. It says "Overview includes revision N; the saved results page of the
+  detailed analysis of revision K could not be rebuilt by this version of the application (its retained reports
+  remain available)." Uploaders and owners get "Run detailed analysis for revision N", which rebuilds it. A viewer
+  reads "The detailed analyses are not shown: an uploader or owner of the study can run the detailed analysis of
+  revision N to show them." when the study is newer than its last analysis, and "… can run the detailed analysis
+  again to rebuild them." otherwise. On such a page the provenance block under "Data and methods"
+  reads "Analysis run: No detailed analysis shown on this page", and its Scope line does not say that detailed
+  sections use the analysis of an earlier revision. When the overview is newer than the last analysis, the
+  next-step sentence for uploaders and owners reads "The detailed analyses are not shown: running the detailed
+  analysis for revision N shows them." (otherwise "… again rebuilds them.").
+- **Filters** (collection dates, site, source system, typing context) apply to the overview only. Filtered
+  exports are built on demand and labeled "Filtered view"; the retained report of the whole revision stays
+  linked. Details: `docs/SURVEILLANCE_OVERVIEW.md`.
+- **Add or update a batch** (uploaders and owners): source system, batch key, source snapshot date, import mode
+  ("Update" or "Full snapshot"; the hint under the field says "Update: only new or changed records. Full
+  snapshot: every record the source holds now. In both modes a missing row never deletes a specimen."), the
+  register, and scientific files (a general box plus one field per role). For scientific files: what they are
+  ("New data", "Correction", or "Replacement or withdrawal", explained in the hint), a note, the earlier files to
+  replace, and the reference declaration. An optional "Specimen ID corrections" text area takes explicit
+  corrections of a specimen ID (see "Identity rules"). The form states its limits: 20 files and 10 MB per batch.
+  Every file picker also offers gzip files (`.gz`, `.gzip`).
+- **Preview** of the batch: register rows new / changed (old → new) / unchanged / conflicts / problems / absent
+  from a snapshot; the column mapping of the register; scientific units new / corrected / retired / withdrawn;
+  "The detailed analysis would currently refuse these inputs: …" when the would-be inputs fail the review (a
+  warning, not a block). Then **Commit** or **Discard**, or "Stage these files again as …" to change the mode
+  without uploading again. A batch with a file that could not be read when it was staged (for example a damaged
+  `.gz` file) offers neither "Stage these files again" nor the column-mapping form; the page says "<file> could
+  not be read when this batch was staged, so it was not kept with the batch. Upload it again in a new batch, with
+  the other files of this batch."
+- **Run detailed analysis** (uploaders and owners) for the current revision. A study without scientific files has
+  no run button; its note under the overview says what the overview covers and which files enable the analysis.
+  An unexpected error while the inputs of a revision are put together is recorded as a failed run ("The inputs of
+  revision N could not be put together (<error>). Nothing was analyzed; please report this message."), not shown
+  as a server error page. The run's own overview files (`surveillance_overview.csv` and `.png`, the overview in
+  `analysis_summary.json`, the full PDF report, and the workbook's "Surveillance overview" sheet) are the study's
+  overview: pooled specimens linked with their source system in view, and one analysis time (the run's finish
+  time). In a study marked as simulated, `provenance.csv` (and the workbook's Provenance sheet) starts with the
+  row "Data source | Simulated records | Simulated study records (not real surveillance data)".
+- **Download names of simulated records.** Every result file downloaded from a study labeled as simulated is
+  saved as `SIMULATED_<name>`: the on-demand overview exports (CSV, PNG, PDF, also filtered views), the retained
+  result and report files, the files behind the `/results/…` links of its runs, and the PNG, SVG, and CSV saved
+  from the interactive charts of its results page. Only the download name changes; the stored file names, links,
+  and file contents stay as they are. The uploaded input files of a batch keep their own names. When a study is
+  labeled simulated after a run, its files get the prefix at once, also through `/results/…` links that are
+  already open. The PNG, SVG, and CSV saved from an interactive chart take the prefix only after the page is
+  loaded again (the chart reads the label from a mark written into the page when it was built).
+- **History and reports:** every batch, every analysis (status, revision, code version, error, failed optional
+  steps), "Inputs used" of each run, the retained reports, per-specimen history, members, archiving, and the
+  retention note. On an archived study the member form is replaced by "The study is archived, so its members can
+  no longer be changed."
+- **Study settings** (owners only): declared context, Nextstrain connection, simulated-records label, retention
+  period, and the history of every change.
+- **Retained report** pages show the frozen overview of their revision, whether it is still current or
+  superseded, the provenance block, and the CSV, PNG, and PDF (after a detailed analysis also the full PDF
+  report, workbook, and summary JSON).
 
-  The **surveillance overview is always computed from the current revision**. The detailed sections underneath
-  come from the newest successful detailed analysis, with their revision stated.
-- **Add or update a batch.** Enter the source system, a batch key, the source snapshot date, and the mode (update
-  or full snapshot). Upload the register (with only new or changed rows) and any new sequences, metadata,
-  variant files, or a reference. Then check the **preview** (new, changed with old → new values, unchanged,
-  conflicts, problems, specimens absent from a snapshot) and **Commit** or **Discard**.
-- **History and reports.** Shows every batch (status, revision, channel, result), every detailed analysis (status,
-  revision, code version, error), and the retained reports. It also offers per-specimen version history, members
-  (owners add viewers, uploaders, or owners), archiving, and the retention note.
-- **Retained report** pages show the frozen overview of their revision, with its CSV, PNG, and PDF (after a
-  detailed analysis also the full PDF report, workbook, and summary JSON).
-
-## Import rules (studies/ingest.py — one service for the page, the command line, and future connectors)
+## Import rules (`studies/ingest.py`: one service for the web form, the command line, and a future connector)
 
 | Situation | Result |
 |---|---|
 | Same study + source + batch key + same content again | No-op (nothing changes) |
-| Same batch key, different content | Refused: "use a new batch key" |
+| Same batch key, different content | Conflict: stage it as a new correction batch with its own key |
 | Same content under a new key | No-op ("every record matches the study already") |
-| Known specimen changes (for example pending → sequenced) | The specimen is updated, and a new version is kept; never a second specimen |
+| Known specimen changes (for example pending → sequenced) | The specimen is updated and a new version kept; never a second specimen |
 | A second library or sequence for a specimen | A sequence record; never a new specimen |
 | Rows missing from a later batch (update or snapshot mode) | Nothing is deleted. Snapshot mode reports how many are absent. |
 | Blank cell | Keeps the established value |
 | `CLEAR` in a cell | Clears that value on purpose (status fields become "unknown"); recorded in the version's `cleared` list |
-| Batch snapshot older than a specimen's newest snapshot, and it would change that specimen | Refused, listing the conflicts. A newer snapshot that confirms values also blocks older changes. |
-| A representative sequence already used by another specimen in the study | Refused (conflict) |
-| Invalid register (values, dates, duplicates, required columns) | Refused at preview; nothing imported |
-| Specimen ID | Unique within (study, source system); kept as text, never normalized |
+| Batch snapshot older than a specimen's newest snapshot, and it would change that specimen | Refused, listing the conflicts |
+| Invalid register (values, dates, duplicates, required columns) | Refused at preview; nothing imported. Delta problems name the row and column. |
+| Gzip-compressed file (`.gz`, `.gzip`, or gzip content) | Decompressed with the one-off upload's helper; stored and shown under its name without `.gz`; the same content compressed or not is the same batch. An unreadable gzip file rejects the batch, naming it. |
+| A register with column headings but no rows | Not committed (the command line exits with status 1). Sent alone: "Nothing was imported." and "<file> has column headings but no rows, so it holds no specimen records to import." Sent beside other files, the problem adds "Stage the batch again without <file>, or with its rows." |
+| Commit pressed on a batch of a study archived after the preview | Refused with the archived sentence (see "Archiving"); the batch stays staged |
+| A batch staged before unit indexes existed (schema 0001) | At commit today's file checks run (for example repeated sequence IDs); a problem refuses it with "Not imported: <file>: <problem>." |
+
+**Gzip limit, as the code applies it.** The 60 MB limit (60 × 1024 × 1024 bytes) is one decompression budget for
+all gzip files of one batch, not a limit per file. The gzip files are decompressed in the order of the batch, and
+each one may use only what the earlier ones left; uncompressed files of the batch do not count against it. A file
+that would go past the budget is refused with "<file> expands to more than N MB when decompressed (the limit
+applies to all gzip files of one batch together); split the files over several batches.", where N is what was
+left, and the batch is not imported. When that gzip file is the batch's only upload, this is the only reason given
+(no "Add a surveillance sample register or scientific files to import." before it). This holds for the web form
+and the command line. The web form also limits one batch to 10 MB as uploaded and 20 files; the
+command line has neither of these two limits. (The one-off upload page uses one 60 MB budget per upload too, but
+there every file of the upload, compressed or not, counts against it, and its message is unchanged: it ends
+"(the limit applies to all files in one upload)" and points to the command-line analysis for large files.)
 
 **Commits.** A commit is one database transaction. It takes the study's lock (SQLite: `BEGIN IMMEDIATE`;
-PostgreSQL: a row update on the study), then re-checks the batch against the state as it is *now*, so an import
-made in the meantime is never overwritten. Uniqueness constraints back this up for batch keys, specimens, revision
-numbers, and representative sequences. Uploaded files are written to the artifact store and re-read against their
-checksums before the batch is marked committed. If anything fails, nothing of the batch is committed. A concurrent
-duplicate ends as `failed` or `no-op`, never as double counts.
+PostgreSQL: a row update on the study, not tested), then plans the batch again against the state as it is now. If
+the effect differs from the preview, nothing is applied ("The study changed after this preview (revision A → B)").
+Uniqueness constraints back this up for batch keys, specimens, revision numbers, and representative sequences.
+Uploaded files are written to the artifact folder and re-read against their checksums before the batch is marked
+committed. A concurrent duplicate ends as `failed` or `no-op`, never as double counts (tested: three threads
+committing the same batch at once on SQLite). Every commit freezes exactly one overview report of the new revision,
+from the web form and the command line alike. **Not tested:** two different batches imported into one study at the
+same time from two sessions. SQLite lets one writer in at a time, so such commits run one after the other; on
+PostgreSQL this is untested.
 
-**Detailed analysis** (`Run detailed analysis`, or `study_views.run_detailed_analysis`):
-- **Inputs.** The study's cumulative scientific files: all sequence and pooled variant files; one reference,
-  annotation, profile set, and masked-site list (different ones are a conflict); and metadata and per-position
-  tables combined by rows (different rows for one ID are a conflict).
-- **Run.** The inputs pass through the existing review and the existing pipeline, with the register state of
-  that revision.
-- **Storage.** The run's result files, its results page, the PDF report, the workbook, the summary JSON, and
-  the overview report are stored.
-- **Failure.** A failed run is recorded with its reason, and the last successful analysis stays in use.
-- **Cost.** An analysis runs only when a user presses the button (or calls the function), never on a page view.
+## Register column mapping in a batch
 
-## Data model (studies/models.py; migration migrations/versions/0001_persistent_studies.py)
+- A file in the register field (command line: `--role register=FILE`) is the register whatever its headers.
+  Without it, a table is taken for the register only when it has the standard `Specimen_ID` and `Sample_Kind`
+  headers.
+- Columns are matched by name, then by documented alias, then by the choices for the batch. The preview shows
+  each field, the column it is read from and how it was matched, and the unused columns. An unmapped required
+  field blocks the batch with "Choose the column for …" and one select per field; **Apply mapping** stages a new
+  batch from the stored bytes. Pressing it with every select left blank keeps the batch's earlier choices (or the
+  mapping proposed for the source system); it does not clear them.
+- When a source system's newest register batch read columns under other headers (Apply mapping, `--map`, or a
+  documented alias), the study's provenance block names them: "Register columns: SOURCE: Field from 'header'; …",
+  on the study page (Data and methods), on retained report pages, and in the overview CSV and compact PDF.
+- The mapping a batch was previewed with is stored on the batch and used again at its commit.
+- A committed register saves its mapping for its source system. The next batch of that source gets it as a
+  proposal, labeled as such in the preview; committing confirms it. Another source never gets it.
+- Command line: `--map FIELD=HEADER` (repeatable); the command prints which columns it read.
 
-`users`, `studies`, `memberships` (owner / uploader / viewer), `import_batches` (source, key, mode, source snapshot,
-channel, status, content hash, preview summary, revision), `dataset_revisions`, `specimens` (current state),
-`specimen_versions` (immutable: values, changed, cleared, batch, revision), `sequence_records` (FASTA records and
-pooled libraries, separate from specimens), `analysis_runs` (revision, status, parameters, code version, times,
-error, analyzed IDs), `reports` (frozen overview JSON), `artifacts` (kind, role, file name, SHA-256, size,
-storage key, and the batch, run, or report it belongs to). QC outcomes and genotype assignments (with rule,
-scheme, version, source batch) are specimen fields; their history is the specimen versions.
+## Scientific-file corrections
 
-## Configuration (studies/config.py; studies.example.env has placeholders only)
+A committed file is never changed or deleted. Each is read as **units**, each with a content checksum:
+
+| Role | Unit | Unit key |
+|---|---|---|
+| Sequences (FASTA) | one sequence record | the record ID without one trailing `.digits` version, as the analysis matches it to metadata |
+| Individual-sequence metadata | one row | the same ID, from the ID column |
+| Pooled-sample metadata | one row | Sample_ID |
+| Pooled variant table, plain long table | one library (all its rows) | library ID |
+| Pooled variant VCF, iVar without a sample column, workbook, wide or count layouts | the whole file | the file's checksum (its library IDs are listed) |
+| Per-position depth or counts | one library on one reference | `Sample_ID|Reference_ID` |
+| Reference | the reference | Reference_ID + sequence checksum |
+| Annotation, variant profiles, masked sites | the whole file | one active file per study |
+
+A batch says what its scientific files are:
+- **New data** (`add`): the same unit again changes nothing. The same ID with different content is a conflict
+  that names the file, batch, and revision holding the active version, with the ways out (stage as a correction,
+  or rename a different record that shares the ID).
+- **Correction** (`correct`, note required): every unit must correspond to an active unit of the same role and
+  key; it supersedes every earlier holder of that key. A unit that corresponds to nothing is a conflict ("these
+  are new records, not corrections"). Other units of the earlier files stay active. A whole-file unit cannot be
+  partly corrected; the preview says to replace that file.
+- **Replacement** (`replace`, note required): the user selects earlier files from the study's active files; they
+  are retired as a whole and the uploads are new data against what remains. Selecting files and uploading none is
+  a declared withdrawal (for example a contaminated library). Files are never matched by name.
+- A correction or replacement whose source snapshot is older than that of the batch holding the active unit is a
+  conflict.
+- One pooled library in two variant files of the same batch, when at least one of the files can only be used
+  whole (for example a VCF beside a per-library table), is refused at staging: "Pooled library X is in two variant
+  files of this batch, A and B, and at least one of them can only be used whole. Stage only one of the two files."
+  (web form and command line).
+- A register-only batch (no scientific files and no replacement) commits even when an earlier retained scientific
+  file cannot be read back, also when it corrects the ID of an individual specimen (such a correction does not
+  read the scientific files); a batch that brings or replaces scientific files, or that corrects the ID of a
+  pooled specimen of its source system, is refused in that case.
+
+**Reference rule.** The same Reference_ID and sequence in other bytes is a repeat. The same sequence under
+another ID is a relabel (refused as new data; accepted as a correction; coordinate files stay active). A different
+sequence is refused as new data. As a correction it needs a declaration:
+- `retire`: every active variant, depth, annotation, profile, and masked-site file not in the batch is retired
+  ("called against the earlier reference"); sequences and their metadata stay. The variant, depth, annotation,
+  profile, and masked-site files of the same correction batch are taken as new data called against the new
+  reference;
+- `keep`: the earlier reference file was the wrong file, and the existing coordinate files were called against
+  the new one; they stay active, and the analysis's own reference checks still apply.
+
+A reference correction replaces every active reference of the study, not only the first (a study upgraded from
+data that held two references is fixed by one correction batch). The preview lists every reference file it
+replaces, and the batch page's "Retired with the earlier reference …" line and the History's reference
+declaration ("A, B → C") name every earlier reference. The History's input lists, the retained report page,
+and the results page's input list give each retired file the reason "called against the earlier reference
+EARLIER" (for a correction that keeps one reference, each file gets its own reason, see below).
+
+A correction batch that sends again one of several active references (same ID and sequence) keeps that one and
+settles the others as above: the preview asks for the declaration ("Say what happens to the files called against
+the earlier reference: …"), and with `retire` every active variant, depth, annotation, profile, and masked-site
+file that cannot be shown to hold only positions on the kept reference is retired as a whole: a file called
+against another reference, a file that also holds rows on another reference, and a file that records no
+reference name (for example a table without a reference column). A file whose recorded reference names are
+all the kept one stays active. So does, without a message, a file that names a reference that is neither the kept
+one nor an earlier active one (for example the earlier name in lower case or with a `.1` suffix); the analysis's
+own reference checks then apply to it (known limit in `docs/SURVEILLANCE_CAPABILITIES.md`). Variant and depth files record the reference names they state, an annotation the
+sequence names it holds, and a variant profile table or masked-site list the names in its Reference_ID column
+(so the kept reference's own profiles and masked sites stay active; such a file without that column is retired
+with "records no reference name"). The preview note gives the count and the advice: "New reference KEPT (was
+EARLIER): N earlier file(s) that cannot be shown to hold only positions on KEPT are retired (listed below). Send
+a file again with only those rows to keep using it. Sequences and their metadata stay." The list under it, on
+the preview and on the committed batch page, names each file once with its reason: "Retired with the earlier
+reference EARLIER: FILE (ROLE, batch B, revision R: REASON); … Their files stay in the study's history and
+earlier analyses keep using them.", where REASON is "records no reference name", "also holds rows on EARLIER",
+or "called against EARLIER". The same reason is recorded with the retired file, so the History's input lists, the
+retained report page, and the results page's input list of a later analysis say "retired with the earlier
+reference EARLIER: records no reference name", "retired with the earlier reference EARLIER: also holds rows on
+EARLIER", or, for a file really called against the earlier reference, "called against the earlier reference
+EARLIER". Records written before this change keep their earlier text ("called against the earlier reference
+EARLIER" for every such file). When the new reference is not one of the active ones, the note keeps its earlier
+wording ("New reference NEW (was EARLIER): N earlier file(s) with positions on the earlier reference are retired.
+Sequences and their metadata stay."), the list gives no reasons, and every retired file is recorded as "called
+against the earlier reference EARLIER". With `keep`, every file stays active.
+
+**Depth tables after a relabel.** The depth rows of a library stay keyed by the reference name they were imported
+under. After a relabel, a depth table under the new reference name is refused both as a correction and as new
+data: the message names the libraries, the reference name they are active under, and the earlier depth file. It
+says the rows "are not a correction of them" (correction) or "would hold the same libraries twice" (new data), and
+tells the user to replace that file (a replacement batch with it selected and the new table uploaded).
+
+Old coordinates are never relabeled silently. The reference cannot be withdrawn while coordinate files are active.
+To analyze two references side by side, use two studies.
+
+**Inputs manifest.** Each detailed analysis assembles the active units of its revision (one FASTA of active
+records; active rows of the metadata and depth tables; variant tables without superseded libraries; the active
+whole files) and stores a manifest: revision, an inputs digest over the active units, the active reference, per
+file the units used and excluded with the reason and the deciding batch, the reference declarations, the
+settings, and the code version. History and report pages show it as "Inputs used"; `manage_studies.py inputs`
+prints it. An earlier revision always resolves to the same manifest, and its report files stay byte-identical
+after later corrections (tested). A re-run of a revision reuses that revision's stored settings.
+
+**Unsupported, said on the preview:** partly correcting a whole-file unit; differing column sets between two
+metadata or depth files (use the same columns, or replace the earlier file); two references in one study; a
+correction that names no existing record.
+
+## Identity rules
+
+- A specimen is (study, source system, Specimen_ID). IDs are text, only trimmed; leading zeros are kept.
+- A source-system name that differs from an existing one only by letter case or spaces is refused, naming the
+  existing spelling. The form offers the study's source systems.
+- Without an explicit instruction, a new external specimen ID is always a new specimen: an ID change is never
+  guessed, and two registered specimens are never merged. The only way to change a specimen's ID is the explicit
+  correction below.
+- The same Specimen_ID from two source systems is two specimens. Where an ID repeats across sources it is shown as
+  `ID (source)` on the page, in History search, on the specimen page, and in the CSV; the overview lists the IDs
+  used by several sources.
+- Sequence record IDs and pooled library IDs are study-wide. A sequence ID already imported from another source
+  is a repeat when its content is identical (said in the preview) and a conflict naming that source otherwise.
+- A sequence record is keyed by its ID without one trailing `.digits` version (the rule the analysis uses to match
+  FASTA records to metadata rows), so `SEQ.1` and `SEQ.2` in one file are refused as a repeated ID, and `SEQ.2`
+  in a later correction batch corrects `SEQ.1`. The register links a specimen to its sequence by the exact record
+  ID, version included; after such a correction the preview names both IDs ("Sequence record SEQ.2 replaces
+  SEQ.1: the two IDs differ only in the version suffix …"; likewise for a sequence metadata row, and never for a
+  whole file such as a masked-site list, an annotation, or variant profiles) and warns that
+  specimens naming `SEQ.1` will show as not linked until the register names `SEQ.2`. Details:
+  `docs/SURVEILLANCE_OVERVIEW.md` ("Linkage").
+- One specimen per representative sequence ID in a study. The preview computes the owner of each representative
+  ID after the batch (a transfer or a swap inside one batch commits) and refuses two owners. A representative ID
+  that names a superseded or never-imported sequence is listed as unlinked with its reason.
+- Pooled libraries are never specimens. A `Specimen_ID` in a pooled file links a library to the pooled specimen
+  with that ID in the importing source system; if none there, to the only one in the study; if several, it is
+  not linked and is named as ambiguous on the page and in the CSV. When a detailed analysis recorded no library or
+  source for the pooled files of a pooled specimen ID that several sources registered, the overview counts every
+  pooled specimen behind that ID as not linked, so registered = linked + not linked ("Not linked: the 2 pooled
+  specimens with the ID X (A, B), for which this run recorded no library or source."), and does not count them as
+  pooled libraries or as ambiguous libraries. In such a run, a Specimen_ID of the pooled files that is not a pooled
+  specimen of the study is reported as "The pooled files name N Specimen_ID(s) that are not pooled specimens of
+  this study." and is not counted as a library. When such a run links nothing, the link note reads "(0 specimen(s)
+  of the revision; this run did not record its library IDs)" instead of counting 0 libraries. (In a run that
+  recorded a real library and also holds such placeholder entries, the note can use this clause although a
+  library was recorded; the counts are right.) A new detailed analysis records, with its specimen and the source
+  system that imported the file, each library that names a Specimen_ID in a pooled variant table split by its
+  sample column (a standard table, or an iVar table with a column named exactly `Specimen_ID`) or in a row of a
+  pooled metadata table. A
+  pooled variant table kept whole (for example an iVar table without a sample column) has no such entry: its
+  Specimen_IDs are linked by the ID alone, so the placeholder entries and the clause above can still occur.
+
+### Explicit correction of a specimen ID
+
+When a source corrects a mistyped Specimen_ID, a batch can say so explicitly. The specimen then keeps its internal
+identity and its history and takes the new ID.
+
+- **Instruction.** Web: the batch form's optional "Specimen ID corrections" text area, one correction per line as
+  `OLD_ID -> NEW_ID`. Command line: `import-batch … --relabel OLD_ID NEW_ID` (repeatable; two separate arguments,
+  so any ID text works). A form line without the arrow is a problem that names it ("Specimen ID correction line
+  “…” is not of the form OLD_ID -> NEW_ID."). An empty earlier or new ID (a form line with one side of the arrow
+  empty, or `--relabel OLD ""` / `--relabel "" NEW`) gives "Specimen ID correction: both IDs are required (OLD_ID
+  -> NEW_ID)." The form field holds at most 20,000 characters; a longer field is never cut: the preview gives
+  "Specimen ID corrections: at most 20,000 characters in one batch; split the corrections over several batches."
+  and none of the field is used.
+- **Conditions.** Each failure is listed in the preview (the command line prints it), and nothing is imported:
+  the batch has a register, and the row of NEW_ID is in it; OLD_ID is a specimen of this study and this source
+  system; NEW_ID is not already one ("Two registered specimens are never merged; nothing was changed."); OLD_ID is
+  not itself a row of the same register; the two IDs differ; no ID appears in two corrections of one batch. The
+  existing rules still apply to the row: Sample_Kind cannot change, and an older snapshot cannot overwrite newer
+  data. The same ID in another source system is a different specimen and is not touched. Roles, the CSRF check,
+  and the archived-study refusal are the same as for any batch.
+- **Repeating an applied correction.** When OLD_ID is no longer a specimen because a committed batch of this
+  source already corrected it to NEW_ID, a new batch with the same correction is refused with "Specimen ID
+  correction OLD -> NEW: OLD was already corrected to NEW in revision N; leave out the correction." (nothing is
+  written). The same committed batch sent again under its own key is a no-op, as for any batch.
+- **Pooled specimens: the pooled files must agree.** A pooled library links to its specimen only by the
+  Specimen_ID text in the pooled file. A correction OLD -> NEW of a pooled specimen is therefore refused, in the
+  preview and again at commit (nothing is written), while a pooled library would still name OLD after the batch:
+  "Specimen ID correction OLD -> NEW: pooled library L in FILE still names OLD. Send the corrected pooled file in
+  this batch (as a correction or a replacement) or withdraw it, so that the pooled data and the register name the
+  same ID." (with several libraries: "pooled libraries L1, L2 in FILE still name OLD."). The check uses the study's
+  scientific inputs as they would be after the batch: the active parts of the earlier files, minus what this batch
+  corrects, replaces, or withdraws, plus this batch's own files. A library counts when its file was imported by
+  the same source system, or by a source that has no pooled specimen OLD of its own (such a file would link to
+  this specimen). So the way through is one batch with the register row of NEW_ID, the instruction, and the
+  corrected pooled file (or a withdrawal of the old one, in this batch or an earlier one); the next detailed
+  analysis then links the same libraries to NEW_ID. A pooled variant table kept whole (for example an iVar table
+  without a sample column, whose library ID is its file name) that has a Specimen_ID column counts too: the
+  message then names the file's library ID and file (for example "pooled library PL-0901-a in PL-0901-a.tsv still
+  names PW-0901."). An iVar table split per library by its sample column counts the same way (for example "pooled
+  library PL-0901-a in split_calls.tsv still names PW-0901."); after the accepted correction, a detailed analysis
+  of the new revision links that library to NEW_ID within the source system that imported the file. The
+  detailed analysis reads the specimen column of an iVar table only under the exact name `Specimen_ID`, and the
+  check follows it: under another header (for example "specimen id") nothing is linked and a correction is not
+  refused. A standard pooled variant table is read through the column detection, which accepts the recognized
+  forms of the header. A batch that corrects the ID of a pooled specimen of its source system reads the study's
+  retained scientific files at staging and at commit; if one cannot be read back, the batch is refused with the
+  existing "A retained scientific file of this study could not be read back …" problem. A correction of an
+  individual specimen's ID in a register-only batch does not read them, so an unreadable retained file does not
+  hold it up.
+- **Effect at commit** (in the batch's one transaction): the same specimen row takes NEW_ID, the row of NEW_ID is
+  applied to it as an ordinary change, and the specimen gets one new version in that revision whose changed
+  fields include the Specimen ID. The counts do not change. In snapshot mode OLD_ID is not counted as absent. The
+  commit message (shown on the batch page and in the batch's line in History) says "1 specimen ID corrected: OLD
+  -> NEW (same specimen, history kept)."; the specimen page says "Earlier ID: OLD, corrected in revision N." (one
+  line per earlier ID, newest first). Representative sequence links stay, because they do not depend on the
+  specimen ID (tested: the linked counts of a detailed analysis are the same before and after).
+- **Batch page wording by batch state.** The preview shows the change as "Specimen ID: OLD → NEW" among the
+  changed specimens. A staged batch without problems or conflicts says "Committing this batch gives specimen OLD
+  the ID NEW (same specimen, history kept)." A staged batch with problems or conflicts, and a rejected, failed,
+  discarded, or repeated (no-op) batch, says "Requested specimen ID correction(s): OLD -> NEW (not applied)." A
+  committed batch shows only its commit message. The form's help adds that a pooled file that still names OLD_ID
+  must be corrected or withdrawn in this batch or an earlier one.
+- **Kept with the batch.** The corrections are part of the batch's identity: the same key and file without them
+  is a reused key with different content (a conflict), and the same committed batch sent again changes nothing.
+  "Stage these files again as …" and "Apply mapping" keep them. A study that changed between the preview and the
+  commit (for example NEW_ID registered meanwhile) refuses the commit.
+- **Earlier revisions keep the IDs they had.** The ID is stored on the specimen row, and the earlier ID is read
+  back from the stored instructions of the committed batches: for an earlier revision, the corrections committed
+  after it are undone, newest first, within their source system. So the overview of an earlier revision, its CSV,
+  PDF, and figure, the reports frozen before the correction, and a re-run of an earlier revision
+  (`manage_studies.py analyze ID --revision N`) name each specimen with the ID it had at that revision, and the
+  pooled links of that revision stay as they were.
+- **Analysis older than the correction.** When the newest detailed analysis is of revision K, the overview shows
+  revision N > K, a specimen ID was corrected in a revision R with K < R ≤ N, and a pooled library of that
+  analysis states the earlier or the new ID of that correction, pooled linkage from that analysis is not computed.
+  The overview then gives no linked count (not a zero; the CSV row "Pooled specimens linked to the pooled
+  analysis" reads "Not available") and says once, on the page and in the CSV and PDF: "Pooled linkage is not
+  shown: a specimen ID was corrected in revision R, after the analyzed revision K. A detailed analysis of revision
+  N links pooled libraries again." (The overview PNG figure leaves out the linked count but does not carry this
+  sentence.) An overview-only report in this state says "Analysis run: none for revision N; analyzed counts use
+  the detailed analysis of revision K (TIME); pooled linkage is not shown". An analysis at or after the
+  correction, and an analysis whose libraries name neither ID, are linked as before. A correction made by another
+  source system is not counted for a library whose own source system has its own pooled specimen with that ID at
+  the shown revision (the library links inside its own source); a library with no recorded source, a library of
+  the correcting source, and a library whose source has no pooled specimen with that ID still get the guard.
+- **History search.** The History page's specimen search ("Specimen ID contains") also finds a specimen by an
+  earlier ID; the result then reads "NEW (SOURCE), earlier ID OLD".
+- Without the instruction, the same register row creates a new specimen (tested: the count rises by one).
+- **Limits.** Pooled links are made by the ID text in the pooled files; no ID is translated, so a pooled file
+  must name the new ID itself. The pooled check reads the Specimen_ID column that was recorded, when the file was
+  staged, for each plain long pooled variant table, standard or iVar (split per library by its sample column, or
+  kept whole when it has none), and each pooled metadata table. It does not read a VCF or a wide or count layout.
+  For an iVar table it reads the column only under the exact name `Specimen_ID`, as the detailed analysis does;
+  under another header nothing is linked and a correction is not refused. The refusal names
+  the file by its name only, so when two source systems imported files of the same name it does not say which one
+  is meant. A new detailed analysis is needed before pooled links are shown again after such a correction. Two registered specimens are never merged. After a chain that
+  returns to an ID (A → B → C → A), the specimen page's "Earlier ID" lines also name the current ID (historically
+  true). Every overview build reads the corrections of all committed batches of the study (one query; fine at
+  class-project scale, not measured on large studies).
+
+## Study settings (`/studies/<id>/settings`, owners only)
+
+- **Declared context**, each value optional and shown as "not specified" when blank: pathogen or taxon, genome
+  scope ("Whole genome", "Partial region", "Segmented genome"; the hint under the field explains partial region
+  and segmented), region or segment, QC acceptance policy and its origin ("Imported with the register" or
+  "Study's own QC pipeline"), typing scheme, version, and source, and "every specimen was received by the
+  laboratory (per source contract)". The context relabels the overview cards (partial region, segmented, receipt
+  by contract), places genomes that state no typing scheme, and is printed in every export. It is never guessed
+  from the data. The reference identity comes from the active reference file, not from this form.
+- **Nextstrain connection:** dataset address (https with a host name and a path; `https://:443/x` is refused with
+  "The dataset address must be a complete https:// address."), build label, build date, source revision, and
+  optionally the list of genome IDs the build includes (pasted, or a one-column file; at most 20,000). The
+  overview states how many usable genomes of the shown scope are in the list. It is a link plus a supplied list:
+  nothing is sent or fetched, nothing is synchronized, there is no live feed. The change history keeps the list's
+  count and a checksum. An address with a user name or password before the host is refused ("Not saved. The
+  dataset address contains a user name or password. …"); the field's help says not to paste an address that
+  contains a password or an access token, because every member sees the address and reports keep it. An address
+  longer than 500 characters, with a space, a backslash, or a control character, or one that cannot be read as an
+  address is refused with "Not saved. The dataset address cannot be used as a link: …"; it is never shortened. An
+  address with a query string is accepted (the help text warns against it). An address saved before these rules
+  that breaks one of them (for example one with a user name or password) is not shown: the overview says, for
+  example, "Study's Nextstrain dataset: the saved link contains a user name or password, so it is not shown. The
+  study owner can replace it on the study's settings page."
+- **Simulated records:** on-only. An owner can turn the label on; nobody can turn it off. The study's pages carry
+  the label; the overview CSV, figure, and PDF, the full PDF report, the workbook, `analysis_summary.json`, and
+  `provenance.csv` state it inside; every result and report file is downloaded as `SIMULATED_<name>` (see
+  "Download names of simulated records" above; the uploaded input files keep their names).
+- **Retention period** in days (1 to 36,500, or blank; the digits 0–9 only): a recorded policy. Nothing is
+  deleted automatically when it passes. Anything else, also a value of more than 10 digits, gives "Not saved. The
+  retention period is a whole number of days from 1 to 36,500, or blank."
+- Every change is a `study_changes` row listed on the page. A report made before a change keeps its text; the
+  next revision's report carries the new values. An archived study refuses every settings change.
+
+## Data model (`studies/models.py`; migrations `0001_persistent_studies`, `0002_input_corrections`)
+
+`users`, `studies` (with `context`, `nextstrain`, `synthetic`, `retention_days`, `archived_at`), `memberships`
+(owner / uploader / viewer), `import_batches` (source, key, mode, source snapshot, channel, status, content hash,
+preview summary with the mapping, scientific mode, correction note, revision), `dataset_revisions`, `specimens`,
+`specimen_versions` (immutable), `sequence_records`, `analysis_runs` (revision, status, parameters, code version,
+times, error, input manifest and digest), `reports` (frozen overview JSON), `artifacts` (kind, role, file name,
+SHA-256, size, storage key, units), `input_supersessions` (correction decisions, per revision), `study_changes`
+(settings history), `source_mappings` (the register mapping proposed per source). Migration 0002 upgrades a
+populated 0001 database without loss (tested on SQLite).
+
+## Configuration (`studies/config.py`; `studies.example.env` has placeholders only)
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL in a shared deployment (`postgresql+psycopg://…`) | `sqlite:///instance/studies.db` |
-| `STUDY_ARTIFACT_DIR` | Durable folder for retained files (a persistent volume in deployment) | `instance/artifacts` |
-| `SECRET_KEY` | Signs login cookies; set it so sign-ins survive restarts | random per process |
-| `SESSION_COOKIE_SECURE` | `true` behind HTTPS | off |
-| `STUDY_RETENTION_DAYS` | Retention period recorded on new studies | none |
-| `STUDIES_ENABLED` | `false` switches studies off | on |
+| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL for a shared deployment (`postgresql+psycopg://…`, untested) | `sqlite:///instance/studies.db` |
+| `STUDY_ARTIFACT_DIR` | Folder for retained files; on a server it must be a persistent volume | `instance/artifacts` |
+| `SECRET_KEY` | Signs sign-in cookies; a fixed value keeps sign-ins across restarts | random per process |
+| `SESSION_COOKIE_SECURE` | Cookie over HTTPS only; set it only where the site is served over https (over plain http a browser may refuse the cookie, so signing in can fail). Read by two modules with different accepted values: `app.py` switches it on anywhere for `true`, `1`, or `yes`; `studies/config.py` (applied by `study_views.py`) switches it on on Render (`RENDER` set) unless it is `false`, `0`, or `no` | off locally; on on Render |
+| `STUDY_RETENTION_DAYS` | Retention period recorded on new studies: ASCII digits, 1 to 36,500 (the settings form's range). Any other value, also a larger number or one of more than 10 digits, is ignored with a warning in the server log ("STUDY_RETENTION_DAYS='…' is ignored: give a whole number of days from 1 to 36,500."); reading the settings and `create-study` never fail because of it | none |
+| `STUDIES_ENABLED` | `false` switches saved studies off | on |
+| `APP_VERSION` | Code version recorded with each analysis and report, used as given (the first 80 characters are kept). Without it, `RENDER_GIT_COMMIT` or `SOURCE_COMMIT` (as given, likewise at most 80 characters), else the git commit, followed by `+uncommitted` when the working tree has changed or new files (for example `108a410+uncommitted`), or by `+unchecked` when git knows the commit but could not check the working tree (git failed or took too long); git runs with `--no-optional-locks`, so it never takes the index lock of someone working in the checkout; worked out once per server process; `unknown` without git | |
+| `NEXTSTRAIN_DATASET_URL` | Nextstrain link for one-off pages only; studies use their own setting. Not shown when it is not an https address, holds a user name or password, is longer than 500 characters, holds a space, a backslash, or a control character, or cannot be read (the overview says why) | none |
 
-`instance/` is git-ignored. **On Render** (where `RENDER` is set), studies stay **off** until `STUDY_DATABASE_URL` and
-`STUDY_ARTIFACT_DIR` are configured. The page then says that durable storage has not been set up. A service's own
-disk is not durable across restarts and deploys, so the database and the files are never put there silently.
+`instance/` is git-ignored. **On Render** (where `RENDER` is set) saved studies stay **off** until
+`STUDY_DATABASE_URL`, `STUDY_ARTIFACT_DIR`, and `SECRET_KEY` are all set. They also stay off when nothing is
+configured and the application folder is not writable. The page then says that saved studies are not set up; the
+variable names appear only in the server log.
 
-New dependencies: SQLAlchemy 2.0.36 (models), Alembic 1.14.0 (migrations), Flask-Login 0.6.3 (sign-in sessions),
-psycopg 3.2.3 (PostgreSQL driver; installed but **not run against a PostgreSQL server** here). Passwords use
-Werkzeug's scrypt hashing; forms that change data carry a CSRF token. No external CDN was added, and the CSP is
-unchanged.
+Dependencies (added with `108a410`): SQLAlchemy 2.0.36, Alembic 1.14.0, Flask-Login 0.6.3, psycopg 3.2.3
+(installed, never run against a PostgreSQL server). Passwords use Werkzeug's scrypt hashing; forms that change
+data carry a CSRF token. No CDN was added; the CSP is unchanged.
 
 ## Accounts and access
 
 ```
 python manage_studies.py migrate
 python manage_studies.py create-user alice           # asks for the password (at least 10 characters)
-python manage_studies.py create-study "Arizona 2026" --owner alice
-python manage_studies.py add-member 1 bob viewer
+python manage_studies.py create-study "Arizona 2026" --owner alice [--synthetic]
+python manage_studies.py add-member 1 bob viewer     # adds bob, or changes bob's role
+python manage_studies.py set-password bob            # asks for the new password (at least 10 characters)
+python manage_studies.py deactivate-user bob         # the account can no longer sign in; nothing is deleted
+python manage_studies.py reactivate-user bob
 ```
 
 - Owners can also add members on the History page.
-- Every study, batch, history, specimen, report, and file route checks membership. A non-member gets 404 (the
-  study's existence is not revealed); a viewer trying to import or analyze gets 403.
-- Result links of a study's analysis (the shared `/results/<id>/…` and chart-data routes) need a signed-in member.
-  A random link alone is not enough.
-- There is no self-registration, password reset, or login rate limiting yet.
+- `create-user` exits with "A user named NAME already exists." before asking for a password, and with "Use a
+  password of at least 10 characters." for a shorter one. `set-password NAME` asks for the new password with a
+  hidden prompt (never as an argument), applies the same rule, and prints "The password of NAME was changed."
+- `add-member` for an existing member with another role changes the role, as the History page form does ("NAME
+  is now ROLE of study N."). It exits with one sentence and status 1 for a member who already has that role
+  ("NAME is already ROLE of study N."), an unknown user ("No user named NAME."), or an unknown study number,
+  including numbers the database cannot hold ("No study numbered N."). `inputs` and `analyze` also exit with
+  "No study numbered N." and, for a `--revision` the study does not have, "Study N has no revision M.".
+- `deactivate-user NAME` prints "NAME is deactivated: the account can no longer sign in, and an open session ends
+  at its next request." It is refused when NAME is the only active owner of a study that is not archived ("NAME
+  is the only active owner of study 1, 3. Make another member owner first; …"). `reactivate-user NAME` prints
+  "NAME is active again and can sign in." Both say "nothing changed" when the account is already in that state.
+- `create-study --owner NAME`, `import-batch --user NAME`, and `analyze --user NAME` refuse a deactivated account
+  with "NAME is deactivated; reactivate the account first." (exit status 1, nothing written). `add-member` does
+  not check this; its last-owner rule counts active owners only.
+- Every study route checks membership. A non-member gets 404 (the study's existence is not revealed); a viewer
+  trying to import, map, commit, discard, or analyze gets 403; settings, members, the simulated label, and
+  archiving are owner-only. A deactivated account loses its session. A study, batch, file, report, or specimen
+  number larger than 2,147,483,647 in a `/studies` address gives 404.
+- The last owner of a study cannot be given a lower role: "<name> is the only owner of this study. Make another
+  member owner first; a study always keeps at least one owner." (the command line's `add-member` says "… the only
+  owner of study N. …"). Only owners whose account is active count: a study whose other owners are deactivated
+  cannot demote its last active owner. Once another active member is owner, the first may step down.
+- An upload over the request limit gives a page headed "Upload too large" (files over 10 MB in one request) or
+  "Form field too large" (one text field over its limit), with HTTP 413.
+- Result links of a study's analysis (`/results/<id>/…`, chart data, the longitudinal re-run) and the on-demand
+  overview exports need a signed-in member. When such a link has expired, a member is told to reopen the study
+  page, which restores the files; the error page is headed "Result file not available".
+- No self-registration and no password reset in the web pages (an operator sets a new password with
+  `manage_studies.py set-password NAME`), and no login rate limiting.
 
-## Command-line and future automatic ingestion
+## Command line (`python manage_studies.py --help`)
 
-`python manage_studies.py import-batch <study> --user U --source S --key K --snapshot YYYY-MM-DD [--mode snapshot]
-register.csv [other files]` uses the same import service. A laboratory or pipeline job can call it, or
-`studies.ingest.import_batch`, with its own batch keys as checkpoints: a retried batch is a no-op, and a changed
-one is refused. **No automatic feed is configured or tested in this repository.** One needs a real source
-contract, credentials managed outside the code, change detection, retries, and visible last-success and failure
-status. Until then, updates come from manual batches and the command line.
+`--database-url` and `--artifact-dir` come **before** the command. Commands: `migrate`, `create-user`,
+`set-password`, `deactivate-user`, `reactivate-user`, `create-study`, `add-member`, `import-batch`, `inputs`,
+`analyze`, `backup`, `restore`, `verify`, `retention-report`.
+
+```
+python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-06 --snapshot 2026-12-06 \
+    register.csv sequences.fasta metadata.csv [--mode snapshot] [--role reference=ref.fasta]
+python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key fix-7 --snapshot 2026-12-08 \
+    --scientific-mode correct --note "sample 12 was re-sequenced" --role fasta=sample12.fasta
+python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-13 --snapshot 2026-12-13 \
+    --role register=lims_export.csv --map Specimen_ID="Lab No" --map Sample_Kind="Material"
+python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key fix-id-3 --snapshot 2026-12-10 \
+    corrected_register.csv --relabel LAB-0012 LAB-0021
+python manage_studies.py inputs 1 [--revision 2]     # active scientific files, with the IDs --replace takes
+python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key swap-3 --snapshot 2026-12-09 \
+    --scientific-mode replace --replace 14 --note "run 3 was contaminated" [new_run3.csv]
+python manage_studies.py analyze 1 --user alice [--revision 2]
+```
+
+`import-batch` also takes `--reference-effect keep|retire` and `--relabel OLD_ID NEW_ID` (an explicit specimen ID
+correction, repeatable; see "Explicit correction of a specimen ID"). It stages and commits in one step (there is no
+preview on the command line). The checks of staging and of the commit are the same as on the web form: the
+register, the files, the scientific-file conflicts, and the specimen ID correction checks, including the
+pooled-link rule. Only the preview's advisory check of the combined inputs ("The detailed analysis would currently
+refuse these inputs: …", a warning on the web form, never a refusal) is not run there. A refused batch prints its
+problems on one line: the messages are joined with "; " and the line ends with one full stop, after " (+N more)"
+when there are more than the line shows. A member without upload rights is
+told "<user> may not import into study N." (`import-batch`) or "<user> may not start a detailed analysis of study
+N." (`analyze`). On an archived study `import-batch`, `analyze`, and `add-member` stop with the archived sentence
+(see below) and a non-zero exit status; nothing is staged, run, or added. A laboratory or pipeline job can
+call it, or `studies.ingest.import_batch`, with its own batch keys as checkpoints: a retried batch is a no-op and
+a changed one is a conflict. **No automatic feed is configured or tested.** One would need a real source
+contract, credentials kept outside the code, change detection, retries, and visible last-success and failure
+status. Until then, data come in only through manual batches and the command line, and nothing is called "live"
+or "synchronized".
 
 ## Retention, archiving, deletion, backup, restore
 
-- **Retention.** Committed data never expire with the 10-minute result cache. Nothing is purged automatically.
-  `retention_days` records a study's policy; enforcing deletion is an administrator decision, not a background
-  job.
-- **Archiving.** An owner can archive a study: it stays readable and accepts no imports.
-- **Deletion.** There is no deletion workflow in the web pages. Removing a study is an administrator action on the
-  database (all its tables cascade from `studies`), done after a backup.
-- **Backup (local SQLite).** `python manage_studies.py backup backup.zip` writes a consistent online copy of the
+- **Retention.** Committed data never expire with the result cache. Nothing is purged automatically. A study's
+  retention period is a recorded policy. `python manage_studies.py retention-report` (read only) lists studies
+  whose oldest committed import is older than their period, and batches that were never committed with the
+  number and size of their stored files. It ends with "Deleting is an administrator's decision: make a backup
+  first". It deletes nothing.
+- **Archiving.** An owner can archive a study: it stays readable and refuses imports, analyses, discarding a staged
+  batch, member changes, and settings changes, with one sentence: "The study is archived (read-only): it accepts
+  no more imports, analyses, or member changes. Archiving is final: a study cannot be un-archived." The batch form
+  and "Run detailed analysis" answer with HTTP 403 and show that sentence; discarding and member changes return to
+  the page with it as a message; the command line exits with it (see above). Pressing Commit on a batch of a study
+  archived after its preview (for example from a page left open) is refused with the same sentence before
+  anything is imported, and the batch stays staged. A batch that was still staged when its study was archived
+  stays staged for good, because discarding it is refused; `retention-report` lists it under "Batches never
+  committed". Archiving a study that is already archived changes nothing (its recorded time stays) and says "The
+  study is already archived; nothing changed."
+- **Deletion.** There is no deletion workflow in the web pages or the command line. Removing a study is an
+  administrator action on the database (its tables cascade from `studies`), after a backup.
+- **Backup (SQLite only).** `python manage_studies.py backup backup.zip` writes a consistent copy of the
   database, every referenced artifact, and a manifest with row counts and checksums.
-- **Restore.** `python manage_studies.py --database-url sqlite:///clean/studies.db --artifact-dir clean/files restore
-  backup.zip` restores into an **empty** location only, re-checks every file's checksum, applies newer
-  migrations, and reconciles row counts with the manifest. `python manage_studies.py verify` checks a live
-  installation.
-- **PostgreSQL deployment.** Back up the database with `pg_dump` and the artifact volume (snapshot or copy) at the
-  same time. Restore both, then run `manage_studies.py migrate` and an integrity check (`verify` covers SQLite;
-  for PostgreSQL run the same artifact checksum check against the restored volume). This path is documented, not
-  tested here.
+- **Restore.** `python manage_studies.py --database-url sqlite:///clean/studies.db --artifact-dir clean/files
+  restore backup.zip` restores into an **empty** location only, re-checks every file's checksum, applies newer
+  migrations, and reconciles row counts with the manifest. A backup made at schema 0001 restores and upgrades.
+- **Verify (SQLite only).** `python manage_studies.py verify` checks the rows and every referenced file's checksum
+  (including correction decisions) and names a damaged or missing file. It never creates a database.
+- **PostgreSQL.** `backup`, `restore`, and `verify` refuse a non-SQLite URL with a message. Back up the database
+  with `pg_dump` and the artifact volume at the same time; restore both, run `manage_studies.py migrate`, and check
+  the artifact checksums. This path is documented, **not tested**.
 
-## Verified locally
+## Switching saved studies on for a hosted service (operator steps)
 
-- **Tests.** `tests/test_studies.py`, 18 tests on a temporary SQLite database and artifact folder each:
-  - Batch A then Batch B gives 10 / 8 / 6, recovery 75%, genotypes A3 / B2 / unassigned 1. DEMO-SP007 is updated,
-    with two versions.
-  - Batch B again, the same content under a new key, and an older conflicting snapshot change nothing; a reused key
-    with different content is refused.
-  - Blank cells keep values; CLEAR clears a value with history; a snapshot never deletes; a library never adds a
-    specimen; an invalid register imports nothing.
-  - An interrupted commit (an error after the first specimen) commits nothing, and a retry succeeds. Three
-    concurrent commits of the same batch give one commit and 8 specimens.
-  - After a restart with an empty result cache, both batches, the study page, and the retained report files are
-    still there. Batch A's report still says 8 / 6 / 4 after Batch B.
-  - Backup and restore into a clean location reconcile every row and file. Migrations run twice and match the
-    models.
-  - Non-members get 404 on the study page, history, report, file, batch, and commit routes; a viewer cannot run an
-    analysis; anonymous users go to sign-in; a study's cached result links need a member. Forms without the CSRF
-    token are refused. The upload form leads to the preview and the commit.
-  - A failed newer analysis keeps the older successful one, and the page says so.
-  - A full detailed analysis (MAFFT and the existing pipeline) runs on the cumulative synthetic files, and its page
-    and downloads come back after the cache expires.
-- **Command line.** migrate, create-study, import-batch (a repeat is a no-op), verify, backup, and restore into a
-  clean location (matches the manifest).
-- **Browser.** Sign-in, My studies, the study page at desktop and 375 px width (header, freshness warning,
-  current-revision overview, detailed sections below), History, the retained revision-1 report (still 8 / 6 / 4 /
-  66.7% after the update), and the batch form.
+Saved studies stay **off** on the hosted service until the settings below exist. In short, an operator needs: a
+database address (`STUDY_DATABASE_URL`), a folder on a persistent disk for stored files (`STUDY_ARTIFACT_DIR`), a
+fixed `SECRET_KEY`, an owner account made with `manage_studies.py create-user` and `create-study --owner`, and
+backups (`backup`, `restore`, and `verify` work for SQLite only). This repository and this work configure none
+of them: the free hosted instance has no persistent disk, so saved studies stay off there until a database and a
+persistent folder exist, and setting them up is an explicit decision (possibly paid) that was not made. Until then the page says "Saved studies are not set up on
+this server." and the missing variable names appear only in the server log. The steps below were run locally on
+SQLite and a local folder only; **none was tested on a hosted service.** There is no automated or live data feed:
+data enter a study only through the batch form and `manage_studies.py import-batch`.
+
+1. **Database.** Set `STUDY_DATABASE_URL`. Only SQLite was tested; a SQLite file must lie on a persistent disk
+   (for example `sqlite:////var/data/studies.db`, four slashes for an absolute path). PostgreSQL
+   (`postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`) is untested; a provider URL starting `postgres://` is
+   not rewritten to the installed psycopg 3 driver.
+2. **Artifact folder.** Set `STUDY_ARTIFACT_DIR` to a folder on a persistent disk that the server's user can write
+   (the Docker image runs as a non-root user). The only artifact backend is a local folder (`LocalArtifactStore`);
+   object storage is not supported or tested. A service's own disk without a mounted persistent disk loses the
+   files on restart or deploy.
+3. **Fixed secret key.** Set `SECRET_KEY` to a long random value kept in the host's environment settings, never
+   in Git. On Render (where `RENDER` is set) saved studies stay off until `STUDY_DATABASE_URL`,
+   `STUDY_ARTIFACT_DIR`, and `SECRET_KEY` are all set.
+4. **Optional settings:** `SESSION_COOKIE_SECURE` (on by default on Render; set it only where the site is served
+   over https), `STUDY_RETENTION_DAYS` (a whole number from 1 to 36,500; another value is ignored with a logged
+   warning),
+   `APP_VERSION` (otherwise the host's `RENDER_GIT_COMMIT` is recorded), and `STUDIES_ENABLED=false` to keep saved
+   studies off. See "Configuration" above.
+5. **Database migration.** With the same environment (or `--database-url` and `--artifact-dir` before the
+   command): `python manage_studies.py migrate`. The server and every `manage_studies.py` command also bring the
+   database to the newest schema when they open it; running `migrate` first checks that the URL works.
+6. **First user and study.** `python manage_studies.py create-user NAME` asks for the password (at least 10
+   characters) on the terminal, so it needs a shell with access to the configured database. Then
+   `python manage_studies.py create-study "Study name" --owner NAME [--synthetic]`. Owners add members on the
+   History page or with `python manage_studies.py add-member STUDY_ID NAME owner|uploader|viewer` (the same
+   command changes an existing member's role; it never demotes the last active owner). There is no
+   self-registration and no password reset in the web pages.
+7. **Accounts later** (same shell access): `python manage_studies.py set-password NAME` asks for a new password
+   (at least 10 characters) with a hidden prompt; `python manage_studies.py deactivate-user NAME` stops the
+   account from signing in (an open session ends at its next request; nothing is deleted; refused while NAME is
+   the only active owner of a study that is not archived); `python manage_studies.py reactivate-user NAME` lets
+   it sign in again. Each command that cannot do its work (unknown user or study, short password, existing name)
+   ends with one sentence and exit status 1.
+8. **Back up, restore, and verify** (SQLite only; commands as `python manage_studies.py --help` lists them):
+   - `python manage_studies.py backup backup.zip` writes the database, every referenced artifact, and a manifest
+     with row counts and checksums into one file; keep it off the server.
+   - `python manage_studies.py --database-url sqlite:///clean/studies.db --artifact-dir clean/files restore
+     backup.zip` restores into an empty location only and reconciles the rows and checksums.
+   - `python manage_studies.py verify` checks the rows and every referenced file's checksum against the configured
+     database and folder; run it after a restore and after any move of the disk.
+   - `python manage_studies.py retention-report` lists what a deletion decision would concern; it deletes nothing.
+   - PostgreSQL: `backup`, `restore`, and `verify` refuse a non-SQLite URL. The documented path (`pg_dump` plus a
+     copy of the artifact folder taken at the same time) is **not tested**.
+
+**Not tested:** PostgreSQL; any object store; a host without a persistent disk; any hosted run of saved studies;
+two sessions importing into one study at the same time. Nothing was pushed, merged, or deployed by this work.
+
+## Verified locally (SQLite and a local folder)
+
+- **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
+  findings: `Ran 1358 tests … OK (skipped=1)`
+  (2026-12-03). Study tests: `tests/test_studies.py`,
+  `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
+  `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
+  instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two
+  versions, the earlier ID shown; each refusal, empty IDs, the 20,000-character field, a repeated correction; the
+  command line; restaging and Apply mapping; a report frozen before keeps the earlier ID; an interrupted commit
+  leaves the study unchanged; IDs read at each revision after a chain A → B → C, after A → B → A, after a freed ID
+  was taken by a new specimen, and with the same ID in two source systems; the pooled-file refusal and its ways
+  through; an earlier revision keeping its pooled links; the stale-analysis guard; the History search by an
+  earlier ID). They cover, through the web routes and `manage_studies.main` with files and a fake
+  MAFFT: Batch A then Batch B (8/6/4 → 10/8/6, 75%), repeats and stale snapshots, CLEAR, concurrent duplicate
+  commits of one batch,
+  corrections of sequences, metadata, variant and depth files and the reference with earlier reports unchanged,
+  identity across source systems, mapping in batches, settings, filters and filtered exports, a second cohort
+  through both the one-off route and the study route with page, CSV, PDF, workbook, and JSON agreeing, an access
+  matrix of 26 endpoints × 5 roles plus CSRF, restart with an expired cache, backup and restore into a clean
+  location followed by opening the study and a report through the routes, the command line (import, CLEAR,
+  verify, retention report), 200-character names, a 1,000-row register (preview 0.1 s; commit and study page
+  1.1–1.3 s on this computer), gzip files, synthetic provenance through every export, and the review findings
+  of the five fix rounds (archived-study refusals on the web and the command line, the last active owner,
+  too-large IDs, settings input checks, Nextstrain address checks, multi-reference corrections, depth tables after
+  a relabel, unstored uploads, the empty register, the code version, the account commands, `SIMULATED_`
+  download names, export buttons after a later analysis, pooled specimens without a sequencing status, one key per
+  typing context, the guard's source rule, the kept reference's own profile and masked-site files, a very long
+  `STUDY_RETENTION_DAYS`, an individual ID correction beside an unreadable retained file, and the pooled-link rule
+  for a pooled variant table kept whole), and the closing correction's two findings (the pooled-link rule for an
+  iVar table split by its sample column, including a specimen column under another header; the reason of each
+  file retired by a reference correction that keeps one reference, on the History page, the retained report page,
+  and in the run's inputs list).
+- **Browser.** Headless Chrome on one Windows computer only, saved and served pages at widths 320 to 2560 px: no
+  page-level horizontal scrolling on the one-off, study, register-only, settings, batch preview, and filtered
+  pages. After the fifth fix round, on the finished tree: 200% browser zoom at 768, 1280, 1440, and 1920 px, 400%
+  at 1280 px, and 200% text size at 1280 and 360 px on the one-off results page, a study page, the batch form, and
+  the settings page (28 page and condition pairs), plus 6 conditions with every interactive-chart picker open (the
+  one-off page and a study page, each at 360 px with 200% text, at 320 px, and at 400% zoom at 1280 px): in all
+  34, no page-level sideways scrolling and no overlapping or unreachable control. Controls measured per condition:
+  192 on the one-off page, 148 on the study page, 19 on the batch form, 25 on the settings page, and 212 and 154
+  with the pickers open; the measuring script leaves out only a control inside an open picker list that is
+  scrolled out of sight inside that list, records each by name, and left out 2 (one-off page at 360 px with 200%
+  text). An open picker list stays inside the page, and at 360 px with 200% text its "All" and "None" buttons and
+  option labels no longer break inside words (details in `docs/SURVEILLANCE_CAPABILITIES.md`). Letter and A4 PDFs of the one-off page, a study
+  page, and a retained report were printed and measured: no page except the last is more than about one third
+  blank (highest 32%). No other browser, no real devices, and no screen reader were tested.
 
 ## Not done or not verified
 
-- **No production persistence is configured.** Render's database and storage were not changed (no authorization,
-  and the free service has no persistent disk). Studies stay off there until a PostgreSQL database and a persistent
-  volume or object store are set up. That is an explicit, possibly paid, setup decision.
-- PostgreSQL was not tested (no server available), and there is no object-store backend yet (only the local
-  directory class).
-- There are no overview date or site filters; overviews cover the whole revision.
-- No automatic laboratory feed exists.
-- There is no Nextstrain build exchange: only the configured link.
-- Account management is command-line only.
-- One representative genome per specimen.
-- A changed scientific file is combined at analysis time. Conflicting single files (for example two different
-  references) stop the analysis with a message rather than being merged.
+- No production persistence; PostgreSQL, object storage, and a host without a persistent disk are not tested (see
+  above).
+- Two sessions importing into one study at the same time are not tested (SQLite runs one writer at a time;
+  PostgreSQL untested).
+- A batch still staged when its study is archived stays staged; `retention-report` lists it.
+- Zoom was checked at the widths listed above only, in headless Chrome; viewport, zoom, and print checks are not
+  automated.
+- The filter form offers one site and one source at a time (the address accepts several).
+- The page names the first 50 unlinked representatives (the overview CSV lists all of them, with the ambiguous
+  pooled links and the IDs used by several sources); counts are complete.
+- CSV files have no byte-order mark; some spreadsheet programs need their UTF-8 import option.
+- The options of the batch form's import mode and scientific-files selects and of the settings page's genome
+  scope and QC origin selects are now short. The batch form's reference-change select ("If the reference genome
+  sequence changes, …") still has long option texts that are cut while closed at 320 and 360 px and at 200% text
+  size at 360 px.
+- The command line has no 20-file limit per batch (the web form has one).
+- After an explicit correction of a pooled specimen's ID, pooled links are shown again only after a new detailed
+  analysis; pooled files must name the new ID themselves (nothing is translated). The pooled-link rule does not
+  read a VCF or a wide or count layout, and it reads the specimen column of an iVar table only under the exact
+  name `Specimen_ID` (see "Limits" above).
+- PostgreSQL: the History search finds current IDs with SQL `LIKE`, which is case-sensitive there, while earlier
+  IDs are matched without regard to letter case (untested, like PostgreSQL as a whole).
+- A register batch with headings and no rows is recorded as "rejected" with "Nothing was imported."
+- A mapped `.xlsx` register in a study batch was not tested.
+- One representative genome per specimen. Account management is command-line only.

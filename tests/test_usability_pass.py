@@ -82,7 +82,15 @@ class UploadPageTest(unittest.TestCase):
         self.assertNotIn("mode-card", page)
         self.assertNotIn("mini-flow", page)
         self.assertIn("Up to 20 files, 10 MB in total.", page)
-        self.assertIn("Public or de-identified research data only. No accounts or permanent storage.", page)
+        # The storage sentence is true in both configurations (saved studies do keep records when enabled).
+        with patch("study_views.enabled", return_value=(False, "switched off for this test")):
+            without_studies = app.test_client().get("/").get_data(as_text=True)
+        self.assertIn("Public or de-identified research data only. No accounts or permanent storage.", without_studies)
+        with patch("study_views.enabled", return_value=(True, "")):
+            with_studies = app.test_client().get("/").get_data(as_text=True)
+        self.assertIn("Public or de-identified research data only. Analyses started on this page need no account and "
+                      "have no permanent storage; only a saved study keeps its records.", with_studies)
+        self.assertNotIn("No accounts or permanent storage.", with_studies)
         self.assertIn("Find missing sample dates and locations", page)
         self.assertIn("only after you approve its cost", page)
         self.assertIn("Try an example", page)

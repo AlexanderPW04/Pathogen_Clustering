@@ -1,7 +1,10 @@
 {% extends "studies/_layout.html" %}
+{% from "studies/_inputs.html" import declaration_fields with context %}
 {% block title %}Batch {{ batch.batch_key }}{% endblock %}
 {% block content %}
 {% set s = batch.summary %}
+{% set sci = s.scientific or {} %}
+{% set mode_words = {'add': 'New data', 'correct': 'Correction of records already in the study', 'replace': 'Replacement or withdrawal of earlier files'} %}
 <section>
   <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
   <h2>Batch {{ batch.batch_key }} <span class="badge {{ 'completed' if batch.status == 'committed' else ('limited' if batch.status in ['staged', 'no-op'] else 'unavailable') }}">{{ batch.status }}</span></h2>
@@ -9,9 +12,18 @@
     <dt>Source system</dt><dd>{{ batch.source_namespace }}</dd>
     <dt>Source snapshot</dt><dd>{{ batch.source_snapshot }}</dd>
     <dt>Mode</dt><dd>{{ 'Update (new or changed records)' if batch.mode == 'delta' else 'Full snapshot' }}</dd>
-    <dt>Staged</dt><dd>{{ batch.created_at.strftime('%Y-%m-%d %H:%M UTC') }}{% if batch.committed_at %}; committed {{ batch.committed_at.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}{% if revision %} as revision {{ revision }}{% endif %}</dd>
+    {% if files|selectattr('scientific')|list or sci.retired %}
+    <dt>Scientific files</dt><dd>{{ mode_words.get(scientific_mode, scientific_mode) }}{% if batch.correction_note %}. Note: {{ batch.correction_note }}{% endif %}</dd>
+    {% endif %}
+    <dt>Staged</dt><dd>{{ batch.created_at.strftime('%Y-%m-%d %H:%M UTC') }}{% if batch.committed_at %}; committed {{ batch.committed_at.strftime('%Y-%m-%d %H:%M UTC') }}{% endif %}{% if revision %} as revision {{ revision }}{% endif %}{% if s.based_on_revision is not none and s.based_on_revision is defined and batch.status == 'staged' %}; compared with revision {{ s.based_on_revision or 'none (first batch)' }}{% endif %}</dd>
   </dl>
   {% if batch.message %}<p class="statement">{{ batch.message }}</p>{% endif %}
+  {# A committed batch's message already states its corrections; any other batch says only what was requested. #}
+  {% if corrections and batch.status == 'staged' and not (s.problems or s.conflicts or s.repeated) %}
+    <p class="statement" id="specimen-relabels">{% for old, new in corrections %}Committing this batch gives specimen {{ old }} the ID {{ new }} (same specimen, history kept).{% if not loop.last %} {% endif %}{% endfor %}</p>
+  {% elif corrections and batch.status != 'committed' %}
+    <p class="statement" id="specimen-relabels">Requested specimen ID correction(s): {% for old, new in corrections %}{{ old }} -> {{ new }}{% if not loop.last %}, {% endif %}{% endfor %} (not applied).</p>
+  {% endif %}
   {% if s.problems or s.conflicts %}
     <div class="problems"><h3>Fix before importing</h3><ul>{% for text in s.problems + s.conflicts %}<li>{{ text }}</li>{% endfor %}</ul></div>
   {% endif %}
@@ -25,25 +37,109 @@
   </div>
   {% if batch.mode == 'snapshot' and s.counts.absent %}<p class="help">{{ s.counts.absent }} specimen(s) of this source are not in this snapshot; they are kept unchanged (row absence never deletes).</p>{% endif %}
   {% endif %}
-  {% if s.warnings %}<details class="more"><summary>Notes ({{ s.warnings|length }})</summary><ul class="notes">{% for text in s.warnings %}<li>{{ text }}</li>{% endfor %}</ul></details>{% endif %}
+  {# How the register's columns were read (studies/ingest.register_mapping; absent on batches staged before the
+     mapping was kept). A field that no column supplies by name or alias is chosen here: "Apply mapping" stages
+     the stored file again, so nothing is uploaded twice and nothing is mapped by guessing. #}
+  {% set m = s.mapping %}
+  {% if m and m.fields %}
+    {% set read = m.fields|selectattr('column')|list %}
+    <details class="more" id="register-mapping"{% if m.problems or m.origin %} open{% endif %}>
+      <summary>Register columns: {{ read|length }} field(s) read from the file{% if m.unused %}, {{ m.unused|length }} column(s) not read{% endif %}</summary>
+      {% if m.origin == 'proposal' %}<p class="statement">These columns were proposed from the mapping last confirmed for {{ batch.source_namespace }}{% if m.proposed_from %} ({{ m.proposed_from }}){% endif %}. Check them; committing the batch confirms them.</p>{% endif %}
+      <div class="scroll" role="region" aria-label="Table: register fields and the columns they are read from" tabindex="0"><table>
+        <thead><tr><th>Register field</th><th>Column in the file</th><th>How it was matched</th></tr></thead>
+        <tbody>{% for item in m.fields if item.column or item.required or item.status == 'ambiguous' %}<tr>
+          <td>{{ item.field }}{% if item.required %} <span class="help inline-help">(required)</span>{% endif %}</td>
+          <td>{{ item.column or '—' }}</td><td>{{ item.how }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% set absent = m.fields|rejectattr('column')|rejectattr('required')|rejectattr('status', 'equalto', 'ambiguous')|map(attribute='field')|list %}
+      {% if absent %}<p class="help">No column for: {{ absent|join(', ') }} (optional; a field without a column keeps the values already in the study).</p>{% endif %}
+      {% if m.unused %}<p class="help" id="unused-columns">Columns of the file that no field reads: {{ m.unused|join(', ') }}.</p>{% endif %}
+      {% if can_restage %}
+      <form method="post" action="{{ url_for('studies.apply_mapping', study_id=study.id, batch_id=batch.id) }}" class="batch-form" id="mapping-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <p class="help">To read a field from another column, choose it and press Apply mapping. The file of this batch is kept, so nothing is uploaded again; a column supplies one field only, and values are never translated.</p>
+        <div class="field-grid">
+          {% for item in m.fields %}
+          <label>{{ item.field }}{% if item.required %} (required){% endif %}
+            <select name="map_{{ item.field }}"><option value="{{ not_used }}"{% if not item.column %} selected{% endif %}>{{ not_used }}</option>{% for header in m.headers %}<option value="{{ header }}"{% if header == item.column %} selected{% endif %}>{{ header }}</option>{% endfor %}</select></label>
+          {% endfor %}
+        </div>
+        <div class="form-actions"><button type="submit" class="secondary">Apply mapping</button></div>
+      </form>
+      {% endif %}
+    </details>
+  {% endif %}
+  {% if s.warnings %}<details class="more"{% if s.warnings|length <= 3 %} open{% endif %}><summary>Notes ({{ s.warnings|length }})</summary><ul class="notes">{% for text in s.warnings %}<li>{{ text }}</li>{% endfor %}</ul></details>{% endif %}
   {% if s.changed %}
     <h3>Changed specimens</h3>
-    <div class="scroll"><table><thead><tr><th>Specimen</th><th>Changes</th></tr></thead><tbody>
-      {% for item in s.changed %}<tr><td>{{ item.specimen }}</td><td>{% for field, pair in item.changes.items() %}{{ field|replace('_', ' ') }}: {{ pair[0] if pair[0] is not none else 'blank' }} → {{ pair[1] if pair[1] is not none else 'cleared' }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}
+    {% if s.counts.changed > s.changed|length %}<p class="help">Showing the first {{ s.changed|length }} of {{ s.counts.changed }} changed specimens; all of them are imported.</p>{% endif %}
+    <div class="scroll" role="region" aria-label="Table: changed specimens" tabindex="0"><table><thead><tr><th>Specimen</th><th>Changes</th></tr></thead><tbody>
+      {% for item in s.changed %}<tr><td>{{ item.specimen }}</td><td>{% for field, pair in item.changes.items() %}{{ 'Specimen ID' if field == 'external_id' else field|replace('_', ' ') }}: {{ pair[0] if pair[0] is not none else 'blank' }} → {{ pair[1] if pair[1] is not none else 'cleared' }}{% if field in item.cleared %} (cleared on purpose){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}
     </tbody></table></div>
   {% endif %}
   {% if s.new %}
-    <details class="more"><summary>New specimens ({{ s.counts.new }})</summary><p>{% for item in s.new %}{{ item.specimen }}{% if not loop.last %}, {% endif %}{% endfor %}{% if s.counts.new > s.new|length %} …{% endif %}</p></details>
+    <details class="more"><summary>New specimens ({{ s.counts.new }})</summary><p>{% for item in s.new %}{{ item.specimen }}{% if not loop.last %}, {% endif %}{% endfor %}{% if s.counts.new > s.new|length %} … (the first {{ s.new|length }} of {{ s.counts.new }} are listed){% endif %}</p></details>
   {% endif %}
-  {% if s.files %}<details class="more"><summary>Files in this batch ({{ s.files|length }})</summary><ul class="notes">{% for file in s.files %}<li>{{ file.name }}: {{ (file.role or 'not recognized')|replace('_', ' ') }}</li>{% endfor %}</ul></details>{% endif %}
+
+  {% if sci.counts and (sci.counts.new or sci.counts.changed or sci.counts.identical or sci.counts.withdrawn or sci.reference) %}
+    <h3>Scientific records</h3>
+    <div class="metric-row">
+      <div class="metric"><span class="metric-value">{{ sci.counts.new }}</span><span class="metric-label">new records or libraries</span></div>
+      <div class="metric"><span class="metric-value">{{ sci.counts.changed }}</span><span class="metric-label">corrected</span></div>
+      <div class="metric"><span class="metric-value">{{ sci.counts.identical }}</span><span class="metric-label">already in the study, unchanged</span></div>
+      <div class="metric"><span class="metric-value">{{ sci.counts.withdrawn }}</span><span class="metric-label">no longer used after this batch</span></div>
+    </div>
+    {% if not sci.changes %}<p class="help">The scientific files of this batch change nothing: every record is already in the study with the same content.</p>{% endif %}
+    {% for text in sci.notes %}<p class="help">{{ text }}</p>{% endfor %}
+    {% if sci.file_name_ids %}<p class="help">Library ID taken from the file name: {{ sci.file_name_ids|join(', ') }}. A renamed file is a different library; to correct such a file, replace it.</p>{% endif %}
+    {% if sci.reference and sci.reference.retired_files %}
+      <p class="statement">Retired with the earlier reference {{ sci.reference.earlier or sci.reference['from'].id }}: {% for file in sci.reference.retired_files %}{{ file.file }} ({{ file.role|replace('_', ' ') }}, batch {{ file.batch }}, revision {{ file.revision }}{% if file.reason %}: {{ file.reason }}{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}. Their files stay in the study's history and earlier analyses keep using them.</p>
+    {% endif %}
+    {% if sci.changed %}
+      <div class="scroll" role="region" aria-label="Table: corrected records" tabindex="0"><table><thead><tr><th>Corrected record</th><th>Kind</th><th>New version in</th><th>Replaces the version in</th></tr></thead><tbody>
+        {% for item in sci.changed %}<tr><td>{{ item.unit }}</td><td>{{ item.role|replace('_', ' ') }}</td><td>{{ item.file }}</td>
+          <td>{% for old in item.replaces %}{{ old.file }} (batch {{ old.batch }}, revision {{ old.revision }}){% if old.unit != item.unit %}, there named {{ old.unit }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if sci.counts.changed > sci.changed|length %}<p class="help">Showing the first {{ sci.changed|length }} of {{ sci.counts.changed }} corrected records.</p>{% endif %}
+    {% endif %}
+    {% if sci.withdrawn %}
+      <details class="more" open><summary>No longer used after this batch ({{ sci.counts.withdrawn }})</summary>
+        <p>{% for item in sci.withdrawn %}{{ item.unit }} ({{ item.role|replace('_', ' ') }}){% if not loop.last %}, {% endif %}{% endfor %}{% if sci.counts.withdrawn > sci.withdrawn|length %} … (the first {{ sci.withdrawn|length }} are listed){% endif %}</p>
+        <p class="help">These records are in a replaced or retired file and in no file that stays in use. Nothing is deleted: earlier revisions and their reports keep them.</p></details>
+    {% endif %}
+    {% if sci.new %}
+      <details class="more"><summary>New records or libraries ({{ sci.counts.new }})</summary><p>{% for item in sci.new %}{{ item.unit }}{% if not loop.last %}, {% endif %}{% endfor %}{% if sci.counts.new > sci.new|length %} … (the first {{ sci.new|length }} are listed){% endif %}</p></details>
+    {% endif %}
+  {% endif %}
+  {% if s.analysis_check %}
+    {% if s.analysis_check.ready %}<p class="help">Checked: the study's scientific files as they would be after this batch pass the review of the detailed analysis.</p>
+    {% else %}<div class="ichart-notice"><p><strong>The detailed analysis would currently refuse these inputs:</strong></p><ul>{% for text in s.analysis_check.problems %}<li>{{ text }}</li>{% endfor %}</ul>{% if s.analysis_check.more %}<p>… and {{ s.analysis_check.more }} more.</p>{% endif %}<p>This does not stop the import: a later batch may complete the inputs.</p></div>{% endif %}
+  {% endif %}
+
+  {% if files %}<details class="more"><summary>Files in this batch ({{ files|length }})</summary><ul class="notes">{% for file in files %}<li><a href="{{ url_for('studies.artifact', study_id=study.id, artifact_id=file.id) }}">{{ file.name }}</a>: {{ file.label }} ({{ '{:,}'.format(file.size) }} bytes, SHA-256 {{ file.sha256[:12] }}…)</li>{% endfor %}</ul></details>{% endif %}
   {% if batch.status == 'staged' and can_upload %}
     <div class="form-actions">
       <form method="post" action="{{ url_for('studies.commit', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Commit this batch</button></form>
       <form method="post" action="{{ url_for('studies.discard', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary">Discard</button></form>
     </div>
-    <p class="help">The commit checks the preview again against the study as it is then; if someone else imported in the meantime, you see the new result.</p>
+    <p class="help">The commit checks the preview again against the study as it is then; if someone else imported in the meantime and the effect of this batch changed, nothing is imported and you are asked to stage it again.</p>
   {% else %}
     <p><a href="{{ url_for('studies.new_batch', study_id=study.id) }}">Stage another batch</a> · <a href="{{ url_for('studies.history', study_id=study.id) }}">History</a></p>
+  {% endif %}
+  {% if not_stored %}<p class="statement" id="not-stored">{{ not_stored }}</p>{% endif %}
+  {% if can_restage %}
+    <details class="more"{% if batch.status == 'rejected' and sci.conflicts %} open{% endif %}><summary>Stage these files again as…</summary>
+      <p class="help">No second upload is needed: the files of this batch are kept. Say what they are and check the new preview. This batch stays in the history as it is.</p>
+      <form method="post" action="{{ url_for('studies.restage', study_id=study.id, batch_id=batch.id) }}" class="batch-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        {{ declaration_fields(active_files, scientific_mode, batch.correction_note or '', sci.replaces or [], sci.reference_effect or '') }}
+        <label>Specimen ID corrections (optional) <textarea name="specimen_relabels" rows="2">{% for old, new in s.relabels or [] if old is not none %}{{ old }}{% if new is not none %} -> {{ new }}{% endif %}{% if not loop.last %}
+{% endif %}{% endfor %}</textarea>
+          <span class="help">One per line as OLD_ID -> NEW_ID; kept from this batch.</span></label>
+        <div class="form-actions"><button type="submit" class="secondary">Stage these files again</button></div>
+      </form>
+    </details>
   {% endif %}
 </section>
 {% endblock %}

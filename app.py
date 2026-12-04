@@ -49,7 +49,8 @@ from genomics import progress
 from genomics.chart_data import CHART_PREFIX, RERUN_INPUTS, RESULT_FIELDS, chart_files, columns as chart_columns
 from genomics.longitudinal_analysis import rerun_models
 from genomics.surveillance_overview import SYNTHETIC, UPLOADED
-from genomics.surveillance_register import parse_register, read_register_csv
+from genomics.surveillance_register import (ALIASES, FIELD_GUIDE, NOT_USED, REQUIRED, blank_template,
+                                            parse_register, read_register_csv)
 import study_views
 from flask_login import current_user
 from studies import auth
@@ -101,7 +102,9 @@ app.config["SESSION_COOKIE_SECURE"] = (getenv("SESSION_COOKIE_SECURE") or "").lo
 
 
 # Security headers (final release, audit F-33). The pages use only this server's own content, base64
-# figures, inline styles, and three inline scripts that carry a per-request nonce.
+# figures, inline styles, script files served by this server, and inline scripts that each carry the
+# per-request nonce (the results page and the upload page in index.html, and the retained report page,
+# which shares _print_disclosures.html with the results page); no inline script runs without it.
 # blob: images let the interactive charts (Plotly.js, served from this server) save a chart as PNG.
 CONTENT_SECURITY_POLICY = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
                            "script-src 'self' 'nonce-{nonce}'; connect-src 'self'; form-action 'self'; "
@@ -238,6 +241,17 @@ MODE_NEEDS = {
 # Pathogen; a reference is required only to connect the two sources.
 FASTA_ACCEPT = ".fasta,.fa,.fna,.gz"
 TABLE_ACCEPT = ".csv,.tsv,.txt,.xlsx,.gz"
+
+
+def register_help():
+    """The register field's help, written from the parser's own field list (one definition of the columns)."""
+
+    optional = [name for name, _, _ in FIELD_GUIDE if name not in REQUIRED]
+    return (f"One row per specimen. Required columns: {' and '.join(REQUIRED)}. Optional columns add to the "
+            f"overview: {', '.join(optional)}. A laboratory file with other headers can be used: you choose its "
+            "columns in the review step. Not needed for any existing analysis.")
+
+
 UPLOAD_FIELDS = [
     {"role": "fasta", "group": "individual",
      "question": "FASTA — what is this?",
@@ -290,9 +304,7 @@ UPLOAD_FIELDS = [
      "label": "Surveillance sample register (optional)", "accept": TABLE_ACCEPT, "multiple": False,
      "advanced": True, "modes": {"individual": "optional", "pooled": "optional", "combined": "optional"},
      "summary": "Specimens received, sequenced, usable genomes, genotypes",
-     "help": "Columns: Specimen_ID and Sample_Kind (required), plus Sequenced, Genome_QC_Status, and optional "
-             "dates, representative sequence ID, QC rule, and genotype with its typing scheme. Not needed for any "
-             "existing analysis.",
+     "help": register_help(),
      "example": SURVEILLANCE_REGISTER_EXAMPLE},
     {"role": "snv", "group": "pooled",
      "question": "Variant table — what is this?",
@@ -354,6 +366,9 @@ EXAMPLE_DOWNLOADS.update({name: EXAMPLE_FOLDER / name
 EXAMPLE_DOWNLOADS["NC_045512.2.gb"] = EXAMPLE_FOLDER / "annotation" / "NC_045512.2.gb"
 for _name in (SURVEILLANCE_REGISTER_EXAMPLE, SURVEILLANCE_REGISTER_TEMPLATE):
     EXAMPLE_DOWNLOADS[_name] = SURVEILLANCE_FOLDER / _name
+# Downloads written from the code instead of a stored file: the blank register template always has exactly the
+# parser's columns (the checked-in copy is kept equal by a test).
+GENERATED_DOWNLOADS = {SURVEILLANCE_REGISTER_TEMPLATE: blank_template}
 RESULT_DOWNLOADS = {}  # Short-lived integrated-result files; no database.
 ANALYSIS_SLOT = BoundedSemaphore(1)
 # Final polish 2B: one build per (results, file) at a time; repeated clicks wait for it.
@@ -361,6 +376,8 @@ REPORT_BUILDS = {}
 REPORT_WAIT_SECONDS = 150
 RESULTS_GONE = ("These results are no longer on the server. Result files are kept in memory for 10 minutes "
                 "after an analysis (and are lost if the server restarts); run the analysis again to download them.")
+STUDY_RESULTS_GONE = ("These result files are retained with the saved study, but this link is no longer ready. "
+                      "Reopen the study page: it puts the files back, and the links on it work again.")
 GENETIC_CODES = genetic_code_choices()  # NCBI translation tables for the settings menu
 OUT_OF_MEMORY = ("The uploaded dataset exceeds the available memory for this server, so the analysis "
                  "stopped. No results were changed or removed to make it fit. Run it on a local computer "
@@ -376,6 +393,10 @@ RESULT_LAST_USED = {}
 # Result sets that belong to a persistent study: download_id -> study id. Their links need a signed-in member
 # (a random link alone is not authorization); one-off anonymous results are unaffected.
 RESULT_OWNERS = {}
+# Result sets of a run of simulated records (a synthetic example or a study labeled simulated): their downloads are
+# named SIMULATED_<file name>, so a file saved to disk stays recognizable. The content is unchanged.
+SIMULATED_RESULTS = set()
+SIMULATED_PREFIX = "SIMULATED_"
 
 # Guided uploads wait on disk (not in Git, not permanent) between the review
 # and run steps; each set is deleted after 30 minutes or when newer sets need room.
@@ -450,12 +471,15 @@ def health():
     return "OK", 200
 
 
-def error_page(message, status):
+DOWNLOAD_UNAVAILABLE = "Result file not available"  # the heading of the result-download messages
+
+
+def error_page(message, status, title="Analysis could not be completed"):
     """A small page that says what happened and how to go on, even if rendering is failing."""
 
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Integrated Genomic '
             f'Surveillance</title></head><body style="font-family:sans-serif;max-width:40rem;margin:3rem auto;'
-            f'padding:0 1rem"><h1>Analysis could not be completed</h1><p>{message}</p>'
+            f'padding:0 1rem"><h1>{title}</h1><p>{message}</p>'
             '<p><a href="/">Back to the start page</a></p></body></html>', status)
 
 
@@ -469,8 +493,10 @@ def upload_too_large(error):
     if request.content_length is not None and request.content_length <= limit:
         return error_page("A form field was too large. Text typed or pasted into one field (for example a list of "
                           "publication identifiers) must be under 500 KB; uploaded files are not affected by this "
-                          "limit. Shorten the field and try again.", 413)
-    return error_page("Upload too large. Files in one request must total less than 10 MB.", 413)
+                          "limit. Shorten the field and try again.", 413, title="Form field too large")
+    # A neutral heading: the upload may have been a study batch or a settings list, not an analysis.
+    return error_page("Upload too large. Files in one request must total less than 10 MB.", 413,
+                      title="Upload too large")
 
 
 @app.errorhandler(500)
@@ -609,7 +635,7 @@ def environmental_page():
                             )
                             del ENVIRONMENTAL_DOWNLOADS[oldest]
                         download_id = token_urlsafe(16)
-                        ENVIRONMENTAL_DOWNLOADS[download_id] = (now, csv_bytes)
+                        ENVIRONMENTAL_DOWNLOADS[download_id] = (now, csv_bytes, use_example)  # example: simulated
 
                     tables = summary["tables"]
                     preview = table_records(tables["measurements"].head(100))
@@ -654,17 +680,11 @@ def environmental_download(download_id):
         item = ENVIRONMENTAL_DOWNLOADS.get(download_id)
         if item is None or monotonic() - item[0] > ENVIRONMENTAL_DOWNLOAD_SECONDS:
             abort(404)
-        csv_bytes = item[1]
-    return send_file(
-        BytesIO(csv_bytes),
-        mimetype="text/csv",
-        as_attachment=True,
-        download_name=(
-            "wastewater_measurements_organized.csv"
-            if request.endpoint == "wastewater_data_download"
-            else "environmental_measurements_organized.csv"
-        ),
-    )
+        csv_bytes, simulated = item[1], item[2]
+    name = ("wastewater_measurements_organized.csv" if request.endpoint == "wastewater_data_download"
+            else "environmental_measurements_organized.csv")
+    return send_file(BytesIO(csv_bytes), mimetype="text/csv", as_attachment=True,
+                     download_name=SIMULATED_PREFIX + name if simulated else name)
 
 
 @app.route("/wastewater", methods=["GET", "POST"])
@@ -848,6 +868,20 @@ def stored_bytes(files):
 def forget_result(download_id):
     RESULT_DOWNLOADS.pop(download_id, None)
     RESULT_LAST_USED.pop(download_id, None)
+    SIMULATED_RESULTS.discard(download_id)
+
+
+@app.template_global()
+def simulated_run(download_id):
+    """True when a run's downloads are named SIMULATED_ (the charts then name their saved images the same way)."""
+
+    return download_id in SIMULATED_RESULTS
+
+
+def result_download_name(download_id, filename):
+    """The name a downloaded result file is saved under: SIMULATED_<name> for a run of simulated records."""
+
+    return SIMULATED_PREFIX + filename if download_id in SIMULATED_RESULTS else filename
 
 
 def last_used(download_id):
@@ -875,11 +909,12 @@ def make_room_for_results(incoming_bytes, now):
         forget_result(key)
 
 
-def store_result_files(files, download_id=None, owner=None, packed_already=False):
+def store_result_files(files, download_id=None, owner=None, packed_already=False, simulated=False):
     """Keep recent result files in memory (compressed) for ten minutes; no database, no disk.
 
     A persistent study's saved run is put back under its original `download_id` when it is reopened (its files
     are retained durably in the study; this cache only serves the open page), owned by study `owner`.
+    `simulated`: the run analyzed simulated records (see SIMULATED_RESULTS).
     """
 
     stored = files if packed_already else packed(files)
@@ -891,6 +926,10 @@ def store_result_files(files, download_id=None, owner=None, packed_already=False
         RESULT_LAST_USED[download_id] = now
         if owner is not None:
             RESULT_OWNERS[download_id] = owner
+        if simulated:
+            SIMULATED_RESULTS.add(download_id)
+        else:
+            SIMULATED_RESULTS.discard(download_id)
     return download_id
 
 
@@ -899,6 +938,16 @@ def result_access_denied(download_id):
 
     owner = RESULT_OWNERS.get(download_id)
     return owner is not None and not study_views.can_view_study(owner)
+
+
+def results_gone(download_id):
+    """What to say when a result set is no longer in the short-term store.
+
+    A saved study keeps its result files in its own storage: reopening the study page puts them back, so its
+    members are told that, not to run the analysis again. (Asked only after the access check has passed.)
+    """
+
+    return STUDY_RESULTS_GONE if download_id in RESULT_OWNERS else RESULTS_GONE
 
 
 def build_report_download(download_id, filename):
@@ -914,14 +963,15 @@ def build_report_download(download_id, filename):
         build_lock = REPORT_BUILDS.setdefault((download_id, filename), Lock())
     if not build_lock.acquire(timeout=REPORT_WAIT_SECONDS):
         return error_page("This file is still being prepared for an earlier click. Wait a minute, then click "
-                          "the link again; the CSV files are available now.", 503)
+                          "the link again; the CSV files are available now.", 503,
+                          DOWNLOAD_UNAVAILABLE)
     try:
         with RESULT_LOCK:
             item = RESULT_DOWNLOADS.get(download_id)
             cached = item[1].get(filename) if item is not None else None
         if cached is not None:  # an earlier click finished building it
             return send_file(BytesIO(zlib.decompress(cached[0])), mimetype=cached[1], as_attachment=True,
-                             download_name=filename)
+                             download_name=result_download_name(download_id, filename))
         return build_report_once(download_id, filename)
     finally:
         build_lock.release()
@@ -936,22 +986,22 @@ def build_report_once(download_id, filename):
     with RESULT_LOCK:
         item = RESULT_DOWNLOADS.get(download_id)
         if item is None or monotonic() - item[0] > RESULT_DOWNLOAD_SECONDS or SUMMARY_NAME not in item[1]:
-            return error_page(RESULTS_GONE, 404)
+            return error_page(results_gone(download_id), 404, DOWNLOAD_UNAVAILABLE)
         stored = dict(item[1])
         RESULT_LAST_USED[download_id] = monotonic()
     if not ANALYSIS_SLOT.acquire(blocking=False):
         return error_page("Another analysis is running on this server. Wait a minute, then click the link "
-                          "again; the CSV files are available now.", 503)
+                          "again; the CSV files are available now.", 503, DOWNLOAD_UNAVAILABLE)
     try:
         content, _ = build_from_stored(
             filename, lambda name: zlib.decompress(stored[name][0]) if name in stored else None)
     except MemoryError:
         return error_page("The file could not be built because this server ran out of memory. The CSV "
-                          "downloads hold the same values.", 503)
+                          "downloads hold the same values.", 503, DOWNLOAD_UNAVAILABLE)
     except Exception:
         app.logger.exception("Building %s failed", filename)
         return error_page("The file could not be built. The CSV downloads hold the same values; the details "
-                          "were written to the server log.", 500)
+                          "were written to the server log.", 500, DOWNLOAD_UNAVAILABLE)
     finally:
         ANALYSIS_SLOT.release()
         release_memory()
@@ -962,7 +1012,8 @@ def build_report_once(download_id, filename):
             total = sum(stored_bytes(item[1]) for item in RESULT_DOWNLOADS.values())
             if download_id in RESULT_DOWNLOADS and total + len(compressed) <= RESULT_CACHE_BYTES:
                 RESULT_DOWNLOADS[download_id][1][filename] = (compressed, mimetype)
-    return send_file(BytesIO(content), mimetype=mimetype, as_attachment=True, download_name=filename)
+    return send_file(BytesIO(content), mimetype=mimetype, as_attachment=True,
+                     download_name=result_download_name(download_id, filename))
 
 
 # ----------------------------------------------------------------------------
@@ -1021,7 +1072,7 @@ def chart_data(download_id, name):
         return chart_error("Unknown chart data.", 404)
     content = stored_chart_item(download_id, CHART_PREFIX + name)
     if content is None:
-        return chart_error(RESULTS_GONE, 404, expired=True)
+        return chart_error(results_gone(download_id), 404, expired=True)
     return app.response_class(zlib.decompress(content), mimetype="application/json")
 
 
@@ -1076,7 +1127,7 @@ def longitudinal_rerun(download_id):
         return chart_error(problem, 400)
     content = stored_chart_item(download_id, RERUN_INPUTS)
     if content is None:
-        return chart_error(RESULTS_GONE, 404, expired=True)
+        return chart_error(results_gone(download_id), 404, expired=True)
     if not ANALYSIS_SLOT.acquire(blocking=False):
         return chart_error("Another analysis is running on this server. Wait a minute, then try again; the "
                            "current results stay on the page.", 503, busy=True)
@@ -1113,7 +1164,7 @@ def result_download(download_id, filename):
     """Download one table or figure from a recent integrated analysis."""
 
     if result_access_denied(download_id):
-        return error_page(RESULTS_GONE, 404)
+        return error_page(RESULTS_GONE, 404, DOWNLOAD_UNAVAILABLE)
 
     with RESULT_LOCK:
         item = RESULT_DOWNLOADS.get(download_id)
@@ -1125,11 +1176,11 @@ def result_download(download_id, filename):
         item = RESULT_DOWNLOADS.get(download_id)
         if (item is None or monotonic() - item[0] > RESULT_DOWNLOAD_SECONDS
                 or filename not in item[1]):
-            return error_page(RESULTS_GONE, 404)
+            return error_page(results_gone(download_id), 404, DOWNLOAD_UNAVAILABLE)
         content, mimetype = item[1][filename]
         RESULT_LAST_USED[download_id] = monotonic()  # being downloaded: evicted last
     return send_file(BytesIO(zlib.decompress(content)), mimetype=mimetype, as_attachment=True,
-                     download_name=filename)
+                     download_name=result_download_name(download_id, filename))
 
 
 def run_relationship_analysis(fasta_path, metadata_path, thresholds, complete_genomes,
@@ -1293,7 +1344,7 @@ def new_page():
         "is_literature_example": False, "intended_mode": "auto", "mode_check": None,
         "previous_files": [], "info": None, "enrichment_report": None, "enrichment_preview": None,
         "enrichment_note": None, "server_busy": False,
-        "enrich": False, "publication_ids": "", "synthetic_source": False, "is_surveillance_example": False,
+        "enrich": False, "publication_ids": "", "synthetic_source": False,
         "study": None,
     }
 
@@ -1435,9 +1486,17 @@ def attach_enrichment(page, paths, thresholds, outcome):
                               label=", ".join(str(name) for name in (page["input_names"] or {}).values()),
                               individual_metadata=read_raw_table(paths.get("metadata")),
                               pooled_metadata=read_raw_table(paths.get("pooled_metadata")))
+        session["simulated"] = run_is_simulated(page)  # its downloads are named like the run's (SIMULATED_)
         page["enrichment"] = view(store_session(session), session)
     except Exception:
         app.logger.exception("Could not prepare literature enrichment")
+
+
+def run_is_simulated(page):
+    """Whether a one-off run analyzed simulated records (a bundled example or files labeled synthetic)."""
+
+    return any(page.get(flag) for flag in ("synthetic_source", "is_synthetic_example", "is_integrated_example",
+                                           "is_literature_example"))
 
 
 def run_genomic_analyses(paths, names, values, thresholds, date_window, temporary_folder, page, outcome):
@@ -1468,11 +1527,11 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         return page
     individual_data = None
     mafft_path = None
-    # A persistent study supplies its register state at the analyzed revision directly (study_views.py).
+    # The register is the one the review parsed (with its column mapping), or, for a persistent study, the
+    # study's state at the analyzed revision (study_views.py). The prepared copy is only a fallback.
     register = page.get("register_override") or (
         parse_register(read_register_csv(paths["register"])) if "register" in paths else None)
-    synthetic = any(page.get(flag) for flag in ("synthetic_source", "is_synthetic_example", "is_integrated_example",
-                                                "is_literature_example"))
+    synthetic = run_is_simulated(page)
     if completed:
         individual_data = relationship["analysis_data"].get("samples")
         mafft_path = relationship["analysis_data"].get("mafft_path")
@@ -1500,6 +1559,7 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
             import_details=page.get("import_details"),
             register=register,
             source_label=SYNTHETIC if synthetic else UPLOADED,
+            overview_provenance=page.get("overview_provenance"),  # a study run names its study and revision
         )
     except (ValueError, RuntimeError) as problem:
         page["integrated_error"] = str(problem).replace(str(temporary_folder), "[temporary upload]")
@@ -1517,7 +1577,8 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         progress.stage("Preparing downloads and the results page")
         files, skipped = download_files(result, relationship_files)
         charts = interactive_chart_files(result)
-        page["download_id"] = store_result_files({**files, **charts})
+        page["download_id"] = store_result_files({**files, **charts}, owner=page.get("result_owner"),
+                                                 simulated=synthetic)
         page["dashboard"] = build_dashboard(result, page["download_id"], set(files))
         page["interactive_figures"] = interactive_figures(charts)
         page["downloads"] = sorted(files)
@@ -1525,7 +1586,7 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
         return page
     if relationship_files:
         files = {name: (escape_csv_bytes(content), "text/csv") for name, content in relationship_files.items()}
-        page["download_id"] = store_result_files(files)
+        page["download_id"] = store_result_files(files, owner=page.get("result_owner"), simulated=synthetic)
         page["downloads"] = sorted(files)
     return page
 
@@ -1717,6 +1778,9 @@ def shared_page_values():
         EXAMPLE_FACTS.update(integrated_example_facts())
     return {"glossary": GLOSSARY, "modes": MODES, "example_facts": EXAMPLE_FACTS or None,
             "upload_fields": UPLOAD_FIELDS, "upload_groups": UPLOAD_GROUPS,
+            # The register's field guide, its documented header aliases, and the review's "not used" choice
+            # (genomics.surveillance_register).
+            "register_guide": FIELD_GUIDE, "register_aliases": ALIASES, "register_not_used": NOT_USED,
             # Phase 4A review controls.
             "wide_layout": WIDE_LAYOUT, "base_count_layout": BASE_COUNT_LAYOUT,
             "frequency_scales": FREQUENCY_SCALES, "position_bases": POSITION_BASES,
@@ -1866,7 +1930,7 @@ def index():
             token = stage_example_paths("combined", files, "surveillance")
             item = staged_item(token)
             review = review_dataset(item["files"], item["inspections"], {}, {}, {})
-            page.update(review=review, token=token, step=2, intended_mode="combined", is_surveillance_example=True)
+            page.update(review=review, token=token, step=2, intended_mode="combined")
             return render_page(values, page)
 
         if error is None and use_integrated and request.form.get("enrich_example") == "on":
@@ -1970,22 +2034,25 @@ def uploads_from_form(files):
     return uploads
 
 
-def stage_uploads(uploads, enrich=False, publication_ids="", synthetic=None):
+def stage_uploads(uploads, enrich=False, publication_ids="", synthetic=None, max_files=MAX_GUIDED_FILES,
+                  max_bytes=MAX_DECOMPRESSED_BYTES):
     """Save, decompress, and inspect the uploaded files; return a staging token.
 
     `uploads` holds (file, declared role or None); a declared role is kept
-    unless the file's content rules it out.
+    unless the file's content rules it out. `max_files` and `max_bytes` are
+    the upload limits; a saved study's analysis passes its own limits for the
+    inputs the server itself assembled (studies/config.py).
     """
 
-    if len(uploads) > MAX_GUIDED_FILES:
-        raise ValueError(f"Choose at most {MAX_GUIDED_FILES} files at a time.")
+    if len(uploads) > max_files:
+        raise ValueError(f"Choose at most {max_files} files at a time.")
     STAGING_ROOT.mkdir(parents=True, exist_ok=True)
     folder = Path(mkdtemp(prefix="upload_", dir=STAGING_ROOT))
     staged = {}
     inspections = []
     # One budget for all files in the request, so many small .gz files cannot
     # together expand to gigabytes on disk.
-    remaining = MAX_DECOMPRESSED_BYTES
+    remaining = max_bytes
     try:
         for index, (upload, _) in enumerate(uploads):
             name = Path(upload.filename).name
@@ -2079,8 +2146,20 @@ def review_choices(form, inspections):
                                        if form.get("conflict_resolution") in RESOLUTIONS else ""),
                "allow_unmatched_metadata": form.get("allow_unmatched_metadata") == "on",
                "grouping_mode": form.get("grouping_mode", "profiles"),
-               "genetic_code": str(form.get("genetic_code", "")).strip()[:3]}
+               "genetic_code": str(form.get("genetic_code", "")).strip()[:3],
+               # Whether this server offers saved studies: the register-only message names them only then.
+               "studies_enabled": study_views.enabled()[0]}
     return roles, choices, options
+
+
+def reviewed_register(review):
+    """The register exactly as the review read it (its column mapping included), or None.
+
+    The run uses this object instead of parsing the file a second time, so what was reviewed is what is counted.
+    """
+
+    register = review.get("register") or {}
+    return register if register.get("table") is not None else None
 
 
 def staged_item(token):
@@ -2334,6 +2413,7 @@ def enrich_run():
             else:
                 page["input_notes"] = names.pop("_notes", [])
                 page["import_details"] = import_details(review, names)
+                page["register_override"] = reviewed_register(review)
                 run_analyses(paths, names, values, thresholds, date_window, temporary_folder, page,
                              pooled_overrides=overrides, outcome=outcome)
     if error is not None:
@@ -2430,6 +2510,9 @@ def go_back():
 def example_file(name):
     """Download one bundled synthetic example file as a format example."""
 
+    if name in GENERATED_DOWNLOADS:
+        return send_file(BytesIO(GENERATED_DOWNLOADS[name]().encode("utf-8")), mimetype="text/csv",
+                         as_attachment=True, download_name=name)
     path = EXAMPLE_DOWNLOADS.get(name)
     if path is None or not path.is_file():
         abort(404)
@@ -2480,6 +2563,7 @@ def run_reviewed():
             page["input_notes"] = names.pop("_notes", [])
             page["import_details"] = import_details(review, names)
             page["synthetic_source"] = bool(item.get("synthetic"))
+            page["register_override"] = reviewed_register(review)
             run_analyses(paths, names, values, thresholds, date_window, temporary_folder, page)
     if page.get("server_busy"):  # nothing ran, so the staged files are kept for another try
         page.update(review=review, token=token, step=2, declared_pathogen=options["declared_pathogen"])
@@ -2524,7 +2608,9 @@ def literature_page(token, session, error=None, confirm=False):
     state = session["run"].get("state")
     if state not in {None, "not started", "running"} and not session.get("download_id"):
         files = enrichment_downloads(session)
-        session["download_id"], session["download_files"] = store_result_files(files), list(files)
+        session["download_id"] = store_result_files(files, simulated=bool(session.get("simulated",
+                                                                                     session["synthetic"])))
+        session["download_files"] = list(files)
     page["enrichment"] = view(token, session, provider, explanation, confirm,
                               session.get("download_id"), session.get("download_files", []))
     if state == "running":

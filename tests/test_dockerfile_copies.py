@@ -52,6 +52,13 @@ class DockerfileTest(unittest.TestCase):
         self.assertEqual(missing, [], f"add these to a COPY line in the Dockerfile: {missing}")
         self.assertIn("results_layout.py", needed)
 
+    def test_files_the_app_reads_but_does_not_import_are_copied_into_the_image(self):
+        # Templates, static files, examples, the study database migrations and the study command line are
+        # read or run, never imported by "import app", so the check above cannot see them (FIX_PLAN_2 F10).
+        needed = {"migrations", "alembic.ini", "templates", "static", "examples", "studies", "manage_studies.py"}
+        missing = sorted(needed - copied_by_dockerfile())
+        self.assertEqual(missing, [], f"add these to a COPY line in the Dockerfile: {missing}")
+
 
 if __name__ == "__main__":
     unittest.main()

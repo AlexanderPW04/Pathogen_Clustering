@@ -1,0 +1,21 @@
+{# Opening disclosures for printing, shared by the results page (index.html) and the retained report page
+   (studies/report.html). An inline script with the page's nonce (Content-Security-Policy), no inline handler. #}
+<script nonce="{{ csp_nonce }}">
+    // Printing: every disclosure prints open, so a printed page does not depend on what happened to be open.
+    // Bulk detail marked data-print="skip" (long tables, additional figures) stays out; the print style sheet
+    // prints one line for it. Parts that never print (chart controls, "How this works", system status) are
+    // left alone. Disclosures opened here are closed again after printing.
+    (function () {
+      var opened = [];
+      var left_out = '[data-print="skip"], .candidate-details, .no-print, .how, #status';
+      window.addEventListener("beforeprint", function () {
+        document.querySelectorAll("main details:not([open])").forEach(function (item) {
+          if (!item.closest(left_out)) { item.open = true; opened.push(item); }
+        });
+      });
+      window.addEventListener("afterprint", function () {
+        opened.forEach(function (item) { item.open = false; });
+        opened = [];
+      });
+    })();
+</script>

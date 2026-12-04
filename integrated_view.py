@@ -13,7 +13,8 @@ import pandas as pd
 
 from dashboard_guide import FIGURE_GUIDE, interpretation
 from results_layout import build_categories, download_groups
-from genomics.report_exports import PDF_NAME, SHEETS, SUMMARY_NAME, WORKBOOK_TABLE_ROWS, XLSX_NAME, summary_json
+from genomics.report_exports import (OVERVIEW_PDF_NAME, PDF_NAME, SHEETS, SUMMARY_NAME, WORKBOOK_TABLE_ROWS, XLSX_NAME,
+                                     summary_json)
 from genomics.result_availability import analysis_availability, distinct_findings
 from genomics.spreadsheet_safety import escape_csv_bytes, safe_csv
 
@@ -808,6 +809,9 @@ def build_dashboard(result, download_id, available=None):
     view["downloads"] = sorted(tables) + sorted(f"{name}.png" for name in result["figures"])
     # Phase 4A: consolidated downloads, the pre-run readiness, and the import record.
     view["report_downloads"] = ([XLSX_NAME, PDF_NAME] if available is None or SUMMARY_NAME in available else [])
+    # The compact stakeholder overview (built on demand like the two reports) needs a register overview.
+    view["overview_pdf"] = (OVERVIEW_PDF_NAME if view["report_downloads"]
+                            and (result.get("surveillance") or {}).get("register") else None)
     view["export_notes"] = result.get("export_notes", [])
     view["findings"] = major_findings(result)
     view["surveillance_findings"] = result.get("surveillance_findings") or []
@@ -870,7 +874,10 @@ def download_files(result, extra_files=None, size_limit=8 * 1024 * 1024, reports
     for name, content in (extra_files or {}).items():
         files[name] = (escape_csv_bytes(content), "text/csv")
     result["export_notes"] = []
-    if reports and (result.get("pooled") is not None or result.get("individual") is not None):
+    # A register overview also needs the summary: its PDF and the page's JSON are built from it (this covers
+    # individual sequences compared without a reference, which have no reference-coordinate profile).
+    has_register = bool((result.get("surveillance") or {}).get("register"))
+    if reports and (result.get("pooled") is not None or result.get("individual") is not None or has_register):
         files[SUMMARY_NAME] = (summary_json(result, major_findings(result)), "application/json")
         large = [name for name in skipped if name.endswith(".csv")]
         if large:

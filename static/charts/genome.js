@@ -142,9 +142,11 @@ export async function mount(container, context) {
       height: 460, barmode: "overlay", showlegend: true,
       xaxis: axis("Reference position (1-based)", { range: [state.from ?? extent[0] - padding, state.to ?? extent[1] + padding],
                                                     tickformat: ",d" }),
-      yaxis: axis("Samples with the variant", { domain: data.bands.length ? [0.2, 1] : [0, 1], range: [0, top * 1.08],
+      // The region bands sit under the position axis: the gap between them holds the tick labels and the axis
+      // title (with a smaller gap the title was drawn on top of the band labels).
+      yaxis: axis("Samples with the variant", { domain: data.bands.length ? [0.27, 1] : [0, 1], range: [0, top * 1.08],
                                                 tickformat: ",d" }),
-      yaxis2: { domain: [0, 0.12], visible: false, range: [-0.6, 0.6], fixedrange: true },
+      yaxis2: { domain: [0, 0.1], visible: false, range: [-0.6, 0.6], fixedrange: true },
       legend: { orientation: "h", y: -0.22, x: 0, font: { size: 11 } },
     }));
     if (!shown.length) showEmpty(plot, "No variants match these filters.", "Clear filters", reset);

@@ -1,0 +1,12 @@
+Specimen_ID,Sample_Kind,Representative_Sequence_ID,Collection_Date,Received_Date,Location_Name,Sequenced,Genome_QC_Status,Genome_QC_Rule,Genotype,Typing_Scheme,Typing_Version,Snapshot_Date
+000417,individual,ISO-000417,2027-02-01,2027-02-02,Harbor Clinic North,yes,pass,TESTLAB-QC-r3,Group Kappa,TESTLAB-SCHEME,r2,2027-03-01
+KX-0102,individual,ISO-KX0102,2027-02-03,2027-02-04,Harbor Clinic North,yes,pass,TESTLAB-QC-r3,Group Kappa,TESTLAB-SCHEME,r2,2027-03-01
+KX-0103,individual,ISO-KX0103,2027-02-09,2027-02-10,Riverside Annex,yes,pass,TESTLAB-QC-r3,Group Kappa,TESTLAB-SCHEME,r2,2027-03-01
+KX-0104,individual,ISO-KX0104,2027-02-10,2027-02-11,Riverside Annex,yes,pass,TESTLAB-QC-r3,Cluster 72,TESTLAB-SCHEME,r2,2027-03-01
+KX-0105,individual,ISO-KX0105,2027-02-16,2027-02-17,Harbor Clinic North,yes,pass,TESTLAB-QC-r3,,TESTLAB-SCHEME,r2,2027-03-01
+KX-0106,individual,,2027-02-04,2027-02-05,Riverside Annex,yes,fail,TESTLAB-QC-r3,,,,2027-03-01
+KX-0107,individual,,2027-02-11,2027-02-12,Harbor Clinic North,yes,fail,TESTLAB-QC-r3,,,,2027-03-01
+KX-0108,individual,,2027-02-17,2027-02-18,Riverside Annex,no,pending,,,,,2027-03-01
+KX-0109,individual,,2027-02-18,2027-02-19,Harbor Clinic North,no,pending,,,,,2027-03-01
+KX-0110,individual,,2027-02-23,2027-02-24,Riverside Annex,no,pending,,,,,2027-03-01
+KX-0111,individual,,2027-02-24,2027-02-25,Harbor Clinic North,no,pending,,,,,2027-03-01

@@ -57,11 +57,11 @@
 {% if r.matching %}
   <h3 id="matching">Sample metadata matching</h3>
   <p class="purpose">Samples are joined only by identical Sample_ID text. Similar names, dates, or sites are never used to join samples, and a conflicting value is never chosen silently.</p>
-  <div class="scroll"><table><thead><tr><th>Check</th><th>Count</th><th>Details</th><th>Status</th></tr></thead>
+  <div class="scroll" role="region" aria-label="Table: sample metadata matching" tabindex="0"><table><thead><tr><th>Check</th><th>Count</th><th>Details</th><th>Status</th></tr></thead>
     <tbody>{% for row in r.matching %}<tr><td>{{ row.Check }}</td><td>{{ row.Count }}</td><td>{{ row.Detail }}</td><td>{{ row.Status }}</td></tr>{% endfor %}</tbody></table></div>
   {% if r.metadata_conflicts %}
     <details open><summary>Conflicting values ({{ r.metadata_conflicts|length }})</summary>
-      <div class="scroll"><table><thead><tr><th>Sample</th><th>Field</th><th>Where</th><th>Variant table</th><th>Metadata file</th></tr></thead>
+      <div class="scroll" role="region" aria-label="Table: conflicting values" tabindex="0"><table><thead><tr><th>Sample</th><th>Field</th><th>Where</th><th>Variant table</th><th>Metadata file</th></tr></thead>
         <tbody>{% for item in r.metadata_conflicts[:50] %}<tr><td>{{ item.Sample_ID }}</td><td>{{ item.Field }}</td><td>{{ item.Kind }}</td><td>{{ item.Variant_Table_Value }}</td><td>{{ item.Metadata_Value }}</td></tr>{% endfor %}</tbody></table></div>
       {% if r.metadata_conflicts|length > 50 %}<p class="help">First 50 shown; all are listed in metadata_matching.csv after the run.</p>{% endif %}
     </details>

@@ -5,8 +5,10 @@ independently (the input contract's Batch A and the Batch B update of the implem
 """
 
 import io
+import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
@@ -15,6 +17,9 @@ from unittest.mock import patch
 
 from alembic import command
 from sqlalchemy import func, select
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_mafft import make_fake_mafft  # noqa: E402
 
 import app as web
 import study_views
@@ -333,6 +338,14 @@ class FreshnessTest(StudyCase):
                                           "delta", "2026-03-30", files)
         self.assertEqual(status, "committed", message)
         client, token = self.login("owner")
+        # The project's stand-in aligner (tests/fake_mafft.py): this test checks the study, not MAFFT.
+        reference = "".join((INTEGRATED / "synthetic_reference.fasta").read_text(encoding="utf-8").splitlines()[1:])
+        aligner = [patch.dict(os.environ, {"GEONAMES_USERNAME": ""}),
+                   patch("align_sequences.shutil.which", return_value="mafft"),
+                   patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(reference))]
+        for item in aligner:
+            item.start()
+            self.addCleanup(item.stop)
         with web.app.test_request_context("/"):
             status, message = study_views.run_detailed_analysis(self.study_id, self.owner_id)
         self.assertEqual(status, "succeeded", message)

@@ -86,7 +86,7 @@
       <span class="help">Nothing is analyzed yet.</span>
     </div>
   </form>
-  <p class="note" id="data-suitability">Public or de-identified research data only. No accounts or permanent storage.</p>
+  <p class="note" id="data-suitability">Public or de-identified research data only. {% if studies_enabled %}Analyses started on this page need no account and have no permanent storage; only a saved study keeps its records. <a href="{{ url_for('studies.index') }}">Open saved studies</a>.{% else %}No accounts or permanent storage.{% endif %}</p>
   <script nonce="{{ csp_nonce }}">
     // Show the upload fields of the selected data type. Fields of other types keep
     // their files but are disabled, so they are not uploaded.
@@ -136,7 +136,7 @@
       <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Individual sequences</button>
       <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Changes over time</button>
       <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Publication review (offline)</button>
-      <button type="submit" name="run_surveillance_example" value="1" class="secondary" formnovalidate title="The integrated example plus a synthetic surveillance sample register (8 individual and 2 pooled specimens)">Surveillance overview</button>
+      <button type="submit" name="run_surveillance_example" value="1" class="secondary" formnovalidate title="The integrated example plus a synthetic surveillance sample register (individual and pooled specimens)">Surveillance overview</button>
     </div>
     <label class="check example-option"><input type="checkbox" name="enrich_example"> <span>Add the offline publication review to the integrated example</span></label>
     {{ settings_fields(values) }}
@@ -152,13 +152,17 @@
         <li><strong>Tables:</strong> CSV, TSV/TXT, XLSX. Column names are matched flexibly (Sample / Sample_ID, Date / Collection_Date, AF / Frequency, DP / Depth).</li>
         <li><strong>Variant results:</strong> standardized tables (<a href="{{ url_for('example_file', name='synthetic_pooled_snvs.csv') }}">example</a>), iVar tables, SNV VCF files, and the Fontenele et al. (2021) supplementary workbook.</li>
         <li><strong>Gene annotation:</strong> GenBank (.gb) or GFF3 of the same reference accession.version (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">NCBI NC_045512.2</a>).</li>
-        <li><strong>Surveillance sample register (optional):</strong> CSV, TSV, or XLSX with one row per specimen and the columns of the <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">blank template</a> (<a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">synthetic example</a>). Required: Specimen_ID and Sample_Kind, plus Sequenced or Genome_QC_Status.</li>
+        <li><strong>Surveillance sample register (optional):</strong> CSV, TSV, or XLSX with one row per specimen and the columns of the <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">blank template</a> (<a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">synthetic example</a>). Required: Specimen_ID and Sample_Kind; Sequenced and Genome_QC_Status add the sequenced, usable-genome, and recovery numbers. A file with other headers can be used: upload it in the register field (shown after you choose a data type above), or choose “Surveillance sample register” for it in the review; you then choose its columns there.
+          <details class="field-help" id="register-fields"><summary>Register columns</summary>
+            <ul class="notes">{% for name, level, purpose in register_guide %}<li><code>{{ name }}</code> ({{ level|lower }}): {{ purpose }}{% set other_names = (register_aliases or {}).get(name) %}{% if other_names %} <span class="help inline-help">Also read from a header named: {{ other_names|join(', ') }}.</span>{% endif %}</li>{% endfor %}</ul>
+            <p class="help">Header matching ignores case, spaces, underscores, and hyphens. Any other header is never guessed: you choose its field in the review. Values are never translated.</p>
+          </details></li>
         <li><strong>Not accepted:</strong> raw reads (FASTQ) and alignments (SAM/BAM/CRAM). An optional offline template is in <code>offline_workflow/</code>.</li>
       </ul>
     </div>
     <div>
       <h3>What optional information adds</h3>
-      <div class="scroll"><table>
+      <div class="scroll" role="region" aria-label="Table: what optional information adds" tabindex="0"><table>
         <thead><tr><th>Add this</th><th>To get</th></tr></thead>
         <tbody>
           <tr><td>Collection dates</td><td>Time comparisons and frequency trends</td></tr>

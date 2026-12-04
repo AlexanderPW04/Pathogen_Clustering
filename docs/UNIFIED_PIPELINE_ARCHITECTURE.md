@@ -1,12 +1,12 @@
 # Unified pipeline architecture
 
-**One upload goes to one results page.** There is no separate page per project sprint. Internal module names, routes, and output file names keep their historical identifiers for compatibility (for example `sprint5_vaf_observations.csv`). The website shows capability names instead: download links show a readable label, and the file name appears on hover.
+**One upload goes to one results page.** There is no separate page per project sprint. Internal module names, routes, and output file names keep their historical identifiers for compatibility (for example `sprint5_vaf_observations.csv`). The website shows capability names instead: download links show a readable label, and the file name appears on hover. (Note added 2026-12-03: a run of simulated records, that is a bundled synthetic example or a saved study labeled as simulated, saves each result file as `SIMULATED_<name>`; the stored names and contents are unchanged. Details: `docs/SURVEILLANCE_CAPABILITIES.md`.)
 
 ## Execution path (verified in the code on 2026-11-26)
 
 | Step | What happens | Code |
 |---|---|---|
-| 1. Receive uploaded data | `POST /review` stages files in temporary storage (no database, no permanent storage) | `app.py` (`review_upload`), `genomics/input_inspection.py` |
+| 1. Receive uploaded data | `POST /review` stages files in temporary storage (no database, no permanent storage). Note added 2026-12-03: this is the one-off route; saved studies (added later) import batches through `studies/ingest.py` into a database and file folder (`docs/PERSISTENT_STUDIES.md`). | `app.py` (`review_upload`), `genomics/input_inspection.py` |
 | 2. Detect file types and structure | FASTA, SNV tables, base counts, metadata, annotation; table layouts and column roles | `genomics/file_formats.py`, `column_detection.py`, `table_layouts.py`, `import_options.py` |
 | 3. Validate and normalize | the individual-sequence validation; pooled SNV normalization into the shared variant schema | `validate_inputs.py`, `genomics/pooled_observations.py`, `genomics/unified_schema.py` |
 | 4. Match samples and metadata | metadata-to-sample matching, with conflicts reported | `genomics/metadata_matching.py` |

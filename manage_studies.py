@@ -1,17 +1,31 @@
 """Command line for persistent studies: migrations, accounts, members, imports, analyses, backup, and restore.
 
 Uses STUDY_DATABASE_URL and STUDY_ARTIFACT_DIR (see studies.example.env); defaults are instance/studies.db and
-instance/artifacts. Examples:
+instance/artifacts. --database-url and --artifact-dir come BEFORE the command. Examples:
 
   python manage_studies.py migrate
   python manage_studies.py create-user alice            (asks for the password; never pass it on the command line)
-  python manage_studies.py create-study "Arizona 2026" --owner alice
-  python manage_studies.py add-member 1 bob viewer
+  python manage_studies.py create-study "Arizona 2026" --owner alice [--synthetic]
+  python manage_studies.py add-member 1 bob viewer   (adds bob, or changes bob's role, like the History page form)
+  python manage_studies.py set-password bob             (asks for the new password)
+  python manage_studies.py deactivate-user bob          (the account can no longer sign in; nothing is deleted)
+  python manage_studies.py reactivate-user bob
   python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-06 --snapshot 2026-12-06 \\
-      register.csv [sequences.fasta metadata.csv ...] [--mode snapshot]
+      register.csv [sequences.fasta metadata.csv ...] [--mode snapshot] [--role reference=ref.fasta]
+  python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key fix-7 --snapshot 2026-12-08 \\
+      --scientific-mode correct --note "sample 12 was re-sequenced" --role fasta=sample12.fasta
+  python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-13 --snapshot 2026-12-13 \\
+      --role register=lims_export.csv --map Specimen_ID="Lab No" --map Sample_Kind="Material"
+  python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key fix-id-3 --snapshot 2026-12-10 \\
+      corrected_register.csv --relabel LAB-0012 LAB-0021   (the specimen LAB-0012 keeps its history as LAB-0021)
+  python manage_studies.py inputs 1                     (the scientific files in use, with the numbers --replace takes)
+  python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key swap-3 --snapshot 2026-12-09 \\
+      --scientific-mode replace --replace 14 --note "run 3 was contaminated" [new_run3.csv]
+  python manage_studies.py analyze 1 --user alice [--revision 2]
   python manage_studies.py backup backup.zip
-  python manage_studies.py restore backup.zip --database-url sqlite:///restored/studies.db --artifact-dir restored/files
+  python manage_studies.py --database-url sqlite:///restored/studies.db --artifact-dir restored/files restore backup.zip
   python manage_studies.py verify
+  python manage_studies.py retention-report             (read only: what a retention decision would concern)
 
 import-batch is the same import service as the upload page (studies.ingest), so a laboratory or pipeline job can
 call it on a schedule; such an automatic feed is not configured by this repository.
@@ -20,14 +34,20 @@ call it on a schedule; such an automatic feed is not configured by this reposito
 import argparse
 import getpass
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
+from sqlalchemy import func, select
+
 from studies import auth
-from studies.backup import backup, restore, verify
-from studies.config import settings
+from studies.backup import backup, existing_database, restore, verify
+from studies.config import LARGEST_ID, settings
 from studies.db import Database, migrate
-from studies.ingest import import_batch
-from studies.models import Membership, Study, User
+from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS
+from studies.ingest import SCIENTIFIC_ROLES, import_batch
+from studies.inputs import study_state
+from studies.models import SCIENTIFIC_MODES, Artifact, ImportBatch, Membership, Study, User
+from studies.state import latest_revision, revision_by_number
 from studies.storage import LocalArtifactStore
 
 
@@ -37,11 +57,100 @@ def open_database(args):
                                                                                       config["artifact_dir"])
 
 
-def user_id(session, name):
+def existing_user(session, name):
     user = auth.find_user(session, name)
     if user is None:
         sys.exit(f"No user named {name}.")
+    return user
+
+
+def active_user_id(session, name):
+    """The id of an account that can sign in; a deactivated one may not own a new study or import."""
+
+    user = existing_user(session, name)
+    if not user.active:
+        sys.exit(f"{name} is deactivated; reactivate the account first.")
     return user.id
+
+
+def existing_study(session, study_id):
+    """The study, or exit with one sentence (also for a number the database cannot hold)."""
+
+    study = session.get(Study, study_id) if 0 < study_id <= LARGEST_ID else None
+    if study is None:
+        sys.exit(f"No study numbered {study_id}.")
+    return study
+
+
+def existing_revision(session, study_id, number):
+    """Exit with one sentence when the study has no revision `number` (None = the newest, always accepted)."""
+
+    if number is not None and (not 0 < number <= LARGEST_ID or revision_by_number(session, study_id, number) is None):
+        sys.exit(f"Study {study_id} has no revision {number}.")
+
+
+def new_password(username):
+    """Ask for a password (never an argument: it would stay in the shell history) and return its hash."""
+
+    try:
+        return auth.hash_password(getpass.getpass(f"Password for {username}: "))
+    except ValueError as error:  # too short
+        sys.exit(str(error))
+
+
+ONLY_OWNER = "Make another member owner first; a study always keeps at least one owner."
+
+
+def uploader_id(db, study_id, name, action="import into"):
+    """The user's id, or exit when the user may not import into (or analyze) the study.
+
+    `action` names what was refused: "import into", or "start a detailed analysis of".
+    """
+
+    with db.session() as session:
+        existing_study(session, study_id)
+        uploader = active_user_id(session, name)
+        role = auth.role_of(session, study_id, session.get(User, uploader))
+        if not auth.allowed(role, "uploader"):
+            sys.exit(f"{name} may not {action} study {study_id}.")
+        refuse_archived(session, study_id)
+        return uploader
+
+
+def refuse_archived(session, study_id):
+    """Exit with the web pages' sentence when the study is archived (read-only)."""
+
+    study = session.get(Study, study_id)
+    if study is not None and study.archived_at is not None:
+        sys.exit(auth.ARCHIVED_REFUSAL)
+
+
+def batch_files(args):
+    """[(content, name[, role])] from the positional files and the --role ROLE=FILE options."""
+
+    files = [(Path(path).read_bytes(), Path(path).name) for path in args.files]
+    for item in args.role:
+        role, _, path = item.partition("=")
+        if role not in SCIENTIFIC_ROLES | {"register"} or not path:
+            sys.exit(f"--role takes ROLE=FILE with ROLE one of: register, {', '.join(sorted(SCIENTIFIC_ROLES))}.")
+        files.append((Path(path).read_bytes(), Path(path).name, role))
+    return files
+
+
+def register_mapping(items):
+    """{field: header} from the --map FIELD=HEADER options, or None when none was given.
+
+    Without --map the columns are matched by name and documented alias, and the mapping last confirmed for the
+    source system is proposed (the command then prints which columns it read).
+    """
+
+    mapping = {}
+    for item in items:
+        field, _, header = item.partition("=")
+        if field not in REGISTER_FIELDS or not header:
+            sys.exit(f"--map takes FIELD=HEADER with FIELD one of: {', '.join(REGISTER_FIELDS)}.")
+        mapping[field] = header
+    return mapping or None
 
 
 def main(argv=None):
@@ -52,27 +161,59 @@ def main(argv=None):
     commands.add_parser("migrate")
     command = commands.add_parser("create-user")
     command.add_argument("username")
+    for name in ("set-password", "deactivate-user", "reactivate-user"):
+        command = commands.add_parser(name)
+        command.add_argument("username")
     command = commands.add_parser("create-study")
     command.add_argument("name")
     command.add_argument("--owner", required=True)
+    command.add_argument("--synthetic", action="store_true", help="the study holds simulated records (cannot be "
+                                                                  "switched off later)")
     command = commands.add_parser("add-member")
     command.add_argument("study_id", type=int)
     command.add_argument("username")
     command.add_argument("role", choices=sorted(auth.RANK))
     command = commands.add_parser("import-batch")
     command.add_argument("study_id", type=int)
-    command.add_argument("files", nargs="+")
+    command.add_argument("files", nargs="*", help="files recognized from their contents")
     command.add_argument("--user", required=True)
     command.add_argument("--source", required=True)
     command.add_argument("--key", required=True)
     command.add_argument("--snapshot", required=True)
     command.add_argument("--mode", choices=["delta", "snapshot"], default="delta")
+    command.add_argument("--role", action="append", default=[], metavar="ROLE=FILE",
+                         help="a file with its stated role, for example fasta=one_record.fasta (repeatable)")
+    command.add_argument("--scientific-mode", choices=SCIENTIFIC_MODES, default="add",
+                         help="what the scientific files are: new data, a correction, or a replacement")
+    command.add_argument("--note", default="", help="why (required for correct and replace)")
+    command.add_argument("--replace", action="append", default=[], type=int, metavar="ARTIFACT_ID",
+                         help="an earlier file this batch retires as a whole (see the inputs command; repeatable)")
+    command.add_argument("--reference-effect", choices=["keep", "retire"],
+                         help="what happens to variant, depth and annotation files when the reference sequence changes")
+    command.add_argument("--map", action="append", default=[], metavar="FIELD=HEADER",
+                         help="read a register field from the column with this header, for example "
+                              'Specimen_ID="Lab No" (repeatable)')
+    command.add_argument("--relabel", action="append", default=[], nargs=2, metavar=("OLD_ID", "NEW_ID"),
+                         help="an explicit specimen ID correction: the specimen registered as OLD_ID keeps its history "
+                              "and takes NEW_ID, whose row is in this batch's register (repeatable)")
+    command = commands.add_parser("inputs")
+    command.add_argument("study_id", type=int)
+    command.add_argument("--revision", type=int)
+    command = commands.add_parser("analyze")
+    command.add_argument("study_id", type=int)
+    command.add_argument("--user", required=True)
+    command.add_argument("--revision", type=int, help="an earlier revision (default: the newest)")
     command = commands.add_parser("backup")
     command.add_argument("output")
     command = commands.add_parser("restore")
     command.add_argument("archive")
     commands.add_parser("verify")
-    args = parser.parse_args(argv)
+    commands.add_parser("retention-report")
+    args, extra = parser.parse_known_args(argv)
+    if extra and (args.command != "import-batch" or any(item.startswith("-") for item in extra)):
+        parser.error("unrecognized arguments: " + " ".join(extra))
+    if extra:
+        args.files += extra  # files written after the options, as in the examples above
     config = settings()
     url = args.database_url or config["database_url"]
     folder = args.artifact_dir or config["artifact_dir"]
@@ -81,38 +222,166 @@ def main(argv=None):
         migrate(url)
         print("The database schema is up to date.")
     elif args.command == "create-user":
-        password = getpass.getpass(f"Password for {args.username}: ")
         db, _ = open_database(args)
         with db.session() as session:
-            session.add(User(username=args.username, password_hash=auth.hash_password(password)))
+            if auth.find_user(session, args.username) is not None:
+                sys.exit(f"A user named {args.username} already exists.")
+            session.add(User(username=args.username, password_hash=new_password(args.username)))
         print(f"Created user {args.username}.")
+    elif args.command in ("set-password", "deactivate-user", "reactivate-user"):
+        db, _ = open_database(args)
+        with db.session() as session:
+            print(account_command(session, args.command, existing_user(session, args.username)))
     elif args.command == "create-study":
         db, _ = open_database(args)
         with db.session() as session:
-            owner = user_id(session, args.owner)
-            study = Study(name=args.name, created_by_id=owner, retention_days=config["default_retention_days"])
+            owner = active_user_id(session, args.owner)
+            study = Study(name=args.name, created_by_id=owner, retention_days=config["default_retention_days"],
+                          synthetic=args.synthetic)
             session.add(study)
             session.flush()
             session.add(Membership(study_id=study.id, user_id=owner, role="owner"))
-            print(f"Created study {study.id}: {args.name}")
+            print(f"Created study {study.id}: {args.name}" + (" (simulated records)" if args.synthetic else ""))
     elif args.command == "add-member":
         db, _ = open_database(args)
         with db.session() as session:
-            session.add(Membership(study_id=args.study_id, user_id=user_id(session, args.username), role=args.role))
+            existing_study(session, args.study_id)
+            refuse_archived(session, args.study_id)
+            user = existing_user(session, args.username)
+            member = session.scalars(select(Membership).where(Membership.study_id == args.study_id,
+                                                              Membership.user_id == user.id)).first()
+            if member is not None and member.role == args.role:
+                sys.exit(f"{args.username} is already {args.role} of study {args.study_id}.")
+            if member is not None and args.role != "owner" and auth.only_owner(session, args.study_id, user):
+                sys.exit(f"{args.username} is the only owner of study {args.study_id}. {ONLY_OWNER}")
+            if member is None:
+                session.add(Membership(study_id=args.study_id, user_id=user.id, role=args.role))
+            else:
+                member.role = args.role  # a role change, as the History page form does
         print(f"{args.username} is now {args.role} of study {args.study_id}.")
     elif args.command == "import-batch":
         db, store = open_database(args)
-        with db.session() as session:
-            uploader = user_id(session, args.user)
-            role = auth.role_of(session, args.study_id, session.get(User, uploader))
-            if not auth.allowed(role, "uploader"):
-                sys.exit(f"{args.user} may not import into study {args.study_id}.")
-        files = [(Path(path).read_bytes(), Path(path).name) for path in args.files]
-        batch_id, status, message = import_batch(db, store, args.study_id, uploader, args.source, args.key, args.mode,
-                                                 args.snapshot, files, channel="cli")
+        uploader = uploader_id(db, args.study_id, args.user)
+        batch_id, status, message = import_batch(
+            db, store, args.study_id, uploader, args.source, args.key, args.mode, args.snapshot, batch_files(args),
+            channel="cli", scientific_mode=args.scientific_mode, note=args.note, replaces=args.replace,
+            reference_effect=args.reference_effect, mapping=register_mapping(args.map), relabels=args.relabel)
         print(f"Batch {batch_id}: {status}. {message}")
         return 0 if status in {"committed", "no-op"} else 1
-    elif args.command == "backup":
+    elif args.command == "inputs":
+        db, store = open_database(args)
+        with db.session() as session:
+            existing_study(session, args.study_id)
+            existing_revision(session, args.study_id, args.revision)
+            newest = latest_revision(session, args.study_id)
+            number = args.revision or (newest.number if newest else 0)
+            state = study_state(session, store, args.study_id, number)
+        print(f"Scientific files of study {args.study_id} at revision {number}:")
+        for holder in state["holders"]:
+            print(f"  artifact {holder['artifact_id']}: {holder['name']} ({holder['role']}), batch "
+                  f"{holder['batch_key']}, revision {holder['revision']}, {len(holder['active'])} of "
+                  f"{len(holder['index']['units'])} record(s) in use")
+    elif args.command == "analyze":
+        import app as web  # the web application's own analysis is run, exactly as the page's button does
+        import study_views
+
+        study_views.configure(url, folder)
+        uploader = uploader_id(study_views.database(), args.study_id, args.user, "start a detailed analysis of")
+        with study_views.database().session() as session:
+            existing_revision(session, args.study_id, args.revision)
+        with web.app.test_request_context("/"):
+            status, message = study_views.run_detailed_analysis(args.study_id, uploader, args.revision)
+        print(f"Detailed analysis: {status}. {message}")
+        return 0 if status == "succeeded" else 1
+    elif args.command == "retention-report":
+        if url.startswith("sqlite:///"):
+            try:
+                existing_database(url)  # a report never creates an empty database
+            except ValueError as error:
+                sys.exit(str(error))
+        db, _ = open_database(args)
+        with db.session() as session:
+            print("\n".join(retention_report(session)))
+    elif args.command in ("backup", "restore", "verify"):
+        try:
+            return storage_command(args, url, folder)
+        except ValueError as error:  # for example no database at that location, or not an SQLite database
+            sys.exit(str(error))
+    return 0
+
+
+def account_command(session, command, user):
+    """set-password, deactivate-user, reactivate-user: change one account; returns the sentence to print."""
+
+    name = user.username
+    if command == "set-password":
+        user.password_hash = new_password(name)
+        return f"The password of {name} was changed."
+    if command == "reactivate-user":
+        if user.active:
+            return f"{name} is already active; nothing changed."
+        user.active = True
+        return f"{name} is active again and can sign in."
+    if not user.active:
+        return f"{name} is already deactivated; nothing changed."
+    studies = session.scalars(select(Study.id).join(Membership, Membership.study_id == Study.id)
+                              .where(Membership.user_id == user.id, Membership.role == "owner",
+                                     Study.archived_at.is_(None)).order_by(Study.id)).all()
+    alone = [str(study_id) for study_id in studies if auth.only_owner(session, study_id, user)]
+    if alone:
+        sys.exit(f"{name} is the only active owner of study {', '.join(alone)}. {ONLY_OWNER}")
+    user.active = False
+    return f"{name} is deactivated: the account can no longer sign in, and an open session ends at its next request."
+
+
+def retention_report(session, now=None):
+    """Lines of the read-only retention report: nothing is changed or deleted.
+
+    1. Studies whose oldest committed import is older than the study's recorded retention period (in days).
+    2. Batches that were never committed (staged, rejected, failed, discarded, no-op) and the files stored for them.
+    Deleting anything stays a separate administrator decision, made after a backup.
+    """
+
+    now = now or datetime.now(timezone.utc)
+    lines = ["Retention report (read only; nothing was changed or deleted).", "",
+             "Studies past their recorded retention period (age of the oldest committed import):"]
+    past = 0
+    for study in session.scalars(select(Study).where(Study.retention_days.is_not(None)).order_by(Study.id)):
+        oldest = session.scalar(select(func.min(ImportBatch.committed_at)).where(
+            ImportBatch.study_id == study.id, ImportBatch.status == "committed"))
+        if oldest is None:
+            continue
+        oldest = oldest if oldest.tzinfo else oldest.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+        age = (now - oldest).days
+        if age > study.retention_days:
+            past += 1
+            lines.append(f"  study {study.id} ({study.name}): retention {study.retention_days} day(s); oldest "
+                         f"committed import {oldest:%Y-%m-%d} ({age} days ago)"
+                         + ("; archived" if study.archived_at else ""))
+    if not past:
+        lines.append("  none")
+    lines += ["", "Batches never committed, with the files stored for them:"]
+    batches = session.scalars(select(ImportBatch).where(ImportBatch.status != "committed")
+                              .order_by(ImportBatch.study_id, ImportBatch.id)).all()
+    for batch in batches:
+        files = session.scalars(select(Artifact).where(Artifact.batch_id == batch.id,
+                                                       Artifact.kind == "upload")).all()
+        shared = sum(1 for item in files if session.scalar(
+            select(func.count()).select_from(Artifact).join(ImportBatch, Artifact.batch_id == ImportBatch.id)
+            .where(Artifact.sha256 == item.sha256, Artifact.study_id == item.study_id,
+                   ImportBatch.status == "committed")))
+        lines.append(f"  study {batch.study_id}, batch {batch.id} ({batch.batch_key}, {batch.source_namespace}): "
+                     f"{batch.status} since {batch.created_at:%Y-%m-%d}; {len(files)} file(s), "
+                     f"{sum(item.size for item in files):,} bytes"
+                     + (f" ({shared} of them also belong to a committed batch)" if shared else ""))
+    if not batches:
+        lines.append("  none")
+    lines += ["", "Deleting is an administrator's decision: make a backup first (manage_studies.py backup)."]
+    return lines
+
+
+def storage_command(args, url, folder):
+    if args.command == "backup":
         manifest = backup(url, folder, args.output)
         print(f"Backup written to {args.output}: {len(manifest['artifacts'])} file(s), rows {manifest['rows']}")
     elif args.command == "restore":

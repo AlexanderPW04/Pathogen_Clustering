@@ -1,31 +1,35 @@
-{# Header of a persistent study's results page (study_views.study_page): which study, which data revision, how
-   fresh the detailed analysis is, and the study controls. Without a detailed analysis the overview is shown here. #}
-{% from "_surveillance_overview.html" import surveillance_overview with context %}
+{# Header of a persistent study's results page (study_views.study_page): which study, which data revision, the
+   one sentence on how fresh the detailed analysis is, and the study controls. Kept compact: the overview follows
+   directly (index.html), and a filter row can be added under this header later. #}
 {% set st = study %}
 <section class="study-header" aria-labelledby="study-title">
   {% with messages = get_flashed_messages() %}{% if messages %}<div class="notice-box" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}{% endwith %}
-  <p class="sprint-tag">Saved study{% if st.archived %} · archived (read-only){% endif %}</p>
-  <h2 id="study-title">{{ st.name }}{% if st.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</h2>
+  <div class="study-head">
+    <div>
+      <p class="sprint-tag">Saved study{% if st.archived %} · archived (read-only){% endif %}</p>
+      <h2 id="study-title">{{ st.name }}{% if st.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</h2>
+    </div>
+    <div class="sv-actions no-print">
+      {% if st.can_upload %}<a class="button-link" href="{{ url_for('studies.new_batch', study_id=st.id) }}">Add or update a batch</a>
+        {% if st.revision and st.can_analyze and not st.freshness.running and (st.freshness.stale or not st.freshness.run or st.freshness.failed or st.restore_failed) %}
+          <form method="post" action="{{ url_for('studies.analysis', study_id=st.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small" data-busy="Running the detailed analysis of revision {{ st.revision }}. Large sequencing datasets may take several minutes.">Run detailed analysis for revision {{ st.revision }}</button></form>
+        {% endif %}{% endif %}
+      <a class="button-link" href="{{ url_for('studies.history', study_id=st.id) }}">History and reports</a>
+      {% if st.role == 'owner' %}<a class="button-link" href="{{ url_for('studies.study_settings_page', study_id=st.id) }}">Study settings</a>{% endif %}
+      <a class="button-link" href="{{ url_for('studies.index') }}">All studies</a>
+    </div>
+  </div>
   <dl class="sv-meta study-meta">
     <div><dt>Data</dt><dd>{% if st.revision %}Cumulative through revision {{ st.revision }} ({{ st.specimens }} specimen(s)){% else %}No batch imported yet{% endif %}</dd></div>
-    <div><dt>Source snapshot</dt><dd>{{ st.snapshot or '—' }}</dd></div>
-    <div><dt>Last committed import</dt><dd>{% if st.last_import %}{{ st.last_import.committed_at.strftime('%Y-%m-%d %H:%M UTC') }} ({{ st.last_import.batch_key }}){% else %}—{% endif %}</dd></div>
-    <div><dt>Detailed analysis</dt><dd>{{ st.analysis_time or 'Not yet run' }}</dd></div>
+    {# Each source system with its own newest snapshot: one recent source says nothing about the others. #}
+    {% if st.sources and st.sources|length > 1 %}<div><dt>Source snapshots</dt><dd id="study-sources">{% for item in st.sources %}{{ item.source }}: {{ item.snapshot or 'not stated' }}{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+    {% else %}<div><dt>Source snapshot</dt><dd>{{ st.snapshot or 'not stated' }}</dd></div>{% endif %}
+    <div><dt>Last committed import</dt><dd>{% if st.last_import %}{{ st.last_import.committed_at.strftime('%Y-%m-%d %H:%M UTC') }} ({{ st.last_import.batch_key }}){% else %}none yet{% endif %}</dd></div>
+    {# A fact (when the analysis shown below finished), not a second statement about freshness. #}
+    {% if st.analysis_time and st.freshness.analysis_revision and not st.restore_failed %}<div><dt>Detailed analysis shown</dt><dd>revision {{ st.freshness.analysis_revision }}, finished {{ st.analysis_time }}</dd></div>{% endif %}
   </dl>
-  <p class="{{ 'ichart-notice' if st.freshness.stale or st.freshness.failed else 'help' }}">{{ st.freshness.text }}</p>
-  {% if st.restore_note %}<p class="ichart-notice">{{ st.restore_note }}</p>{% endif %}
-  <div class="sv-actions no-print">
-    {% if st.can_upload %}<a class="button-link" href="{{ url_for('studies.new_batch', study_id=st.id) }}">Add or update a batch</a>
-      {% if st.revision and (st.freshness.stale or not st.freshness.run or st.freshness.failed) %}
-        <form method="post" action="{{ url_for('studies.analysis', study_id=st.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Run detailed analysis for revision {{ st.revision }}</button></form>
-      {% endif %}{% endif %}
-    <a class="button-link" href="{{ url_for('studies.history', study_id=st.id) }}">History and reports</a>
-    <a class="button-link" href="{{ url_for('studies.index') }}">All studies</a>
-  </div>
+  {# The one freshness statement of the page (studies/state.freshness). #}
+  <p class="freshness{{ ' warn' if st.freshness.stale or st.freshness.failed or st.restore_failed else '' }}" id="study-freshness">{{ st.freshness.text }}</p>
+  {% if st.restore_note %}<p class="freshness warn">{{ st.restore_note }}</p>{% endif %}
+  {% if not st.revision %}<p class="statement" id="study-empty">This study holds no data yet. {% if st.can_upload %}Add a batch with a surveillance sample register, scientific files, or both.{% else %}An uploader or owner of the study can add the first batch.{% endif %}</p>{% endif %}
 </section>
-{% if not dashboard and st.overview %}
-  <section id="overview" class="result-section overview" aria-labelledby="sv-title">
-    {{ surveillance_overview(st.overview, None, st.figure_views or {}, st.overview_links) }}
-    <p class="help">The detailed analyses appear here after a detailed analysis has run for this study.</p>
-  </section>
-{% endif %}

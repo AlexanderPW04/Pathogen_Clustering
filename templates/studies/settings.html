@@ -1,0 +1,101 @@
+{% extends "studies/_layout.html" %}
+{# Study settings (owners only; study_views.study_settings_page). Each section is its own small form, so one
+   mistake never discards the others. What is declared here is printed with the overview and in reports made
+   afterwards; reports made earlier keep the values of their time. Every change is listed at the end. #}
+{% block title %}Settings · {{ study.name }}{% endblock %}
+{% block content %}
+{% set locked = study.archived_at is not none %}
+<section>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <h2>Study settings</h2>
+  <p class="help">Only owners of the study see this page. Each value is optional: what is left blank is shown as “not specified” and is never guessed from the data. Reports already made keep the values of their time.{% if locked %} This study is archived (read-only), so its settings can no longer be changed.{% endif %}</p>
+  {# The forms below are not printed; this block gives a printed page the current values instead. #}
+  <dl class="facts print-only" id="settings-summary">
+    <dt>Declared scientific context</dt>
+    <dd>{% for key, label, hint in options.CONTEXT_TEXT %}{{ label }}: {{ context.get(key) or 'not specified' }}; {% endfor %}genome scope: {{ (context.get('genome_scope') or 'not specified')|replace('_', ' ') }}; QC outcomes: {{ context.get('qc_source') or 'not specified' }}{% if context.get('receipt_by_contract') %}; every specimen of the sources was received (source contract){% endif %}.</dd>
+    <dt>Nextstrain connection</dt>
+    <dd>{% if link.get('url') %}{{ link.url }}{% if link.get('build_label') %}; build {{ link.build_label }}{% endif %}{% if link.get('build_date') %}; dated {{ link.build_date }}{% endif %}{% if link.get('source_revision') %}; made from {{ link.source_revision }}{% endif %}{% if link.get('included_ids') is not none %}; {{ link.get('included_count', 0) }} included genome ID(s) supplied{% endif %}.{% else %}Not configured.{% endif %}</dd>
+    <dt>Simulated records</dt><dd>{{ 'Yes: this study is labeled as holding simulated records.' if study.synthetic else 'Not labeled.' }}</dd>
+    <dt>Retention</dt><dd>{% if study.retention_days %}{{ study.retention_days }} days recorded{% else %}No period recorded{% endif %}; nothing is deleted automatically.</dd>
+  </dl>
+</section>
+
+<section aria-labelledby="context-title">
+  <h3 id="context-title">Declared scientific context</h3>
+  <p class="help">What the numbers of this study describe. The overview prints it with every export, and uses it for its wording: a partial-region or segmented study is not reported as whole-genome recovery.</p>
+  <form method="post" class="batch-form" id="context-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="context">
+    <div class="field-grid roomy">
+      {% for key, label, hint in options.CONTEXT_TEXT[:1] %}<label>{{ label }} <input type="text" name="{{ key }}" maxlength="200" value="{{ context.get(key, '') }}">{% if hint %}<span class="help">{{ hint }}</span>{% endif %}</label>{% endfor %}
+      <label>Genome scope
+        <select name="genome_scope"><option value="">Not specified</option>{% for value, label in options.GENOME_SCOPES %}<option value="{{ value }}"{% if context.get('genome_scope') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <span class="help">Partial region: for example one gene or amplicon. Segmented: the segments are separate sequence records. The reference genome is not typed in here: it is the reference file in use.</span></label>
+      {% for key, label, hint in options.CONTEXT_TEXT[1:3] %}<label>{{ label }} <input type="text" name="{{ key }}" maxlength="200" value="{{ context.get(key, '') }}">{% if hint %}<span class="help">{{ hint }}</span>{% endif %}</label>{% endfor %}
+      <label>QC outcomes are
+        <select name="qc_source"><option value="">Not specified</option>{% for value, label in options.QC_ORIGINS %}<option value="{{ value }}"{% if context.get('qc_source') == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        <span class="help">Imported: reported by the laboratory with the register. Study's own QC pipeline: computed by this study's pipeline, not reported by a laboratory. This application does not compute or verify genome QC; it reports the register's outcomes.</span></label>
+      {% for key, label, hint in options.CONTEXT_TEXT[3:] %}<label>{{ label }} <input type="text" name="{{ key }}" maxlength="200" value="{{ context.get(key, '') }}">{% if hint %}<span class="help">{{ hint }}</span>{% endif %}</label>{% endfor %}
+    </div>
+    <label class="check"><input type="checkbox" name="receipt_by_contract"{% if context.get('receipt_by_contract') %} checked{% endif %}> <span>Every specimen in this study's source systems was received by the laboratory (a source contract). The first card then counts all registered specimens as received.</span></label>
+    {% if not locked %}<div class="form-actions"><button type="submit">Save the declared context</button></div>{% endif %}
+  </form>
+</section>
+
+<section aria-labelledby="nextstrain-title">
+  <h3 id="nextstrain-title">Nextstrain connection</h3>
+  <p class="help">An optional link to the collaborator's Nextstrain dataset for this study, with the build details as you supply them. It is a link only: nothing is sent to the build or fetched from it, and a build may show a filtered subset of the genomes.</p>
+  <form method="post" enctype="multipart/form-data" class="batch-form" id="nextstrain-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="nextstrain">
+    <div class="field-grid">
+      <label>Dataset address <input type="text" name="url" maxlength="500" value="{{ link.get('url', '') }}" placeholder="https://nextstrain.org/groups/…">
+        <span class="help">A complete https address of the dataset itself (not a homepage). {{ options.NO_SECRETS }} Leave every field blank to remove the connection.</span></label>
+      <label>Build label <input type="text" name="build_label" maxlength="200" value="{{ link.get('build_label', '') }}" placeholder="for example 2027-03 weekly build"></label>
+      <label>Build date <input type="text" name="build_date" maxlength="10" value="{{ link.get('build_date', '') }}" placeholder="YYYY-MM-DD">
+        <span class="help">When the build was made, as its maintainers state it.</span></label>
+      <label>Made from <input type="text" name="source_revision" maxlength="200" value="{{ link.get('source_revision', '') }}" placeholder="for example revision 4 of this study">
+        <span class="help">The data revision or export the build was made from, if known.</span></label>
+    </div>
+    <label>Genomes included in the build (optional; one ID per line)
+      <textarea name="included_ids" rows="4" placeholder="Paste the sequence IDs of the build, one per line"></textarea>
+      <span class="help">Exact representative sequence IDs. With a list, the overview states how many usable genomes of the shown scope are in the build, as supplied on that date. At most {{ '{:,}'.format(options.MAX_INCLUDED) }} IDs.</span></label>
+    <label>…or upload the list as a one-column file <input type="file" name="included_file" accept=".csv,.tsv,.txt"></label>
+    {% if link.get('included_ids') is not none and link.get('url') %}
+      <p class="help" id="included-state">The stored list holds {{ '{:,}'.format(link.get('included_count', 0)) }} genome ID(s), supplied {{ (link.get('updated_at') or '')[:10] }}. A new list replaces it; without one it stays.</p>
+      <label class="check"><input type="checkbox" name="remove_list"> <span>Remove the stored list</span></label>
+    {% endif %}
+    {% if not locked %}<div class="form-actions"><button type="submit">Save the Nextstrain connection</button></div>{% endif %}
+  </form>
+</section>
+
+<section aria-labelledby="synthetic-title">
+  <h3 id="synthetic-title">Simulated records</h3>
+  {% if study.synthetic %}
+    <p class="statement">This study is labeled as holding simulated (synthetic) records. Its pages and reports say so. The label cannot be removed: a study that holds simulated records can never be presented as real data.</p>
+  {% else %}
+    <p class="help">Label the study if any of its records are simulated. Its pages and the reports made afterwards then say so. The label can be switched on and never off.</p>
+    <form method="post" action="{{ url_for('studies.mark_synthetic', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Label as simulated records (cannot be undone)</button></form>
+  {% endif %}
+</section>
+
+<section aria-labelledby="retention-title">
+  <h3 id="retention-title">Retention</h3>
+  <p class="help">{% if study.retention_days %}Retention period recorded for this study: {{ study.retention_days }} days.{% else %}No retention period is recorded for this study.{% endif %} The period is a recorded policy. Nothing is deleted automatically when it passes: every import batch, its uploaded files, and every report stay until the server administrator removes the study after a backup.</p>
+  <form method="post" class="inline-form" id="retention-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="retention">
+    <label>Retention period in days (blank: none recorded) <input type="number" name="retention_days" min="1" max="{{ options.MAX_RETENTION_DAYS }}" value="{{ study.retention_days or '' }}"></label>
+    {% if not locked %}<button type="submit" class="secondary small">Record the period</button>{% endif %}
+  </form>
+</section>
+
+<section aria-labelledby="changes-title">
+  <h3 id="changes-title">Changes to these settings</h3>
+  {% if changes %}
+    <div class="scroll" role="region" aria-label="Table: changes to the study settings" tabindex="0"><table id="settings-changes">
+      <thead><tr><th>When (UTC)</th><th>By</th><th>Setting</th><th>Change</th></tr></thead>
+      <tbody>{% for change in changes %}<tr><td>{{ change.when.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ change.user }}</td><td>{{ change.kind|replace('_', ' ') }}</td>
+        <td>{% for line in change.lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  {% else %}<p>No setting of this study has been changed yet.</p>{% endif %}
+  <p class="help">Members and archiving are on <a href="{{ url_for('studies.history', study_id=study.id) }}">History and reports</a>.</p>
+</section>
+{% endblock %}

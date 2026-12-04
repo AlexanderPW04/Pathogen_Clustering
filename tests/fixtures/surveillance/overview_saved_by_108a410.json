@@ -1,0 +1,588 @@
+{
+ "note": "Synthetic, invented records (the input contract's Batch A). Saved shapes are an interface: the macro and the exports must still render these objects.",
+ "one_off_overview": {
+  "analysis_time": "2026-12-02 09:00 UTC",
+  "gaps": [
+   {
+    "missing": "2 representative sequence(s) not in this run's uploads",
+    "unlocks": "detailed sequence analysis of those specimens (their register outcomes are still counted as reported)"
+   }
+  ],
+  "genotype": {
+   "assigned": 3,
+   "available": true,
+   "coverage": {
+    "available": true,
+    "denominator": 4,
+    "detail": "3 assigned \u00b7 1 unassigned",
+    "display": "75.0%",
+    "key": "typing",
+    "label": "Typing coverage",
+    "numerator": 3,
+    "reason": "",
+    "scope": "Accepted representative individual genomes",
+    "source": "Register: DEMO-TYPING (DEMO-v1)",
+    "value": null
+   },
+   "denominator": 4,
+   "reason": "",
+   "rows": [
+    {
+     "color": "#087f8c",
+     "count": 2,
+     "display": "2 / 4 (50.0%)",
+     "genotype": "Genotype A",
+     "percent": 50.0
+    },
+    {
+     "color": "#4879bd",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Genotype B",
+     "percent": 25.0
+    },
+    {
+     "color": "#a8b5bf",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Unassigned",
+     "percent": 25.0
+    }
+   ],
+   "scheme": "DEMO-TYPING",
+   "unassigned": 1,
+   "version": "DEMO-v1"
+  },
+  "genotype_time": {
+   "available": true,
+   "colors": {
+    "Genotype A": "#087f8c",
+    "Genotype B": "#4879bd",
+    "Unassigned": "#a8b5bf"
+   },
+   "date_field": "collection date",
+   "genotypes": [
+    "Genotype A",
+    "Genotype B",
+    "Unassigned"
+   ],
+   "reason": "",
+   "undated": 0,
+   "weeks": [
+    {
+     "counts": {
+      "Genotype A": 1,
+      "Genotype B": 1,
+      "Unassigned": 0
+     },
+     "n": 2,
+     "week": "2026-11-23"
+    },
+    {
+     "counts": {
+      "Genotype A": 1,
+      "Genotype B": 0,
+      "Unassigned": 1
+     },
+     "n": 2,
+     "week": "2026-11-30"
+    }
+   ]
+  },
+  "linkage": {
+   "analyzed": 4,
+   "analyzed_not_registered": 0,
+   "label": "this run",
+   "linked": 4,
+   "unmatched": [
+    "DEMO-SEQ005",
+    "DEMO-SEQ006"
+   ],
+   "with_representative": 6
+  },
+  "metrics": [
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "2 not yet sequenced",
+    "display": "8",
+    "key": "received",
+    "label": "Specimens received",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Received_Date",
+    "value": 8
+   },
+   {
+    "available": true,
+    "denominator": 8,
+    "detail": "2 without a usable genome",
+    "display": "6",
+    "key": "sequenced",
+    "label": "Specimens sequenced",
+    "numerator": 6,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Sequenced = yes",
+    "value": 6
+   },
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "4 linked to sequences analyzed in this run",
+    "display": "4",
+    "key": "usable",
+    "label": "Usable representative genomes",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": 4
+   },
+   {
+    "available": true,
+    "denominator": 6,
+    "detail": "4 / 6 sequenced specimens",
+    "display": "66.7%",
+    "key": "recovery",
+    "label": "Genome recovery",
+    "numerator": 4,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": null
+   }
+  ],
+  "nextstrain": {
+   "configured": false,
+   "text": "Collaborator's Nextstrain dataset: not configured. Set NEXTSTRAIN_DATASET_URL on the server to link it.",
+   "url": null
+  },
+  "notes": [],
+  "outcomes": {
+   "available": true,
+   "date_field": "received",
+   "reason": "",
+   "undated": 0,
+   "weeks": [
+    {
+     "registered": 3,
+     "sequenced": 3,
+     "unresolved": 0,
+     "usable": 2,
+     "week": "2026-11-23"
+    },
+    {
+     "registered": 5,
+     "sequenced": 3,
+     "unresolved": 0,
+     "usable": 2,
+     "week": "2026-11-30"
+    }
+   ]
+  },
+  "pooled": null,
+  "register": {
+   "columns": [
+    "Specimen_ID",
+    "Sample_Kind",
+    "Representative_Sequence_ID",
+    "Collection_Date",
+    "Received_Date",
+    "Location_Name",
+    "Sequenced",
+    "Genome_QC_Status",
+    "Genome_QC_Rule",
+    "Genotype",
+    "Typing_Scheme",
+    "Typing_Version",
+    "Snapshot_Date"
+   ],
+   "individual": 8,
+   "notes": [],
+   "pooled": 0,
+   "specimens": 8,
+   "warnings": []
+  },
+  "run_counts": [
+   {
+    "detail": "uploaded sequence records in this run",
+    "label": "Individual sequences analyzed",
+    "value": 4
+   }
+  ],
+  "scope": "Uploaded register: 8 specimen(s); detailed sections below use only the files analyzed in this run",
+  "snapshot": "2026-12-02",
+  "source_label": "Uploaded snapshot",
+  "statuses": {
+   "accepted": 4,
+   "accepted_linked": 4,
+   "not_sequenced": 2,
+   "pass_without_representative": 0,
+   "qc_fail": 2,
+   "qc_pass": 4,
+   "qc_rules": [
+    "DEMO-QC-v1"
+   ],
+   "qc_unresolved": 0,
+   "received": 8,
+   "registered": 8,
+   "sequenced": 6,
+   "sequencing_unknown": 0
+  },
+  "summary": "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an accepted representative genome (genome recovery 4/6 = 66.7%). Genotype A: 2 of 4 genomes (50.0%); 1 unassigned (DEMO-TYPING). Composition among sampled genomes, not population prevalence. 4 of 6 representative sequences are among the sequences analyzed in this run; QC and genotype outcomes are as reported by the laboratory.",
+  "synthetic": false
+ },
+ "report_overview": {
+  "analysis_time": "Not yet run",
+  "batch_id": 1,
+  "gaps": [],
+  "genotype": {
+   "assigned": 3,
+   "available": true,
+   "coverage": {
+    "available": true,
+    "denominator": 4,
+    "detail": "3 assigned \u00b7 1 unassigned",
+    "display": "75.0%",
+    "key": "typing",
+    "label": "Typing coverage",
+    "numerator": 3,
+    "reason": "",
+    "scope": "Accepted representative individual genomes",
+    "source": "Register: DEMO-TYPING (DEMO-v1)",
+    "value": null
+   },
+   "denominator": 4,
+   "reason": "",
+   "rows": [
+    {
+     "color": "#087f8c",
+     "count": 2,
+     "display": "2 / 4 (50.0%)",
+     "genotype": "Genotype A",
+     "percent": 50.0
+    },
+    {
+     "color": "#4879bd",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Genotype B",
+     "percent": 25.0
+    },
+    {
+     "color": "#a8b5bf",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Unassigned",
+     "percent": 25.0
+    }
+   ],
+   "scheme": "DEMO-TYPING",
+   "unassigned": 1,
+   "version": "DEMO-v1"
+  },
+  "genotype_time": {
+   "available": true,
+   "colors": {
+    "Genotype A": "#087f8c",
+    "Genotype B": "#4879bd",
+    "Unassigned": "#a8b5bf"
+   },
+   "date_field": "collection date",
+   "genotypes": [
+    "Genotype A",
+    "Genotype B",
+    "Unassigned"
+   ],
+   "reason": "",
+   "undated": 0,
+   "weeks": [
+    {
+     "counts": {
+      "Genotype A": 1,
+      "Genotype B": 1,
+      "Unassigned": 0
+     },
+     "n": 2,
+     "week": "2026-11-23"
+    },
+    {
+     "counts": {
+      "Genotype A": 1,
+      "Genotype B": 0,
+      "Unassigned": 1
+     },
+     "n": 2,
+     "week": "2026-11-30"
+    }
+   ]
+  },
+  "linkage": null,
+  "metrics": [
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "2 not yet sequenced",
+    "display": "8",
+    "key": "received",
+    "label": "Specimens received",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Received_Date",
+    "value": 8
+   },
+   {
+    "available": true,
+    "denominator": 8,
+    "detail": "2 without a usable genome",
+    "display": "6",
+    "key": "sequenced",
+    "label": "Specimens sequenced",
+    "numerator": 6,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Sequenced = yes",
+    "value": 6
+   },
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "linkage to sequences appears after a detailed analysis",
+    "display": "4",
+    "key": "usable",
+    "label": "Usable representative genomes",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": 4
+   },
+   {
+    "available": true,
+    "denominator": 6,
+    "detail": "4 / 6 sequenced specimens",
+    "display": "66.7%",
+    "key": "recovery",
+    "label": "Genome recovery",
+    "numerator": 4,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": null
+   }
+  ],
+  "nextstrain": {
+   "configured": false,
+   "text": "Collaborator's Nextstrain dataset: not configured. Set NEXTSTRAIN_DATASET_URL on the server to link it.",
+   "url": null
+  },
+  "notes": [],
+  "outcomes": {
+   "available": true,
+   "date_field": "received",
+   "reason": "",
+   "undated": 0,
+   "weeks": [
+    {
+     "registered": 3,
+     "sequenced": 3,
+     "unresolved": 0,
+     "usable": 2,
+     "week": "2026-11-23"
+    },
+    {
+     "registered": 5,
+     "sequenced": 3,
+     "unresolved": 0,
+     "usable": 2,
+     "week": "2026-11-30"
+    }
+   ]
+  },
+  "pooled": null,
+  "register": {
+   "columns": [
+    "Sample_Kind",
+    "Representative_Sequence_ID",
+    "Collection_Date",
+    "Received_Date",
+    "Location_Name",
+    "Sequenced",
+    "Genome_QC_Status",
+    "Genome_QC_Rule",
+    "Genotype",
+    "Typing_Scheme",
+    "Typing_Version"
+   ],
+   "individual": 8,
+   "notes": [],
+   "pooled": 0,
+   "specimens": 8,
+   "warnings": []
+  },
+  "revision": 1,
+  "run_counts": [],
+  "scope": "Study \u201cSaved shapes study\u201d: cumulative data through revision 1 (8 specimen(s)); no detailed analysis yet",
+  "snapshot": "2026-12-02",
+  "source_label": "Retained study data",
+  "statuses": {
+   "accepted": 4,
+   "accepted_linked": 0,
+   "not_sequenced": 2,
+   "pass_without_representative": 0,
+   "qc_fail": 2,
+   "qc_pass": 4,
+   "qc_rules": [
+    "DEMO-QC-v1"
+   ],
+   "qc_unresolved": 0,
+   "received": 8,
+   "registered": 8,
+   "sequenced": 6,
+   "sequencing_unknown": 0
+  },
+  "summary": "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an accepted representative genome (genome recovery 4/6 = 66.7%). Genotype A: 2 of 4 genomes (50.0%); 1 unassigned (DEMO-TYPING). Composition among sampled genomes, not population prevalence.",
+  "synthetic": false
+ },
+ "summary_section": {
+  "analysis_time": "2026-12-02 09:00 UTC",
+  "gaps": [
+   {
+    "missing": "2 representative sequence(s) not in this run's uploads",
+    "unlocks": "detailed sequence analysis of those specimens (their register outcomes are still counted as reported)"
+   }
+  ],
+  "genotype": {
+   "assigned": 3,
+   "available": true,
+   "coverage": {
+    "available": true,
+    "denominator": 4,
+    "detail": "3 assigned \u00b7 1 unassigned",
+    "display": "75.0%",
+    "key": "typing",
+    "label": "Typing coverage",
+    "numerator": 3,
+    "reason": "",
+    "scope": "Accepted representative individual genomes",
+    "source": "Register: DEMO-TYPING (DEMO-v1)",
+    "value": null
+   },
+   "denominator": 4,
+   "reason": "",
+   "rows": [
+    {
+     "color": "#087f8c",
+     "count": 2,
+     "display": "2 / 4 (50.0%)",
+     "genotype": "Genotype A",
+     "percent": 50.0
+    },
+    {
+     "color": "#4879bd",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Genotype B",
+     "percent": 25.0
+    },
+    {
+     "color": "#a8b5bf",
+     "count": 1,
+     "display": "1 / 4 (25.0%)",
+     "genotype": "Unassigned",
+     "percent": 25.0
+    }
+   ],
+   "scheme": "DEMO-TYPING",
+   "unassigned": 1,
+   "version": "DEMO-v1"
+  },
+  "linkage": {
+   "analyzed": 4,
+   "analyzed_not_registered": 0,
+   "label": "this run",
+   "linked": 4,
+   "unmatched": [
+    "DEMO-SEQ005",
+    "DEMO-SEQ006"
+   ],
+   "with_representative": 6
+  },
+  "metrics": [
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "2 not yet sequenced",
+    "display": "8",
+    "key": "received",
+    "label": "Specimens received",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Received_Date",
+    "value": 8
+   },
+   {
+    "available": true,
+    "denominator": 8,
+    "detail": "2 without a usable genome",
+    "display": "6",
+    "key": "sequenced",
+    "label": "Specimens sequenced",
+    "numerator": 6,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Register: Sequenced = yes",
+    "value": 6
+   },
+   {
+    "available": true,
+    "denominator": null,
+    "detail": "4 linked to sequences analyzed in this run",
+    "display": "4",
+    "key": "usable",
+    "label": "Usable representative genomes",
+    "numerator": null,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": 4
+   },
+   {
+    "available": true,
+    "denominator": 6,
+    "detail": "4 / 6 sequenced specimens",
+    "display": "66.7%",
+    "key": "recovery",
+    "label": "Genome recovery",
+    "numerator": 4,
+    "reason": "",
+    "scope": "Individual specimens in the uploaded register",
+    "source": "Laboratory-reported QC outcome (rule: DEMO-QC-v1)",
+    "value": null
+   }
+  ],
+  "nextstrain": {
+   "configured": false,
+   "text": "Collaborator's Nextstrain dataset: not configured. Set NEXTSTRAIN_DATASET_URL on the server to link it.",
+   "url": null
+  },
+  "pooled": null,
+  "run_counts": [
+   {
+    "detail": "uploaded sequence records in this run",
+    "label": "Individual sequences analyzed",
+    "value": 4
+   }
+  ],
+  "scope": "Uploaded register: 8 specimen(s); detailed sections below use only the files analyzed in this run",
+  "snapshot": "2026-12-02",
+  "source_label": "Uploaded snapshot",
+  "summary": "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an accepted representative genome (genome recovery 4/6 = 66.7%). Genotype A: 2 of 4 genomes (50.0%); 1 unassigned (DEMO-TYPING). Composition among sampled genomes, not population prevalence. 4 of 6 representative sequences are among the sequences analyzed in this run; QC and genotype outcomes are as reported by the laboratory.",
+  "synthetic": false
+ },
+ "written_by": "commit 108a410 (before the surveillance-continuity overview changes)"
+}

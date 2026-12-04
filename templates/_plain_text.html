@@ -1,0 +1,13 @@
+{# Messages written for the server log name settings of the server. A page for readers says the same thing in
+   plain words; how a server is set up is described in the README, not on the page.
+
+   plain_setup(text)  the message without the names of server settings. #}
+{% macro plain_setup(text) -%}
+{{ (text or '')
+   |replace('GEONAMES_USERNAME is not set', 'no GeoNames account is configured')
+   |replace(' (AI_ENRICHMENT_ENABLED is not true)', '')
+   |replace('ANTHROPIC_API_KEY is not set', 'no Claude API key is configured')
+   |replace('GEONAMES_USERNAME', 'the GeoNames account')
+   |replace('AI_ENRICHMENT_ENABLED', 'the AI setting')
+   |replace('ANTHROPIC_API_KEY', 'the Claude API key') }}
+{%- endmacro %}

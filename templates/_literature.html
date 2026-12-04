@@ -78,7 +78,7 @@
       {% if rv.same_status %}<p><strong>All {{ rv.samples|length }} samples:</strong> {{ rv.samples[0].Status }}.</p>
       {% else %}
         <details class="more"><summary>Result for each sample ({{ rv.samples|length }})</summary>
-          <div class="scroll"><table><thead><tr><th>Sample</th><th>Linked publications</th><th>Status</th></tr></thead>
+          <div class="scroll" role="region" aria-label="Table: result for each sample" tabindex="0"><table><thead><tr><th>Sample</th><th>Linked publications</th><th>Status</th></tr></thead>
             <tbody>{% for row in rv.samples %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Publications }}</td><td>{{ row.Status }}</td></tr>{% endfor %}</tbody></table></div>
         </details>
       {% endif %}
@@ -136,7 +136,7 @@
         {% endif %}
       {% endif %}
       <details><summary>Articles and passages that would be read</summary>
-        <div class="scroll"><table>
+        <div class="scroll" role="region" aria-label="Table: articles and passages that would be read" tabindex="0"><table>
           <thead><tr><th>Batch</th><th>Article</th><th>Samples</th><th>Passages sent</th><th>Characters</th></tr></thead>
           <tbody>{% for item in lit.plan %}<tr><td>{{ item.batch }}{% if item.analyzed %} <span class="badge completed">analyzed</span>{% endif %}</td><td>{{ item.article }}<br><span class="help">{{ item.title }}</span></td><td>{{ item.samples }}</td><td>{{ item.passages }}</td><td>{{ item.characters }}</td></tr>{% endfor %}</tbody>
         </table></div>
@@ -198,7 +198,7 @@
     {% endif %}
     {% if lit.enrichment_summary %}
       <details><summary>Per-sample enrichment summary</summary>
-        <div class="scroll"><table><thead><tr><th>Sample</th><th>Field</th><th>Original</th><th>Proposed</th><th>Approval</th><th>Applied value</th><th>Publication</th></tr></thead>
+        <div class="scroll" role="region" aria-label="Table: per-sample enrichment summary" tabindex="0"><table><thead><tr><th>Sample</th><th>Field</th><th>Original</th><th>Proposed</th><th>Approval</th><th>Applied value</th><th>Publication</th></tr></thead>
           <tbody>{% for row in lit.enrichment_summary %}<tr><td>{{ row.Sample }}</td><td>{{ row.Field }}</td><td>{{ row.Original }}</td><td>{{ row.Proposed }}</td><td>{{ row.Approval }}</td><td>{{ row.Applied }}</td><td>{{ row.Publication }}</td></tr>{% endfor %}</tbody></table></div>
       </details>
     {% endif %}
@@ -207,12 +207,12 @@
   {% if lit.applied %}
     <h3>Applied: original versus enriched metadata</h3>
     {% if lit.applied.summary %}
-      <div class="scroll"><table><thead><tr><th>Screening result (individual sequences)</th><th>Original metadata</th><th>Enriched metadata</th></tr></thead>
+      <div class="scroll" role="region" aria-label="Table: original versus enriched metadata" tabindex="0"><table><thead><tr><th>Screening result (individual sequences)</th><th>Original metadata</th><th>Enriched metadata</th></tr></thead>
         <tbody>{% for label, pair in lit.applied.summary.items() %}<tr><td>{{ label }}</td><td>{{ pair[0] }}</td><td>{{ pair[1] }}</td></tr>{% endfor %}</tbody></table></div>
       <p class="note">A pair that newly meets the screening criteria is a lead for review, not confirmed transmission; approximate place coordinates and name matches are less precise than measured collection coordinates.</p>
       {% if lit.applied.changed %}
         <details><summary>Pairs whose values changed ({{ lit.applied.changed_total }})</summary>
-          <div class="scroll"><table><thead><tr><th>Pair</th><th>Days apart</th><th>Km apart</th><th>Same place name</th><th>Meets criteria</th><th>Change</th><th>Why</th></tr></thead>
+          <div class="scroll" role="region" aria-label="Table: pairs whose values changed" tabindex="0"><table><thead><tr><th>Pair</th><th>Days apart</th><th>Km apart</th><th>Same place name</th><th>Meets criteria</th><th>Change</th><th>Why</th></tr></thead>
             <tbody>{% for row in lit.applied.changed %}<tr><td>{{ row.Sample_ID_1 }} – {{ row.Sample_ID_2 }}</td><td>{{ row.Days_Apart_Before or '—' }} → {{ row.Days_Apart_After or '—' }}</td><td>{{ row.Km_Apart_Before or '—' }} → {{ row.Km_Apart_After or '—' }}</td><td>{{ row.Same_Location_Before or '—' }} → {{ row.Same_Location_After or '—' }}</td><td>{{ row.Meets_Criteria_Before }} → {{ row.Meets_Criteria_After }}</td><td>{{ row.Change }}</td><td>{{ row.Reason }}</td></tr>{% endfor %}</tbody></table></div>
           {% if lit.applied.changed_total > lit.applied.changed|length %}<p class="note">Showing {{ lit.applied.changed|length }} rows; download the CSV for all.</p>{% endif %}
         </details>
@@ -224,7 +224,7 @@
       <p class="statement" id="stale-results"><strong>Not updated here:</strong> changes over time, cross-source collection periods, and the connected findings still use the original dates and places; only the date and distance screening above was recomputed. To update everything, run the publication review before the analysis.</p>
     {% endif %}
     <details><summary>Geographic precision before and after</summary>
-      <div class="scroll"><table><thead><tr><th>Geographic precision</th><th>Samples before</th><th>Samples after</th></tr></thead>
+      <div class="scroll" role="region" aria-label="Table: geographic precision before and after" tabindex="0"><table><thead><tr><th>Geographic precision</th><th>Samples before</th><th>Samples after</th></tr></thead>
         <tbody>{% for label in lit.applied.precision %}<tr><td>{{ label }}</td><td>{{ lit.applied.before.get(label, 0) }}</td><td>{{ lit.applied.after.get(label, 0) }}</td></tr>{% endfor %}</tbody></table></div>
     </details>
     {% if lit.applied.log %}
@@ -240,7 +240,7 @@
     {% if lit.pre_analysis and lit.gaps %}
       <h4>Metadata that could be improved</h4>
       <p>{{ lit.gaps|length }} of {{ lit.gap_total }} samples have missing or broad collection details. Your original files and values are kept unchanged.</p>
-      <div class="scroll"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>What could be improved</th></tr></thead>
+      <div class="scroll" role="region" aria-label="Table: metadata that could be improved" tabindex="0"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>What could be improved</th></tr></thead>
         <tbody>{% for row in lit.gaps %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Sample_Source }}</td><td>{{ row.Location or '—' }}</td><td>{{ row.Collection_Date or '—' }}</td><td>{{ row.Gaps|join('; ') }}</td></tr>{% endfor %}</tbody></table></div>
     {% endif %}
     {% if lit.dataset_identifiers %}<p class="help">Identifiers entered for the whole dataset: {% for kind, value in lit.dataset_identifiers %}{{ kind }} {{ value }}{% if not loop.last %}, {% endif %}{% endfor %} (used as study-level links).</p>{% endif %}
@@ -270,7 +270,7 @@
       {% if lit.publications %}
         <details>
           <summary>All sample–publication links ({{ lit.publications|length }})</summary>
-          <div class="scroll"><table>
+          <div class="scroll" role="region" aria-label="Table: all sample–publication links" tabindex="0"><table>
             <thead><tr><th>Sample</th><th>Article</th><th>Relationship</th><th>Usable as evidence?</th><th>Verification</th><th>Text</th><th>Notes</th></tr></thead>
             <tbody>{% for row in lit.publications %}<tr>
               <td>{{ row.sample }}</td>

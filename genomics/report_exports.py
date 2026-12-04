@@ -21,12 +21,16 @@ directly from the result.
   not, methods, limitations, and the main figures, drawn page by page with
   matplotlib (no new dependency). It describes prototype screening results
   and makes no outbreak, transmission, or lineage claim.
+- ``surveillance_overview.pdf``: the compact stakeholder overview (`overview_pdf`):
+  the overview's provenance block, cards, summary, composition, and its figures.
+  One implementation for one-off runs and saved studies; it is built from the
+  overview object alone, so it states exactly what the page states.
 """
 
 import json
 import math
 import textwrap
-from datetime import date
+from datetime import datetime, timezone
 from io import BytesIO
 
 import matplotlib
@@ -41,21 +45,27 @@ from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
 
 from genomics.result_availability import analysis_availability, distinct_findings  # noqa: E402
 from genomics.spreadsheet_safety import escape_text  # noqa: E402
+from genomics.surveillance_overview import nextstrain_text  # noqa: E402
 from openpyxl.cell import WriteOnlyCell  # noqa: E402
 from openpyxl.styles import Font  # noqa: E402
 
-from genomics.surveillance_overview import FIGURE_NAME as OVERVIEW_FIGURE, export_summary  # noqa: E402
+from genomics.surveillance_overview import (FIGURE_NAME as OVERVIEW_FIGURE, empty_scope,  # noqa: E402
+                                            export_summary, overview_charts, overview_figure, provenance_lines,
+                                            terms_of)
 
 XLSX_NAME = "analysis_results.xlsx"
 PDF_NAME = "analysis_report.pdf"
+OVERVIEW_PDF_NAME = "surveillance_overview.pdf"  # the compact stakeholder overview (overview_pdf)
 SUMMARY_NAME = "analysis_summary.json"
 MIMETYPES = {XLSX_NAME: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-             PDF_NAME: "application/pdf"}
+             PDF_NAME: "application/pdf", OVERVIEW_PDF_NAME: "application/pdf"}
 EXCEL_ROW_LIMIT = 1_048_575  # one header row plus this many data rows
 # Detail tables longer than this stay CSV-only (listed on the Summary sheet), which keeps the
 # workbook quick to build on a small server; the CSV downloads always hold every row.
 WORKBOOK_TABLE_ROWS = 10_000
 MAX_FIGURE_PIXELS = 1200  # figures wider or taller are downscaled for the PDF only (PdfPages keeps images until it closes)
+OVERVIEW_FIGURE_PIXELS = 2000  # the compact overview has few pages, so its figures stay sharper
+RUNNING_TITLE_CHARACTERS = 70  # a longer title is shortened in the page header and printed in full in the text
 SHEETS = [
     ("Surveillance overview", "surveillance_overview.csv"),
     ("Readiness", "analysis_readiness.csv"),
@@ -154,6 +164,12 @@ def report_summary(result, findings):
     }
 
 
+def created_text():
+    """When a file was built, in UTC with the clock time (never the server's local date)."""
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
 def summary_json(result, findings):
     return json.dumps(report_summary(result, findings), default=plain, indent=1).encode("utf-8")
 
@@ -210,13 +226,14 @@ def build_workbook(tables, summary_values):
         summary.append([cell])
 
     heading("Genomic surveillance analysis results")
-    summary.append([f"Created {date.today().isoformat()} by the integrated genomic surveillance application."])
+    summary.append([f"Created {created_text()} by the integrated genomic surveillance application."])
     summary.append([DISCLAIMER])
     summary.append([])
     overview = summary_values.get("surveillance")
     if overview:
         heading("Surveillance overview (as on the results page)")
-        summary.append([escape_text(f"{overview['source_label']}; scope: {overview['scope']}")])
+        for label, value in provenance_lines(overview):  # the same block as the page, the CSV and the PDF
+            summary.append([escape_text(f"{label}: {value}")])
         summary.append([escape_text(overview["summary"])])
         summary.append(["Values, numerators, denominators, and sources: sheet 'Surveillance overview'."])
         summary.append([])
@@ -278,7 +295,8 @@ def page_frame(figure, title, number):
 
     figure.patches.append(plt.Rectangle((0, 0.985), 1, 0.015, transform=figure.transFigure, color=ACCENT,
                                         figure=figure))
-    figure.text(0.07, 0.955, title, fontsize=13, fontweight="bold", color=HEADING)
+    figure.text(0.07, 0.955, textwrap.shorten(str(title), RUNNING_TITLE_CHARACTERS, placeholder="…"), fontsize=13,
+                fontweight="bold", color=HEADING)
     figure.text(0.07, 0.03, "Integrated Genomic Surveillance · prototype screening output; see limitations.",
                 fontsize=7, color=MUTED)
     figure.text(0.93, 0.03, f"Page {number}", fontsize=7, color=MUTED, ha="right")
@@ -399,34 +417,100 @@ def report_figure_names(figures, summary):
 
 
 def overview_section(page, overview):
-    """The surveillance overview at the start of the report, from the stored overview object."""
+    """The surveillance overview at the start of the report, from the stored overview object.
+
+    Every key added after the first version is read with a default, so an overview saved earlier still prints.
+    """
 
     if not overview:
         return
     page.heading("Surveillance overview")
-    header = [overview["source_label"]]
-    if overview.get("snapshot"):
-        header.append(f"register snapshot {overview['snapshot']}")
-    header.append(f"analysis run {overview['analysis_time']}")
-    page.write(" · ".join(header), size=8.5)
-    page.write("Scope: " + overview["scope"], size=8.5)
+    for label, value in provenance_lines(overview):  # the one provenance block every export prints
+        page.write(f"{label}: {value}", size=8.5, gap=0.001)
+    page.y -= 0.006
     for card in overview.get("metrics") or []:
         page.write(f"{card['label']}: {card['display']}" + (f" ({card['detail']})" if card.get("detail") else "")
                    + (f" — {card['reason']}" if card.get("reason") else ""), indent=0.02, size=9)
     page.write(overview["summary"], size=9, gap=0.006)
+    if (overview.get("pooled") or {}).get("link_blocked"):  # a saved study: why no pooled linked count is given
+        page.write(overview["pooled"]["link_note"], size=8.5)
     genotype = overview.get("genotype")
     if genotype and genotype.get("available"):
+        declaring = " declaring this scheme" if genotype.get("among_declaring") else ""
         page.write(f"Genotype composition ({genotype['scheme']}, {genotype['version']}; denominator "
-                   f"{genotype['denominator']} accepted representative genomes, unassigned included):", size=8.5)
+                   f"{genotype['denominator']} accepted {terms_of(overview)['noun']}s{declaring}, unassigned included):",
+                   size=8.5)
         for row in genotype["rows"]:
             page.write(f"{row['genotype']}: {row['display']}", indent=0.03, size=8.5)
-    elif genotype:
+        coverage = genotype.get("coverage") or {}
+        if coverage:
+            page.write(f"Typing coverage: {coverage['display']} ({coverage['detail']})", indent=0.03, size=8.5)
+    elif genotype and not empty_scope(overview):  # an empty scope is stated once, in the summary above
         page.write("Genotype composition: not available. " + genotype["reason"], size=8.5)
+    contexts = overview.get("typing_contexts") or []
+    if len(contexts) > 1:
+        page.write("Each typing scheme and version on its own denominator (never combined):", size=8.5)
+        for context in contexts:
+            shares = "; ".join(f"{row['genotype']} {row['display']}" for row in context.get("rows", []))
+            page.write(f"{context['scheme']} ({context['version']}), n = {context['denominator']}: "
+                       + (shares + f"; typing coverage {context['coverage']['display']} ({context['coverage']['detail']})"
+                          if context.get("available") else context.get("reason", "")), indent=0.03, size=8.5)
+    for text in [(overview.get("typing_summary") or {}).get("text"),
+                 (overview.get("typing_outside_composition") or {}).get("text")]:
+        if text:
+            page.write(text, size=8.5)
     for gap in overview.get("gaps") or []:
-        page.write(f"Missing: {gap['missing']} (adds {gap['unlocks']}).", indent=0.02, size=8)
-    link = overview.get("nextstrain") or {}
-    page.write(("Nextstrain: " + link["url"]) if link.get("configured") else link.get("text", ""), size=8)
+        # As on the page ("missing — adds ..."): no outer bracket, so the texts' own brackets are never nested.
+        page.write(f"Missing: {gap['missing']} — adds {gap['unlocks']}.", indent=0.02, size=8)
+    page.write(nextstrain_text(overview.get("nextstrain")), size=8)
     page.y -= 0.01
+
+
+def image_page(pdf, images, title, number, pixels=MAX_FIGURE_PIXELS):
+    """One PDF page holding one or two PNG images (bytes), each as large as the page allows."""
+
+    opened = []
+    for content in images:
+        with Image.open(BytesIO(content)) as picture:
+            picture = picture.convert("RGB")
+            picture.thumbnail((pixels, pixels))
+            opened.append(np.asarray(picture))
+    wide = len(opened) == 1 and opened[0].shape[1] / opened[0].shape[0] >= 1.3
+    canvas = plt.figure(figsize=(PAGE[1], PAGE[0]) if wide else PAGE)
+    page_frame(canvas, title, number)
+    slot = 0.86 / len(opened)
+    for index, image in enumerate(opened):
+        axis = canvas.add_axes([0.05, 0.93 - slot * (index + 1) + 0.01, 0.9, slot - 0.02])
+        axis.imshow(image, interpolation="none")
+        axis.axis("off")
+    pdf.savefig(canvas)
+    plt.close(canvas)
+
+
+def overview_pdf(overview, figure_png=None, title=None):
+    """The compact stakeholder overview as PDF bytes: the text section, the overview figure, its two charts.
+
+    One implementation for one-off runs and saved studies. `figure_png` is the stored overview figure when
+    there is one; otherwise it is drawn here from the same object. `title` names the study and revision.
+    """
+
+    title = title or "Surveillance overview"
+    buffer = BytesIO()
+    with PdfPages(buffer) as pdf:
+        page = Page(pdf, title)
+        page.write(title, size=12, bold=True)
+        page.write(f"Compact stakeholder overview. File built {created_text()} by the integrated genomic "
+                   "surveillance application.", size=8)
+        page.write(DISCLAIMER, size=8.5, gap=0.012)
+        overview_section(page, overview)
+        page.finish()
+        image_page(pdf, [figure_png or overview_figure(overview)], "Surveillance overview", page.number + 1,
+                   OVERVIEW_FIGURE_PIXELS)
+        charts = [draw() for _, _, _, draw in overview_charts(overview)]
+        if charts:
+            image_page(pdf, charts, "Surveillance overview: outcomes and composition over time", page.number + 2,
+                       OVERVIEW_FIGURE_PIXELS)
+    return buffer.getvalue()
 
 
 LONGITUDINAL_REPORT_ROWS = 10
@@ -487,10 +571,9 @@ def build_pdf_report(tables, figures, summary):
             page.write(f"{availability['title']} · {availability['status']}", size=12, bold=True, gap=0.004)
             if availability.get("dataset"):
                 page.write("Dataset: " + ", ".join(availability["dataset"]), size=8.5)
-            page.write(f"Integrated Genomic Surveillance. Created {date.today().isoformat()}.",
-                       size=8)
+            page.write(f"Integrated Genomic Surveillance. Created {created_text()}.", size=8)
         else:
-            page.write(f"Created {date.today().isoformat()}.", size=8)
+            page.write(f"Created {created_text()}.", size=8)
         page.write(DISCLAIMER, size=8.5, gap=0.012)
         overview_section(page, summary.get("surveillance"))
         if availability:
@@ -573,12 +656,15 @@ def build_pdf_report(tables, figures, summary):
         page.y -= 0.01
         page.write("Full tables are not printed here: every table is in the CSV downloads, and the key tables are "
                    "also in analysis_results.xlsx (very long detail tables are CSV only).", size=8)
+        names = [name for name in report_figure_names(figures, summary) if figures.get(name) is not None]
+        left_out = names[MAX_REPORT_FIGURES:]
+        if left_out:  # the cap is stated, with the figures it leaves out (they are PNG downloads)
+            page.write(f"Figures: the first {MAX_REPORT_FIGURES} of {len(names)} main figures follow. Not printed "
+                       "here (available as PNG downloads): "
+                       + "; ".join(figures[name]["title"] for name in left_out) + ".", size=8)
         page.finish()
-        shown = 0
-        for name in report_figure_names(figures, summary):
-            figure = figures.get(name)
-            if figure is None or shown >= MAX_REPORT_FIGURES:
-                continue
+        for name in names[:MAX_REPORT_FIGURES]:
+            figure = figures[name]
             with Image.open(BytesIO(figure["png"])) as picture:
                 picture = picture.convert("RGB")
                 picture.thumbnail((MAX_FIGURE_PIXELS, MAX_FIGURE_PIXELS))  # 8-bit, at most MAX_FIGURE_PIXELS
@@ -600,23 +686,32 @@ def build_pdf_report(tables, figures, summary):
             pdf.savefig(canvas)
             plt.close(canvas)
             del image
-            shown += 1
     return buffer.getvalue()
 
 
 def build_report(name, tables, figures, summary):
-    """(bytes, notes) for XLSX_NAME or PDF_NAME."""
+    """(bytes, notes) for XLSX_NAME, PDF_NAME or OVERVIEW_PDF_NAME."""
 
     if name == XLSX_NAME:
         return build_workbook(tables, summary)
+    if name == OVERVIEW_PDF_NAME:
+        overview = summary.get("surveillance")
+        if not overview:
+            raise ValueError("This analysis has no surveillance overview to export.")
+        stored = figures.get(OVERVIEW_FIGURE) or {}
+        return overview_pdf(overview, stored.get("png")), []
     return build_pdf_report(tables, figures, summary), []
 
 
 def build_from_stored(name, read):
-    """Build XLSX_NAME or PDF_NAME from stored downloads; `read(filename)` returns bytes or None."""
+    """Build a report file from stored downloads; `read(filename)` returns bytes or None."""
 
     summary = json.loads(read(SUMMARY_NAME).decode("utf-8"))
-    figures = stored_figures(read, summary) if name == PDF_NAME else {}
+    figures = {}
+    if name == PDF_NAME:
+        figures = stored_figures(read, summary)
+    elif name == OVERVIEW_PDF_NAME and read(f"{OVERVIEW_FIGURE}.png") is not None:
+        figures = {OVERVIEW_FIGURE: {"png": read(f"{OVERVIEW_FIGURE}.png")}}
     return build_report(name, StoredTables(read), figures, summary)
 
 

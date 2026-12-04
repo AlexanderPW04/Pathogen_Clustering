@@ -1,157 +1,356 @@
-# Surveillance overview and the optional sample register (2026-12-02)
+# Surveillance overview and the optional sample register (updated 2026-12-03)
 
-Branch `feat/surveillance-overview` (from `graph_update`, 6b421d0). The surveillance overview is at the top of the
-existing Overview section of the results page. The detailed analyses follow underneath, unchanged. The overview
-uses one result object (`genomics/surveillance_overview.py`), and the page, the summary text, the charts, the
-overview CSV, the overview figure, the PDF report, the workbook, and `analysis_summary.json` all read it. No
-existing calculation, threshold, reference check, or validation changed.
+Branch `feat/surveillance-continuity`. The first version of the overview and of saved studies is commit `108a410`
+(December 2). The changes described here as current (register mapping, typing contexts, filters, per-study
+settings, scientific-file corrections, the new page order, the five review fix rounds of December 3, and a closing correction of two findings) are in
+the working tree of that branch and are **not committed**. Nothing was pushed, merged, or deployed by this work.
 
-## What the results page shows now
+The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
+result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview
+CSV, figure and PDF, the full PDF report, the workbook, and `analysis_summary.json`. No scientific calculation,
+threshold, reference check, or validation rule of the detailed analyses was changed by the overview.
 
-1. **Header.**
-   - Data source: "Uploaded snapshot", or "Synthetic example (simulated data)" with a "Simulated records"
-     label, only when a bundled example was run.
-   - Reporting scope.
-   - Register snapshot date, kept separate from the analysis run time (UTC).
-   - Actions: "Overview (CSV)", "Overview figure (PNG)", "Copy summary", and the existing "Download results".
-2. **Surveillance overview** (only with a register). Four cards and one plain-language summary:
-   - specimens received (or registered);
-   - specimens sequenced;
-   - usable representative genomes;
-   - genome recovery.
-3. **Supporting graphs** (only when the register supports them). Three compact panels:
-   - sequencing outcomes by week received (or collected);
-   - genotype composition with counts, percentages, and the denominator;
-   - genotype composition by week of collection.
-4. **Data gaps and checks.** "What would complete this overview" names what is missing and what each addition
-   unlocks. "Register checks and links" shows:
-   - warnings;
-   - how many representative IDs match sequences analyzed in this run;
-   - the unmatched IDs;
-   - analyzed sequences that are not in the register.
-5. **Nextstrain link.** The collaborator's dataset, when one is configured, or "not configured".
-6. **Records analyzed in this run.** The existing counts, unchanged. Without a register they stay the primary
-   row, and no laboratory metric is shown. Main findings, limitations, and the other sections follow as before.
+What is available with which inputs, and what the page says when an input is missing:
+`docs/SURVEILLANCE_CAPABILITIES.md`. Saved studies: `docs/PERSISTENT_STUDIES.md`.
+
+## The results page, top to bottom
+
+The same page serves a one-off upload and a saved study.
+
+1. **Header.** Data source ("Uploaded snapshot", "Retained study data", or a synthetic label), scope, register
+   snapshot date, analysis time (UTC), and the number of input files with a link to their list. File names are
+   not listed above the overview. A saved study shows its own header instead (study name, revision, newest import,
+   source systems, one freshness sentence, study actions).
+2. **Primary numbers.** With a register: four cards (received or registered, sequenced, usable representative
+   genomes, genome recovery), each with its numerator and denominator. Without a register: the run's own counts,
+   labeled as analysis counts.
+3. **Two overview panels** side by side on wide screens: sequencing outcomes, and genotype composition.
+4. **One time panel:** genotype composition by collection week (by month when the span is longer than 26 weeks).
+   Below 1500 px it spans the full width under the two panels; from 1500 px the three panels stand in one row
+   when the time series has at most twelve weeks or months, and the time chart is never wider than its column.
+   Above 900 px chart images are capped in height and each panel keeps its own height; a series of more than
+   twelve weeks or months takes the full row with its chart uncapped, so it uses the whole row (the panels above
+   it then stack, and their charts keep the cap). Likewise, when the "Sequencing outcomes" chart has more than
+   twelve weeks or months, the panels stack and that chart uses the whole row uncapped.
+5. **Main findings:** three, with "More findings (N)" for the rest. Limitations sit beside them on wide screens.
+6. **Detailed analyses:** variation, mutation trends, related samples, cross-source comparison, sequencing
+   evidence and QC, advanced sections. On a saved study whose overview is newer than its detailed analysis, each
+   detailed section says which revision it describes.
+7. **Data and methods** (last): reports and downloads, input files (or a study's "Inputs used"), the provenance
+   block with the declared context, register checks with the column mapping and unused columns, count
+   definitions, how the sources were connected, methods, limitations, and run details.
+
+Printing: disclosures print open (on the results page and on a retained report page), long tables print their
+first rows with repeated headings, bulk detail prints one line saying where it is, and the summary sentence is not
+printed (the printed cards say the same; it stays on screen and "Copy summary" still works). Chart images print at
+most about 3 in (7.6 cm) tall. No page break is forced before a section; panels and sections may continue on the
+next page between their blocks, a heading stays with its first block, and a chart stays with its title and the
+start of its caption. In the checked pages the overview (header, cards, three panels, Nextstrain line) ended on
+page 2 on Letter and A4, and no page except the last was more than about one third blank (highest measured: 32%).
+The header navigation of the saved-study pages does not print. Print was checked only in headless Chrome.
 
 ## Input: the surveillance sample register (optional)
 
-Upload it with the other files: through Auto-detect, or the "Surveillance sample register (optional)" field under
-"More optional files". It is recognized by its headers: `Specimen_ID`, `Sample_Kind`, and `Sequenced` or
-`Genome_QC_Status`. Pooled metadata that only has a `Specimen_ID` column is therefore never taken for a register.
-CSV, TSV, and XLSX are read with the app's existing table reader. Every value is read as text, so leading zeros
-are kept. Headers are matched ignoring case, spaces, and underscores.
+One row per biological specimen (not per library, run, or mutation row). CSV, TSV, or XLSX, read with the app's
+existing table reader. A gzip-compressed file is decompressed first. The 60 MB decompression limit is one
+budget for the whole upload, not a per-file limit: in the one-off route the files of one upload, compressed or
+not, are counted in the order they arrive, and a gzip file is refused when its decompressed content would go past
+what is left of 60 MB (a saved-study batch counts only its gzip files and its refusal says to split the batch:
+see `docs/PERSISTENT_STUDIES.md`). Every value is read as text, so leading zeros
+are kept. The register never replaces the FASTA, metadata, pooled-variant, or reference inputs, and it is never
+sent through the individual FASTA-metadata validator.
 
 | Column | Required | Values and meaning | Unlocks |
 |---|---|---|---|
-| Specimen_ID | yes | One biological specimen per row (not a library, run, or mutation row). Trimmed; otherwise exact. | Every count |
+| Specimen_ID | yes | One biological specimen per row. Trimmed; otherwise exact. | Every count |
 | Sample_Kind | yes | `individual` or `pooled`; always counted apart | Every count |
-| Representative_Sequence_ID | no | The exact FASTA record ID chosen to represent an individual specimen. One per cell; one specimen per ID. | Usable genomes, linkage to this run |
-| Collection_Date | no | YYYY-MM-DD | Genotype composition over time |
+| Representative_Sequence_ID | no | The exact sequence record ID chosen to represent an individual specimen. One per cell; one specimen per ID. | Usable genomes, linkage to the analysis |
+| Collection_Date | no | YYYY-MM-DD | Composition over time, date filter |
 | Received_Date | no | YYYY-MM-DD; evidence of receipt | "Specimens received" (otherwise "registered") |
-| Location_Name | no | Site label (never turned into coordinates) | Kept in the register |
+| Location_Name | no | Site label (never turned into coordinates) | Site filter |
 | Sequenced | no | `yes`, `no`, `unknown` (blank = unknown) | Specimens sequenced; recovery denominator |
-| Genome_QC_Status | no | `pass`, `fail`, `pending`, `unknown` (blank = unknown); pass/fail need Sequenced = yes | Usable genomes; genome recovery |
+| Genome_QC_Status | no | `pass`, `fail`, `pending`, `unknown` (blank = unknown); pass/fail need Sequenced = yes | Usable genomes; recovery |
 | Genome_QC_Rule | recommended | The laboratory's acceptance rule or version | States the basis of "usable" |
 | Genotype | no | Sample-level label from a documented typing source; blank = unassigned | Genotype composition |
 | Typing_Scheme | with Genotype | The typing scheme; schemes are never merged | Genotype composition |
-| Typing_Version | recommended | Version of the scheme or tool | Genotype composition (one scheme and version at a time) |
+| Typing_Version | recommended | Version of the scheme or tool | Typing context |
 | Snapshot_Date | recommended | YYYY-MM-DD when the statuses were assessed | Header and exports |
 
-- **Blank template:** `examples/surveillance/surveillance_register_template.csv`. It is written from the parser's
-  column list, and a test checks that they match. Download it from the upload page or
-  `/examples/surveillance_register_template.csv`.
-- **Synthetic worked example:** `examples/surveillance/synthetic_surveillance_register.csv`.
-  - It has 8 individual and 2 pooled invented specimens, linked to the bundled synthetic sequences IND_A–IND_D.
-  - The two failed specimens name sequences that are not uploaded.
-  - "Try an example › Surveillance overview" runs it with the integrated example files through the normal
-    review.
-- **Contract fixture:** the input contract's own example is in `tests/fixtures/surveillance_contract_register.csv`
-  for the tests.
+- **Blank template:** `examples/surveillance/surveillance_register_template.csv`, generated from the parser's
+  column list (a test keeps the checked-in copy equal). Download it from the upload page or
+  `/examples/surveillance_register_template.csv`. The upload page's column list is built from the same schema.
+- **Synthetic worked example:** `examples/surveillance/synthetic_surveillance_register.csv` (8 individual and 2
+  pooled invented specimens). "Try an example > Surveillance overview" runs it with the integrated example files
+  through the normal review. All example data are synthetic.
+
+### Recognition, aliases, and column mapping
+
+- **Header matching.** First the exact name (case, spaces, underscores, and hyphens ignored), then a short list of
+  documented aliases, then the user's choice. Aliases rename a column; they never translate its values. Examples:
+  `Specimen`, `Specimen Number`, `Specimen No` → Specimen_ID; `Date Collected` → Collection_Date; `Date Received`,
+  `Receipt Date` → Received_Date; `Site`, `Location`, `Collection Site` → Location_Name; `Genome QC` →
+  Genome_QC_Status; `Genotyping Scheme` → Typing_Scheme; `Status Date` → Snapshot_Date. The full list is
+  `ALIASES` in `genomics/surveillance_register.py`, and the upload page shows it under "Register columns".
+  Headers such as `Type`, `Status`, or `Lab No` are never guessed.
+- **Automatic recognition (one-off upload).** A table is a register when it has Specimen_ID and Sample_Kind (by
+  name or alias) and an outcome column (Sequenced or Genome_QC_Status). An early-stage register without outcome
+  columns is recognized by Specimen_ID and Sample_Kind alone, but only when no other role fits the table. Pooled
+  metadata with only a Specimen_ID column is never taken for a register.
+- **Declared register.** A file put in the register field, or given the role "Surveillance sample register" in
+  the review, is a register whatever its headers.
+- **Mapping in the one-off review.** For a register, "Columns used from <file>" shows one select per field (the
+  current column preselected, and "(not used)"), and lists the unused columns. Two headers for one field (also an
+  exact duplicate header), or one column chosen for two fields, must be settled by a choice. A missing required
+  field gives "Choose the column for Specimen_ID." and blocks Run. Choices survive "Update review" and Run, and can
+  be saved in a mapping profile.
+- **Mapping in a saved study.** See `docs/PERSISTENT_STUDIES.md`: the batch preview has the same selects and an
+  "Apply mapping" button; the command line uses `--map FIELD=HEADER`. Without the register field (or
+  `--role register=FILE`), a study batch recognizes a register only by the standard `Specimen_ID` and
+  `Sample_Kind` headers; aliases alone are not enough there.
+- **Record of the mapping.** The mapping, the unused columns, and the original headers are kept in
+  `analysis_summary.json`, in the provenance rows of the overview CSV, on the page (Data and methods), and in
+  `import_provenance.csv` when that file exists (runs with pooled data).
+- **Dates.** A spreadsheet date cell arriving as `YYYY-MM-DD 00:00:00` is read as that date (with a note); any
+  other time of day is refused.
 
 ### Validation (in the review step, before anything runs)
 
-**Refused, with row numbers:**
-- missing required columns;
-- a blank Specimen_ID;
-- a value outside the allowed list;
-- pass or fail without Sequenced = yes;
-- a date that is not YYYY-MM-DD;
-- two sequence IDs in one cell;
-- one sequence ID for two specimens;
-- a Genotype without a Typing_Scheme;
-- the same Specimen_ID twice with different values.
+Refused, with row numbers: missing required columns; a blank Specimen_ID; a value outside the allowed list; pass or
+fail without Sequenced = yes; a date that is not YYYY-MM-DD; two sequence IDs in one cell; one sequence ID for two
+specimens; a Genotype without a Typing_Scheme; the same Specimen_ID twice with different values.
 
-**Warned:**
-- an exact repeat of a row (counted once);
-- a year-only or year-month date (kept, but left out of charts by date);
-- ignored extra columns;
-- representative IDs in pooled rows (ignored);
-- genotype labels in pooled rows (not counted);
-- several snapshot dates.
+Warned: an exact repeat of a row (counted once); a year-only or year-month date (kept, but left out of charts by
+date); ignored extra columns; representative IDs in pooled rows (ignored); genotype labels in pooled rows (not
+counted in the composition); several snapshot dates.
 
-An invalid register disables "Run analysis" and names only the register; the scientific files are not changed.
-A register on its own cannot be run: it is used together with sequences or pooled variant files.
+An invalid register disables Run and names only the register; the scientific files are not changed. A register
+uploaded alone in the one-off route gives one message with the next step. When saved studies are switched on, it
+names both ways (add sequences or pooled variant files, or keep the records in a saved study) and the review shows
+the note on saved studies. When they are switched off, it reads "The surveillance sample register is used together
+with individual sequences or pooled variant files; add those files, or the register alone cannot be analyzed.",
+the analysis-plan row reads "Needs individual sequences or pooled variant files", and saved studies are not
+mentioned.
 
-## How each number is calculated (one cohort: individual specimens in the uploaded register)
+## How each number is calculated
 
-| Number | Numerator / rule | When it is not shown |
+The cohort is the individual specimens in the selected scope. Pooled specimens are always counted apart.
+
+| Number | Rule | When it is not shown, or is qualified |
 |---|---|---|
-| Specimens received | Rows with a Received_Date | No receipt dates: the card reads "Specimens registered" (all rows). Some missing: the count with dates and how many lack one. |
-| Specimens sequenced | Sequenced = yes | Unknown status is listed apart, never as "no" |
-| Usable representative genomes | Sequenced = yes, QC = pass, and a Representative_Sequence_ID | A pass without a representative is not counted (and is listed) |
-| Genome recovery | Usable genomes ÷ sequenced, × 100 | Unavailable, with the reason, when: nothing is sequenced (the denominator would be 0); any sequenced specimen has pending or unknown QC (a labeled "known outcomes only" subset is shown with its own numerator and denominator); or a pass has no representative |
-| Genotype share | Eligible genomes with that label ÷ all eligible genomes, unassigned included | Unavailable when there are no usable genomes, no labels, or more than one typing scheme or version |
-| Typing coverage | Assigned ÷ eligible | As for genotype share |
-| Composition over time | The same eligible genomes by Monday-starting collection week | Undated genomes stay in the totals and are counted as left out |
-| Outcomes by week | Specimens by received week (collection week when no receipt dates), with sequenced and usable counts | Labeled as a cohort view, not the week sequencing happened (the register has no sequencing date) |
+| Specimens received | Rows with a Received_Date | No receipt dates: the card reads "Specimens registered" (all rows). Some missing: the count with dates and how many lack one. With the study setting "received by source contract" the card reads "Specimens received (per source contract)". |
+| Specimens sequenced | Sequenced = yes | Unknown status is listed apart, never as "no". Missing is not zero: when the Sequenced column is absent or blank for every specimen, this card, usable genomes, and genome recovery read "Not available" with the reason "the sequencing status was not provided (unknown for all N specimens)"; the Received card's note then reads only "N sequencing status unknown" (no "0 not yet sequenced"). The note under the card says "N failed QC", plus "M QC pass(es) name no representative sequence" when there are any; when the QC outcome was not provided it leaves out "0 failed QC" (for example "6 QC pending or unknown"). |
+| Usable representative genomes | Sequenced = yes, QC = pass, and a Representative_Sequence_ID | A pass without a representative is listed and not counted. When specimens are sequenced but every QC outcome is blank, the card reads "Not available" with "the genome-QC outcome was not provided …". In both cases (sequencing status or QC outcome not provided) the genotype composition says "Genotype composition is not shown because <the same reason>." on the page, in the CSV, PDF, and figure, never "No individual specimen has an accepted representative genome"; the typing note says typed specimens are "not in a composition because <the same reason>"; and the CSV rows "Sequenced without a usable genome (QC fail)" and the exclusion row "QC pass without a representative sequence" (and, when the sequencing status was not provided, also "Not yet sequenced" and the status and exclusion rows "Sequenced with QC pending or unknown") read "Not available" with "Not shown because <reason>.". In both cases the "Sequencing outcomes by week received" panel shows only "Not shown because <reason>." (no chart, data table, figure page, or CSV rows of weekly or monthly outcomes); the received total stays on the card. An explicit "no" or "fail" keeps the ordinary wording. | A declared partial-region or segmented study relabels this card (a partial sequence or a segment is not a complete genome), and every overview output then says "representative sequence(s)" where a whole-genome study says "genome(s)" (summary, panels, card notes, CSV row labels, figure, chart captions and data tables, PDF). |
+| Genome recovery | Usable ÷ sequenced, × 100 | Unavailable with the reason when nothing is sequenced (no 0%, infinity, or NaN), when any sequenced specimen has pending or unknown QC (a labeled "known outcomes only" figure is shown with its own numerator and denominator), or when a pass has no representative. Qualified when several QC rules occur in the scope. |
+| Genotype share | Usable genomes of the typing context with that label ÷ all usable genomes of the context, unassigned included. A genome belongs to a context only when its row states that scheme, or when the saved study declares its typing scheme (see "Typing contexts" below). | Unavailable when there are no usable genomes or no labels, or when several typing contexts exist and none is selected. A chosen context that has no genome in the selection is never replaced by another: the page and exports say "No accepted genome in this scope declares the chosen typing context S (v)." and name the contexts that are in the selection. |
+| Typing coverage | Assigned ÷ eligible, in the context | As for genotype share |
+| Composition over time | The same genomes by Monday-starting collection week (by month over 26 weeks) | Undated genomes stay in the totals and are counted as left out |
+| Outcomes by week | Specimens by received week (collection week when no receipt dates), with sequenced and usable counts | Labeled as a receipt- or collection-cohort view. The register has no sequencing-event date, so this is not the week sequencing happened. |
 
-- QC and genotype outcomes are labeled "laboratory-reported", with their rule. The app does not verify them from
-  an identifier.
-- Reference mapping, callable coverage, "retained after QC", or a partial sequence never count as a usable genome.
-- Pooled specimens are counted separately (registered and sequenced). They are linked to the pooled analysis only
-  through a `Specimen_ID` column in the pooled variant files. Library `Sample_ID`s are never used as specimen IDs,
-  and pooled data never produce genotypes.
-- Linking to this run uses exact IDs only: no row order, no similar IDs, and no accession-version
-  normalization.
-- Composition is among sampled genomes, not population prevalence, and the weekly patterns are descriptive (no
-  trend test).
+- **Laboratory-reported outcomes.** QC and genotype outcomes are imported as reported and labeled so, with their
+  rule. A sequence identifier alone does not verify them. The app does not re-check genome quality or typing.
+- **Not usable genomes:** reference mapping, callable coverage, "retained after QC", or a partial sequence.
+- **Typing contexts.** A context is one (Typing_Scheme, Typing_Version) pair on usable genomes. Schemes and
+  versions are never merged. A genome enters a scheme's denominator only when its row states the scheme, or when
+  the saved study declares its typing scheme (study settings). Otherwise it is outside every denominator, also when
+  the register holds only one typing context; no genome is placed in a scheme without a declaration. The page then gives the
+  denominator "among genomes declaring this scheme" (the composition panel's title then reads "Genotypes among N
+  usable genome(s) declaring this scheme"), the line "Typed under any scheme: a of all N accepted genomes; k state
+  no scheme." (also when a declared context conflicts with the rows and genomes are left outside), and says how many
+  genomes are left out and how to include them ("state the typing scheme on those rows, or declare the study's
+  typing scheme in a saved study"). That sentence names saved studies also on a server where they are switched
+  off. The overview CSV labels the count "Accepted genomes that state no typing scheme". A scheme name may
+  contain any character, including "|". The context's key (also the `typing=` value of an address) writes "%" as
+  "%25" and "|" as "%7C" inside the scheme and the version and joins them with one "|", so scheme "A|B" with
+  version "C" (`A%7CB|C`) and scheme "A" with version "B|C" (`A|B%7CC`) are two contexts, each with its own
+  genomes; names without these characters keep their earlier keys. A declared scheme that matches no single scheme and version in the data
+  places those genomes in no denominator, and the page says so. With several contexts the headline composition
+  reads "not combined" until a context is selected (saved studies: the "Typing context" filter); each context
+  shows its own denominator and coverage. Typing reported on specimens that are not usable
+  genomes (for example partial-region typing) and genotype labels on pooled rows are kept, counted in one
+  sentence ("typing outside the composition"), and exported; they never form a second composition.
+- **Pooled specimens** are counted separately (registered and sequenced). When no pooled specimen in scope has a
+  sequencing status, no "0 sequenced" is shown: the page says "N registered; sequencing status not provided", the
+  summary sentence (also in the PDF) "Pooled specimens in the register: N (sequencing status not provided).", and
+  the CSV row "Pooled specimens sequenced" has the Value "Not available" and the Detail "Not shown because the
+  sequencing status was not provided (unknown for all N pooled specimens)."; when at least one pooled specimen has
+  a status, the known count is shown beside the "unknown sequencing status" row. They link to the pooled analysis
+  only through a `Specimen_ID` column in the pooled files. Library `Sample_ID`s are never used as specimen IDs, and
+  pooled frequencies are never turned into genotype proportions. In a saved study, when a specimen ID named by a
+  library of the newest detailed analysis was corrected after the analyzed revision, no linked count is given (not
+  a zero) and the page, CSV, and PDF say once: "Pooled linkage is not shown: a specimen ID was corrected in
+  revision R, after the analyzed revision K. A detailed analysis of revision N links pooled libraries again."
+  (the overview figure leaves out the linked count without this sentence). A correction made by another source
+  system does not hide the links of a library whose own source has its own pooled specimen with that ID (details
+  in `docs/PERSISTENT_STUDIES.md`, "Explicit correction of a specimen ID").
+- **Linkage** to the analysis uses exact IDs only: no row order, no similar IDs, no accession-version
+  normalization. Two different rules apply, on purpose:
+  - *FASTA to sequence metadata* (`validate_inputs.normalize_accession`): both sides are compared without one
+    trailing `.digits` version, so metadata `MN908947` matches FASTA record `MN908947.3`. For the same reason two
+    FASTA records whose IDs differ only in that version (`SEQ.1` and `SEQ.2`) are refused as duplicates, in a
+    one-off upload and in a saved study's batch. The analyzed sequence keeps its FASTA record ID exactly as written.
+  - *Register to analysis*: `Representative_Sequence_ID` (trimmed) is compared with the analyzed FASTA record IDs
+    exactly: letter case and the version count. To link a specimen, copy the FASTA record ID (the header text up to
+    the first space, for example `MN908947.3`) into `Representative_Sequence_ID`, not a metadata accession without
+    its version. A representative ID that matches nothing is listed as not linked.
+  In a saved study, a correction that brings a sequence under a new version (`SEQ.2` correcting `SEQ.1`) replaces
+  the record; the preview names both IDs and says they differ only in the version suffix, and warns that
+  specimens naming `SEQ.1` will be shown as not linked until the register is updated.
+- Composition is among sampled genomes. It is not population prevalence, and the weekly patterns are descriptive
+  (no trend test).
 
-**Input contract check (independent test values):** 8 received, 6 sequenced, 4 usable genomes, recovery 4/6 =
-66.7%, Genotype A 2/4 = 50%, Genotype B 1/4 = 25%, unassigned 1/4 = 25%, typing coverage 3/4 = 75%, and the
-weekly splits (week of Nov 23: A 1/2, B 1/2; week of Nov 30: A 1/2, unassigned 1/2).
+**Independent check values (input contract, synthetic):** Batch A gives 8 received, 6 sequenced, 4 usable,
+recovery 4/6 = 66.7%, genotype A 2/4, B 1/4, unassigned 1/4, typing coverage 3/4. After Batch B: 10 / 8 / 6,
+75%. A second, independent synthetic cohort gives 11 / 7 / 5, recovery 71.4%, composition 60 / 20 / 20%, coverage
+80%. These numbers appear only in test assertions, never in the application code.
 
-## Exports (all from the same object)
+## Filters (saved studies) and what a filtered view leaves out
 
-- `surveillance_overview.csv`: one row per metric, with value, numerator, denominator, percent, detail, source,
-  sample kind, period, data source (including the synthetic label), snapshot date, analysis time, and scope. It
-  also has status counts, genotype rows, weekly rows, pooled rows, and the run's own counts.
-- `surveillance_overview.png`: a one-page stakeholder figure (header, cards, summary, composition). It is the
-  first figure in the PDF report.
-- PDF report: a "Surveillance overview" section first. Workbook: a "Surveillance overview" sheet, and the summary
-  text on the Summary sheet. `analysis_summary.json` has a `surveillance` section.
-- The overview CSV and figure are made only when a register was uploaded; runs without one keep their previous
-  downloads.
+A one-off run always shows the whole uploaded register and says "Whole register (no filter)". A saved study's
+overview has a filter form under its header: collection dates (from, to), and, when the revision has a choice, one
+site, one source system, and one typing context. The address also accepts repeated `site` and `source`
+parameters; the form offers one of each. A value that is not a real date or not present in the revision is ignored
+and the page says so; a reversed date range drops both dates.
+
+- The date filter is on Collection_Date. A partial date counts as inside when its whole month or year lies in the
+  range; otherwise it is left out as "undecidable".
+- Each left-out specimen is counted once, under the first filter that excludes it (source, then site, then date):
+  other source, other site, outside the dates, no collection date, partial date undecidable. The page shows these
+  counts and the whole-revision totals beside the filtered ones.
+- Pooled rows follow the same filters. The typing context chooses a cohort; it is not a row filter. A chosen
+  context is named in the scope line ("Reporting scope: whole revision N; typing context S (v)." or "Filtered view:
+  <filters>; typing context S (v)."), in the export note, and in the "Selection" line of the CSV, PDF, and figure.
+- The register snapshot stated in the summary sentence and the CSV `Snapshot_Date` column is that of the source
+  systems that have specimens in the shown scope. With several sources whose snapshots differ, it reads
+  "snapshot per source: SOURCE-A 2026-12-02, SOURCE-B 2027-03-01". A selection with no specimen in view states no
+  snapshot (the CSV `Snapshot_Date` is blank).
+- Chart colors and the chart's category ranking come from the whole revision, so they do not change under a
+  filter.
+- The study header's specimen count stays whole-study, and the detailed sections say they are not filtered.
+
+## Exports
+
+- **One-off run:** `surveillance_overview.csv` (one row per metric with value, numerator, denominator, percent,
+  detail, source, period, data source and synthetic label, and the provenance rows), `surveillance_overview.png`
+  (stakeholder figure), and "Overview (PDF)"
+  (the compact stakeholder PDF, built on demand). The full technical outputs stay separate: the PDF report (with
+  an overview section first), the workbook ("Surveillance overview" sheet), and `analysis_summary.json`.
+- **Saved study:** every committed revision gets one **retained report** of the whole revision (CSV, PNG, PDF),
+  linked as "Retained report of the whole revision N". With a filter, the buttons build a **filtered view** on
+  demand (`surveillance_overview_revision<N>_filtered.csv|png|pdf`), labeled as such; it is never stored. When a
+  setting the overview prints (context, Nextstrain, simulated label) changed after the retained report was made,
+  the buttons build the current view on demand and the page says the retained report predates the change. Likewise
+  when the page uses another detailed analysis than the retained report was made with (for example an earlier
+  revision analyzed, or analyzed again, after the commit): the buttons then build the export from the same
+  overview as the page, and the note beside them reads "The export buttons give the whole revision N, built now
+  with the detailed analysis shown here; the retained report of this revision was made before that analysis and
+  is under History and reports." The retained report itself stays as it was, with its own files under History.
+  For a retained report that holds the overview only, the page decides this by time (an analysis finished after
+  the report was made); an analysis report names its own analysis. A commit made while an analysis
+  is still being saved can give a retained report without that analysis that the buttons still serve; check the
+  exported file's "Analysis run" line against the page (known limit in `docs/SURVEILLANCE_CAPABILITIES.md`).
+- **The overview CSV.** The Value of a count is a plain number without a thousands separator (`2000`; the page
+  and PDF show `2,000`); a rate keeps its displayed text (for example `66.7%`); Numerator, Denominator, and Percent
+  are numbers. A withheld rate (for example pending QC) has no Numerator, Denominator, or Percent; its Detail gives
+  the reason ("Not shown because …") and any labeled known-outcomes figure the card shows. Every overview CSV has
+  "linkage" rows: representative sequence IDs in the register, linked, not linked, and (unfiltered views only)
+  analyzed sequences not in the register. A study CSV lists every representative sequence not linked, every
+  ambiguous pooled library, and every specimen ID used by several sources; the page names the first 50 and adds
+  "… and N more (all are in the overview CSV)". CSV files are UTF-8 without a byte-order mark, like every CSV of
+  the application; some spreadsheet programs (for example Excel on Windows) then show non-ASCII text such as curly
+  quotes or accented site names wrongly unless the file is opened with the UTF-8 import option.
+- **Rate display rule.** Percentages show one decimal. A rate that is not exactly 0 or 100 never shows as "0.0%"
+  or "100.0%": it shows as "<0.1%" or ">99.9%" on cards, composition rows, the summary, PDF, figure, and CSV text.
+  Exact 0 and 100 show as "0.0%" and "100.0%". Numerators and denominators stay exact, and the CSV Percent column
+  keeps its number.
+- **Nothing to export.** An overview with no registered specimens in its scope and no run counts offers no
+  Overview (CSV)/(PNG)/(PDF) buttons and no "Copy summary"; the retained reports of the whole revision stay linked.
+  When an empty overview is exported (for example no specimens in the selection, or pooled specimens only), its
+  CSV, PDF, and figure state the empty state once, as the page does; the CSV composition row carries the
+  overview's note (for example "No specimens match this selection; widen or clear the filter to see the
+  overview.").
+  A saved study with scientific files but no register rows has run counts once a detailed analysis exists, so it
+  still offers the exports.
+- Every export prints one provenance block: study and revision (or uploaded snapshot), scope and selection, source
+  snapshots, newest import, analysis time and the revision it covers, report time, freshness, synthetic status,
+  declared context, and the column mapping. Times are UTC with a clock time. In a saved study the block has one
+  line per source system whose newest register batch read columns under other headers ("Register columns: SOURCE:
+  Field from 'header'; …"); sources read with the standard headers add nothing, and reports frozen earlier keep
+  their text. A study flagged as simulated is labeled "Simulated study records (not real surveillance data)" (the
+  summary sentence opens with it, and the figure title ends "SIMULATED STUDY RECORDS"). For the bundled synthetic
+  example the provenance "Data source" line (page and exports) reads "Synthetic example (simulated records, not
+  real surveillance data)", the summary sentence still begins "Synthetic example (simulated data).", and the figure
+  title ends "SYNTHETIC EXAMPLE". The PDF's "Missing" lines read "Missing: <what> — adds <what it adds>." (no
+  nested brackets).
+- **Download names of simulated records.** Every result file of a bundled synthetic example run and of a saved
+  study labeled as simulated is downloaded as `SIMULATED_<name>`, including the publication-review (enrichment)
+  downloads of such a run and the PNG, SVG, and CSV saved from its interactive charts (when a study is labeled
+  simulated while its page is open, the charts' saved files get the prefix only after the page is loaded again);
+  among the legacy pages, only the organized CSV of the bundled example on `/environmental` and `/wastewater-data`
+  is named so too. The
+  content and the stored names do not change. Uploaded inputs of a study, uploaded files on the legacy pages, and
+  the example files at `/examples/<name>` keep their names. Which files also state it inside:
+  `docs/SURVEILLANCE_CAPABILITIES.md` ("Simulated records in downloads").
+- A retained report that holds the overview only has no "detailed sections use the analysis of revision K"
+  clause in its Scope line. When its linked and analyzed counts come from the detailed analysis of an earlier
+  revision K, its page and its CSV (also the `Analysis_Time` column), PNG, and PDF say "Analysis run: none for
+  revision N; linked and analyzed counts use the detailed analysis of revision K (TIME)" (in the stale-analysis
+  guarded state: "none for revision N; analyzed counts use the detailed analysis of revision K (TIME); pooled
+  linkage is not shown"), and its run-count rows say "in the detailed analysis of revision K" instead of "in this
+  run". The study page's Overview (CSV)/(PNG)/(PDF) buttons serve these files while the page uses the analysis the
+  report was made with (otherwise they build the export on demand, see "Saved study" above, including its timing
+  exception). The study page
+  itself and its on-demand CSV and PDF use the same words for a revision N shown with the analysis of an earlier
+  revision K (for example "uploaded sequence records in the detailed analysis of revision K"); a one-off run and a
+  study whose analysis covers the shown revision keep "in this run". Without any detailed analysis it says "No detailed analysis in this
+  report" and has no run-derived rows. A retained analysis report shows "Analysis run: <time> (covers revision
+  N)". The stored CSV and PDF files of overview-only reports made earlier are not rewritten (those made before the
+  third fix round still carry the Scope clause and an analysis time); their report page is built from the stored
+  overview with the current wording.
+- Charts show the 8 most frequent genotypes of the whole scope, "Other (k categories)", and "Unassigned" (never
+  inside Other). The disclosure under a grouped composition lists "All N categories and Unassigned". The CSV and
+  the object always keep every category.
 
 ## Nextstrain
 
-Set `NEXTSTRAIN_DATASET_URL` on the server to the collaborator's dataset (an https address with a path, for
-example `https://nextstrain.org/groups/<group>/<dataset>`). Without it, or with only the homepage, the page says
-"not configured". Nothing is synchronized.
+The dashboard is a complement to the collaborator's Nextstrain build, not a replacement: it holds the laboratory's
+accounting (received, sequenced, usable, recovery) next to a link to the phylogenetic analysis. Nextstrain has its
+own sharing and frequency views; a build may be a filtered subset and is not the laboratory denominator.
 
-## Filters and updates
-
-The overview shows an unfiltered view of the whole uploaded register (one-off runs) or of the study's current
-revision (persistent studies); no date or site filter was added, so the overview and its exports describe the whole
-scope they state. Ongoing surveillance uses **persistent studies** (docs/PERSISTENT_STUDIES.md): each committed
-batch adds only new or changed records to the retained study, the overview refreshes at once, and the detailed
-analysis states which revision it describes. One-off uploads without a study are still held for about 10 minutes.
-No live feed is implied: updates come from committed batches.
+- **One-off runs:** the server-wide `NEXTSTRAIN_DATASET_URL` (an https address with a path). Without it the page
+  and the exports say "not configured", without naming the setting. An address with a user name or password
+  before the host (`https://user:password@host/…`) is not shown: the page says "the configured link contains a
+  user name or password, so it is not shown". An address longer than 500 characters, with a space, a backslash, or
+  a control character, or one that cannot be read is not shown either ("the configured link cannot be used as an
+  address …, so it is not shown"); it is never shortened. A study's own link follows the same rules: its settings
+  form refuses such an address, and one saved before these rules is not shown ("Study's Nextstrain dataset: the
+  saved link …, so it is not shown. The study owner can replace it on the study's settings page.").
+- **Saved studies:** a per-study connection on the study settings page (owners only): dataset address, build
+  label, build date, source revision, and optionally a supplied list of genome IDs the build includes. With a
+  list, the overview states how many usable genomes of the shown scope are in it, as supplied on that date. The
+  build details are printed wherever the link is printed (page, CSV, PDF, figure). A study never uses the
+  server-wide link.
+- It is a link only. Nothing is sent to or fetched from Nextstrain; nothing is synchronized, and no live feed
+  exists.
 
 ## Limitations
 
-- One representative genome per individual specimen. Several accepted genomes per specimen are not modeled.
-- Genome-QC and genotype outcomes are imported as reported; the app does not re-check genome quality or typing.
-- There is no sequencing-event date, so the outcome chart is a cohort view.
-- No overview filters yet (see above). Persistent studies: docs/PERSISTENT_STUDIES.md.
-- Validated only with synthetic registers; no real laboratory register was available.
-- Not deployed or measured on the hosted server.
+- One representative genome per individual specimen; several accepted genomes per specimen are not modeled.
+- QC and typing outcomes are imported as reported and not re-checked.
+- No sequencing-event date, so the outcome chart is a cohort view.
+- Validated only with synthetic registers (two independently calculated cohorts and the contract's batches); no
+  real laboratory register was available.
+- Not deployed or measured on the hosted service.
+- CSV files carry no byte-order mark; some spreadsheet programs need their UTF-8 import option to show non-ASCII
+  text correctly.
+- Rates that are not exactly 0 or 100 show as "<0.1%" or ">99.9%" at the extremes (see "Rate display rule").
+- On one-off example runs the synthetic-example notice stands above the results title. This was left as it is:
+  moving it below the title needs a nested section and a second copy for pages without a dashboard.
+- The batch form's reference-change select still cuts its long option texts in the closed state at 320 and 360 px
+  and at 200% text size, and the interactive-chart selects of the results pages at 200% and 400% zoom and at 200%
+  text size on a narrow screen (the genome scope, QC outcomes, import mode, and scientific-files selects now have
+  short options).
+- An address saved before the typing context keys were made one-to-one, with the old form of a key for a scheme
+  or version that contains "|" (for example `typing=S|X|v1` instead of `typing=S%7CX|v1`), no longer selects that
+  context; the page ignores the value and says so (see "Typing contexts").
+- Genomes that state no typing scheme are left out of every denominator until a row or the study declares the
+  scheme (see "Typing contexts").

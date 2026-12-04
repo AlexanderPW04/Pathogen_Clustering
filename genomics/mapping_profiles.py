@@ -26,6 +26,7 @@ from datetime import date
 from genomics.collection_dates import DATE_ORDERS
 from genomics.column_detection import ROLE_FIELDS
 from genomics.import_options import OPTION_NAMES, read_file_options
+from genomics.surveillance_register import COLUMNS as REGISTER_COLUMNS, NOT_USED
 
 PROFILE_FORMAT = "genomic-surveillance-mapping-profile"
 PROFILE_VERSION = 1
@@ -35,7 +36,7 @@ GLOBAL_OPTIONS = ["date_order"]
 TOP_LEVEL_KEYS = {"profile_format", "profile_version", "created", "description", "options", "files"}
 FILE_KEYS = {"role", "kind", "format", "layout", "sheet", "fields", "options"}
 PROFILE_ROLES = {"fasta", "metadata", "reference", "snv", "pooled_metadata", "positions", "masked_sites",
-                 "signatures", "annotation"}  # the review page's roles (except "ignore", never saved)
+                 "signatures", "annotation", "register"}  # the review page's roles (except "ignore", never saved)
 MAX_PROFILE_FILES = 20  # the most files one upload may hold
 MAX_TEXT = 200
 
@@ -50,6 +51,9 @@ def build_profile(review, options):
             continue
         fields = {match["field"]: match["column"] for match in entry.get("matches", [])
                   if match["status"] == "matched"}
+        if role == "register":  # a register column left out on purpose stays left out when the profile is reused
+            fields.update({match["field"]: NOT_USED for match in entry.get("matches", [])
+                           if match["status"] == "missing" and match["candidates"]})
         file_options = {key: value for key, value in (entry.get("options") or {}).items() if key in PER_FILE_OPTIONS}
         files.append({
             "role": role,
@@ -164,7 +168,8 @@ def validate_profile(profile):
         fields = item.get("fields") or {}
         if not isinstance(fields, dict) or len(fields) > 60:
             raise ValueError(f"The mapping profile's {where} columns must be a JSON object of at most 60 fields.")
-        allowed = {spec["name"] for spec in ROLE_FIELDS.get(role, [])}
+        # The register's fields are the parser's own column list (genomics.surveillance_register).
+        allowed = set(REGISTER_COLUMNS) if role == "register" else {spec["name"] for spec in ROLE_FIELDS.get(role, [])}
         for field_name, column in fields.items():
             if field_name not in allowed:
                 raise ValueError(f"The mapping profile's {where} maps an unknown field {str(field_name)[:40]!r} for "
@@ -192,7 +197,7 @@ def fits(item, info):
     if item.get("sheet") and info.get("sheets") and item["sheet"] not in info["sheets"]:
         return False, f"the workbook has no worksheet '{item['sheet']}'"
     columns = set(info.get("columns", []))
-    missing = [column for column in item.get("fields", {}).values() if column not in columns]
+    missing = [column for column in item.get("fields", {}).values() if column not in columns and column != NOT_USED]
     if missing:
         return False, "missing column(s) " + ", ".join(f"'{name}'" for name in missing)
     return True, ""

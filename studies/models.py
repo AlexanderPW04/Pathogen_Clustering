@@ -18,10 +18,21 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 ROLES = ("owner", "uploader", "viewer")
 BATCH_STATUSES = ("staged", "committed", "no-op", "rejected", "failed", "discarded")
 RUN_STATUSES = ("running", "succeeded", "failed")
+# What a batch's scientific files are: new data, a record-level correction, or a declared file replacement.
+SCIENTIFIC_MODES = ("add", "correct", "replace")
 
 
 def utc_now():
     return datetime.now(timezone.utc)
+
+
+def stored(value, default):
+    """The value of a column added by a later migration; NULL (a row written before it) reads as `default`.
+
+    Used for the nullable columns of migration 0002: stored(study.context, {}), stored(batch.scientific_mode, "add").
+    """
+
+    return default if value is None else value
 
 
 class Base(DeclarativeBase):
@@ -54,6 +65,10 @@ class Study(Base):
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
     # Incremented at the start of every commit: the row lock serializes commits to one study.
     lock_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Declared scientific context (pathogen, genome scope, QC policy, typing scheme, ...); NULL = not specified.
+    context: Mapped[dict | None] = mapped_column(JSON)
+    # The study's own Nextstrain connection (dataset URL, build label and date, included genome IDs); NULL = none.
+    nextstrain: Mapped[dict | None] = mapped_column(JSON)
     memberships = relationship("Membership", back_populates="study", cascade="all, delete-orphan")
 
 
@@ -94,6 +109,9 @@ class ImportBatch(Base):
     revision_id: Mapped[int | None] = mapped_column(Integer)
     summary: Mapped[dict] = mapped_column(JSON, default=dict)  # counts, preview, problems, conflicts
     message: Mapped[str] = mapped_column(Text, default="")
+    # What the batch's scientific files are (SCIENTIFIC_MODES); NULL = "add" (batches older than migration 0002).
+    scientific_mode: Mapped[str | None] = mapped_column(String(20))
+    correction_note: Mapped[str | None] = mapped_column(Text)  # why: required for "correct" and "replace"
 
 
 class DatasetRevision(Base):
@@ -177,6 +195,9 @@ class AnalysisRun(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     analyzed: Mapped[dict] = mapped_column(JSON, default=dict)  # IDs of sequences and pooled specimens analyzed
     triggered_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # Which files and record versions this run used (studies.assembly), and one checksum over them.
+    input_manifest: Mapped[dict | None] = mapped_column(JSON)
+    inputs_digest: Mapped[str | None] = mapped_column(String(64))
 
 
 class Report(Base):
@@ -211,3 +232,56 @@ class Artifact(Base):
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("import_batches.id"))
     analysis_run_id: Mapped[int | None] = mapped_column(ForeignKey("analysis_runs.id"))
     report_id: Mapped[int | None] = mapped_column(ForeignKey("reports.id"))
+    # Scientific uploads: the records or libraries in the file with a checksum each (studies.inputs.unit_index),
+    # written when the batch is staged. NULL for files committed before migration 0002 (computed when needed).
+    units: Mapped[dict | None] = mapped_column(JSON)
+
+
+class InputSupersession(Base):
+    """A correction decision: from `revision_id` on, one unit of an earlier scientific file is no longer used.
+
+    Rows are only ever added, inside the commit of the batch that decided them, so the inputs of an earlier
+    revision always resolve the same way. unit_key "*" means the whole file.
+    """
+
+    __tablename__ = "input_supersessions"
+    __table_args__ = (UniqueConstraint("superseded_artifact_id", "role", "unit_key", name="uq_input_supersession"),
+                      Index("ix_input_supersessions_study_role", "study_id", "role"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("dataset_revisions.id"))
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batches.id"))
+    role: Mapped[str] = mapped_column(String(40))
+    unit_kind: Mapped[str] = mapped_column(String(30))  # record | library | library_reference | file | reference
+    unit_key: Mapped[str] = mapped_column(String(500))
+    superseded_artifact_id: Mapped[int] = mapped_column(ForeignKey("artifacts.id"))
+    replacement_artifact_id: Mapped[int | None] = mapped_column(ForeignKey("artifacts.id"))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class StudyChange(Base):
+    """History of a study's settings (context, Nextstrain connection, synthetic flag): who changed what, when."""
+
+    __tablename__ = "study_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    kind: Mapped[str] = mapped_column(String(40))
+    before: Mapped[dict | None] = mapped_column(JSON)
+    after: Mapped[dict | None] = mapped_column(JSON)
+
+
+class SourceMapping(Base):
+    """The register column mapping last confirmed for one source system (the proposal for its next batch)."""
+
+    __tablename__ = "source_mappings"
+    __table_args__ = (UniqueConstraint("study_id", "source_namespace", name="uq_source_mapping"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"), index=True)
+    source_namespace: Mapped[str] = mapped_column(String(120))
+    mapping: Mapped[dict | None] = mapped_column(JSON)
+    original_headers: Mapped[list | None] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

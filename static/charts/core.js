@@ -271,8 +271,10 @@ export function button(text, onClick, className = "secondary small") {
 // Plotly layout and drawing
 // ---------------------------------------------------------------------------------------------
 
+// responsive is off on purpose: the library's own window-resize handler removes the height a chart was given
+// (every chart then shrank to its box's minimum height after a resize). draw() below follows the container.
 export const PLOT_CONFIG = {
-  responsive: true, displaylogo: false, scrollZoom: false,
+  responsive: false, displaylogo: false, scrollZoom: false,
   modeBarButtonsToRemove: ["toImage", "lasso2d", "autoScale2d", "hoverCompareCartesian", "hoverClosestCartesian",
                            "toggleSpikelines"],
 };
@@ -318,16 +320,61 @@ export function percentTicks(top) {
   return { tickmode: "array", tickvals: values, ticktext: values.map((value) => `${value}%`) };
 }
 
-/** On a narrow screen the legend goes under the chart in small type and the chart grows to make room. */
+const NARROW_PLOT = 560;  // below this width (CSS pixels) the legend goes under the chart
+
+function isNarrow(plot) {
+  return (plot.clientWidth || window.innerWidth) < NARROW_PLOT;
+}
+
+/**
+ * The layout for the plot's present width. On a narrow screen the legend goes under the chart in small type
+ * and the chart grows to make room. Always a new object that asks for the container's width ("autosize"): the
+ * library writes into the layout it holds (for example the width set by refit below), and the layout a chart
+ * asked for must stay as it was.
+ */
 function fitNarrow(plot, data, layout) {
-  if ((plot.clientWidth || window.innerWidth) >= 560) return layout;
+  if (!isNarrow(plot)) return { ...layout, autosize: true };
   const items = data.filter((trace) => trace.name && trace.showlegend !== false).length;  // legend entries
-  return { ...layout, height: (layout.height || 400) + 20 * items,
+  return { ...layout, autosize: true, height: (layout.height || 400) + 20 * items,
            legend: { orientation: "h", x: 0, xanchor: "left", y: -0.14, yanchor: "top", font: { size: 10 } },
            margin: { ...(layout.margin || {}), l: Math.min(layout.margin?.l ?? 64, 50), r: 8 } };
 }
 
+// A chart follows the width of its container, not only the window: opening a disclosure, a navigation that
+// changes shape, or a rotated phone changes the width without a window resize. Each plot remembers what it
+// shows, so it can be fitted again; its height stays the one its layout asks for.
+const shown = new Map();  // plot -> { data, layout, narrow, width }
+const waiting = new Set();
+let fitTimer = null;
+
+function refit(plot) {
+  const view = shown.get(plot);
+  const width = Math.round(plot.clientWidth);
+  if (!view || !width || width === view.width || !window.Plotly) return;  // hidden, or only its height changed
+  view.width = width;
+  if (isNarrow(plot) !== view.narrow) {
+    // Crossing the narrow width moves the legend under (or back beside) the chart: draw it with that layout.
+    view.narrow = !view.narrow;
+    window.Plotly.react(plot, view.data, fitNarrow(plot, view.data, view.layout), PLOT_CONFIG);
+  } else {
+    // Only the width is given: asking the library to "autosize" would also drop the height the layout set.
+    window.Plotly.relayout(plot, { width });
+  }
+}
+
+function fitSoon(plots) {
+  for (const plot of plots) waiting.add(plot);
+  clearTimeout(fitTimer);  // one fit after the size settles, not one for every frame of a drag
+  fitTimer = setTimeout(() => { waiting.forEach(refit); waiting.clear(); }, 120);
+}
+
+const sizeWatcher = "ResizeObserver" in window
+  ? new ResizeObserver((entries) => fitSoon(entries.map((entry) => entry.target))) : null;
+if (!sizeWatcher) window.addEventListener("resize", () => fitSoon(shown.keys()));  // older browsers: the window only
+
 export function draw(plot, data, layout) {
+  shown.set(plot, { data, layout, narrow: isNarrow(plot), width: Math.round(plot.clientWidth) });
+  if (sizeWatcher) sizeWatcher.observe(plot);  // observing the same plot again changes nothing
   return window.Plotly.react(plot, data, fitNarrow(plot, data, layout), PLOT_CONFIG);
 }
 
@@ -348,7 +395,9 @@ export function clearEmpty(plot) {
 // ---------------------------------------------------------------------------------------------
 
 function safeName(text) {
-  return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60) || "chart";
+  // A saved chart of a run of simulated records is named SIMULATED_..., like the run's other downloads.
+  const prefix = document.querySelector(".ichart[data-simulated]") ? "SIMULATED_" : "";
+  return prefix + (String(text).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60) || "chart");
 }
 
 function wrap(text, width = 150) {
@@ -425,7 +474,15 @@ export function exportsAndTable(container, plot, current) {
       status.textContent = `The chart could not be saved: ${error.message}`;
     }
   };
-  const table = el("div", { className: "scroll" });
+  // The note under the toolbar says what the chart shows now (filters, counts): it describes the plot.
+  const note = container.querySelector(".ichart-scope");
+  if (note) {
+    note.id = note.id || nextId("ichart-scope");
+    plot.setAttribute("aria-describedby", note.id);
+  }
+  // A wide table scrolls inside its own named box, which the keyboard can reach and scroll.
+  const table = el("div", { className: "scroll", role: "region", tabindex: "0",
+                            "aria-label": `Data table: ${plot.getAttribute("aria-label") || "displayed chart"}` });
   const details = el("details", { className: "more" }, [el("summary", { text: "Data table" }), table]);
   details.addEventListener("toggle", () => { if (details.open) fillTable(); });
   function fillTable() {

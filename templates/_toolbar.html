@@ -1,6 +1,7 @@
 {# Navigation controls at the top of the review, results, and enrichment pages.
    "Back" requests carry only the settings and earlier file names; uploaded files
-   are never kept after an analysis, so they cannot be restored. #}
+   are never kept after an analysis, so they cannot be restored. A run of bundled
+   example files says so instead of asking for files that were never uploaded. #}
 <nav class="toolbar" aria-label="Page navigation">
   <form method="post" action="{{ url_for('go_back') }}">
     <input type="hidden" name="target" value="upload">
@@ -16,12 +17,15 @@
       {% if token %}<input type="hidden" name="token" value="{{ token }}">{% endif %}
       {% for key in ['max_p_distance', 'max_days_apart', 'max_km_apart', 'genomic_region_mode', 'qc_mode', 'date_window_days', 'pooled_date_order', 'overdispersion_rho_values', 'grouping_mode', 'grouping_minimum_shared', 'genetic_code'] %}<input type="hidden" name="{{ key }}" value="{{ values[key] }}">{% endfor %}
       <input type="hidden" name="intended_mode" value="{{ intended_mode }}">
-      {% if is_synthetic_example or is_integrated_example %}<input type="hidden" name="example" value="1">{% endif %}
+      {# synthetic_source is the flag carried by every run staged from bundled example files (app.stage_example):
+         there is no upload to return to, and the page that follows says so. #}
+      {% if is_synthetic_example or is_integrated_example or synthetic_source %}<input type="hidden" name="example" value="1">{% endif %}
       {% for name in toolbar_files %}<input type="hidden" name="previous_file" value="{{ name }}">{% endfor %}
       <button type="submit" class="secondary small">← Back to file review</button>
     </form>
   {% endif %}
-  {% if step == 3 and (dashboard or analysis_complete) %}<a class="button-link" href="#overview">Results overview</a>{% endif %}
+  {# Only a page with an overview section links to it (a named-field run without a dashboard has none). #}
+  {% if step == 3 and dashboard and dashboard.categories|selectattr('id', 'equalto', 'overview')|first %}<a class="button-link" href="#overview">Results overview</a>{% endif %}
   {% if step == 4 %}<a class="button-link" href="#literature">Publication review</a>{% endif %}
   <a class="button-link" href="{{ url_for('index') }}">Start new analysis</a>
 </nav>

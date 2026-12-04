@@ -32,7 +32,7 @@ from genomics.mutation_annotation import run_mutation_annotation
 from genomics.analysis_plan import build_analysis_plan
 from genomics.longitudinal_analysis import run_longitudinal_analysis
 from genomics.surveillance_findings import add_surveillance_findings
-from genomics.surveillance_overview import UPLOADED, add_overview_outputs, build_overview
+from genomics.surveillance_overview import SYNTHETIC, UPLOADED, add_overview_outputs, build_overview
 from genomics.overdispersion import CALIBRATION_MIN_DEPTH, CALIBRATION_VAF_HIGH, CALIBRATION_VAF_LOW, MINIMUM_SITES
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS
 from genomics import mutation_grouping
@@ -271,7 +271,7 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
                             masked_sites_path=None, signature_path=None, settings=None,
                             input_labels=None, relationship=None, input_notes=None,
                             pooled_overrides=None, annotation_path=None, import_details=None,
-                            register=None, source_label=UPLOADED):
+                            register=None, source_label=UPLOADED, overview_provenance=None):
     """Return a dictionary of tables, figures, summaries, notes, and provenance.
 
     `relationship` optionally carries the Sprint 2 pairwise results
@@ -283,7 +283,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     matching report, and the pre-run readiness assessment from the review
     page; they are written as tables and change no calculation.
     `register` is an optional parsed surveillance sample register (genomics.surveillance_register);
-    `source_label` says whether the files are an uploaded snapshot or a synthetic example. They feed
+    `source_label` says whether the files are an uploaded snapshot or a synthetic example;
+    `overview_provenance` (a saved study's run) names the study, revision and declared context. They feed
     only the surveillance overview at the top of the results page.
     """
 
@@ -325,6 +326,9 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     progress.stage('Placing individual sequences on the reference')
     individual = None
     if individual_data is not None:
+        # The sequences that were compared; the surveillance overview links representative sequences to them
+        # also when no reference was supplied (genomics.surveillance_overview.analyzed_ids).
+        result["compared_sequence_ids"] = [str(value).strip() for value in individual_data["Sample_ID"].dropna()]
         if reference is None:
             note("variation", "No reference FASTA was supplied, so individual sequences have "
                               "genetic distances but no reference-coordinate variant profile.")
@@ -675,7 +679,8 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
         "analysis_plan.csv", build_analysis_plan(result)))
     # The surveillance overview reads the finished result (and the optional register); it changes nothing above.
     run_optional_step(result, "Surveillance overview", "quality", lambda: add_overview_outputs(
-        result, build_overview(result, register, source_label), add_figure))
+        result, build_overview(result, register, source_label, synthetic=source_label == SYNTHETIC,
+                               provenance=overview_provenance), add_figure))
     return result
 
 

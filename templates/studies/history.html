@@ -1,11 +1,12 @@
 {% extends "studies/_layout.html" %}
+{% from "studies/_inputs.html" import inputs_used with context %}
 {% block title %}History · {{ study.name }}{% endblock %}
 {% block content %}
 <section>
   <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
   <h2>Imports, analyses, and reports</h2>
   <h3>Import batches</h3>
-  <div class="scroll"><table>
+  <div class="scroll" role="region" aria-label="Table: import batches" tabindex="0"><table>
     <thead><tr><th>Batch</th><th>Source</th><th>Snapshot</th><th>Mode</th><th>Status</th><th>Revision</th><th>Imported</th><th>Result</th></tr></thead>
     <tbody>{% for batch in batches %}<tr>
       <td><a href="{{ url_for('studies.batch', study_id=study.id, batch_id=batch.id) }}">{{ batch.batch_key }}</a></td>
@@ -15,30 +16,35 @@
       <td>{{ batch.message }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <h3>Detailed analyses</h3>
-  {% if runs %}<div class="scroll"><table>
+  {% if runs %}<div class="scroll" role="region" aria-label="Table: detailed analyses" tabindex="0"><table>
     <thead><tr><th>Run</th><th>Data revision</th><th>Status</th><th>Started</th><th>Finished</th><th>Code version</th><th>Note</th></tr></thead>
     <tbody>{% for run in runs %}<tr><td>{{ run.id }}</td><td>{{ revisions.get(run.revision_id) }}</td><td>{{ run.status }}</td>
       <td>{{ run.started_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ run.finished_at.strftime('%Y-%m-%d %H:%M') if run.finished_at else '—' }}</td>
-      <td>{{ run.code_version }}</td><td>{{ run.error[:300] }}</td></tr>{% endfor %}</tbody>
-  </table></div>{% else %}<p>No detailed analysis has been run.</p>{% endif %}
+      <td>{{ run.code_version or 'not recorded' }}</td><td>{{ run.error[:600] }}{% if run.error|length > 600 %}… (shortened){% endif %}{% set steps = (run.parameters or {}).get('failed_steps') or [] %}{% if steps %}Optional steps that did not complete: {% for step in steps %}{{ step.Analysis }} ({{ step.Detail }}){% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% for run in runs %}{% if run.input_manifest %}<div class="run-inputs"><p class="help">Run {{ run.id }} (revision {{ revisions.get(run.revision_id) }}, {{ run.status }})</p>{{ inputs_used(run.input_manifest, study.id) }}</div>{% endif %}{% endfor %}
+  {% else %}<p>No detailed analysis has been run.</p>{% endif %}
+  <p class="help">Limits: a batch holds at most {{ limits.files }} files and {{ limits.megabytes }} MB. One detailed analysis reads at most {{ analysis_files }} combined input files and {{ limits.analysis_megabytes }} MB; a study beyond that keeps its overview, and the run says so instead of starting.</p>
   <h3>Retained reports</h3>
   <p class="help">Each report keeps the numbers of its revision; later imports and corrections create new reports.</p>
-  <ul class="notes">{% for report, number in reports %}<li><a href="{{ url_for('studies.report', study_id=study.id, report_id=report.id) }}">{{ report.title }}</a> — revision {{ number }}, {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</li>{% else %}<li>No reports yet.</li>{% endfor %}</ul>
+  <ul class="notes">{% for report, number in reports %}<li><a href="{{ url_for('studies.report', study_id=study.id, report_id=report.id) }}">{{ report.title }}</a> — {{ 'overview with detailed analysis' if report.kind == 'analysis' else 'overview' }} of revision {{ number }}{% if current is defined and number == current %} (current revision){% endif %}, {{ report.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</li>{% else %}<li>No reports yet.</li>{% endfor %}</ul>
   <h3>Specimen history</h3>
   <form method="get" class="inline-form"><label>Specimen ID contains <input type="text" name="specimen" value="{{ search }}"></label> <button type="submit" class="secondary small">Find</button></form>
-  {% if search %}<ul class="notes">{% for item in found %}<li><a href="{{ url_for('studies.specimen', study_id=study.id, specimen_id=item.id) }}">{{ item.external_id }}</a> ({{ item.source_namespace }})</li>{% else %}<li>No specimen matches.</li>{% endfor %}</ul>{% endif %}
+  {% if search %}<ul class="notes">{% for item in found %}<li><a href="{{ url_for('studies.specimen', study_id=study.id, specimen_id=item.id) }}">{{ item.external_id }}</a> ({{ item.source_namespace }}){% if item.id in earlier %}, earlier ID {{ earlier[item.id] }}{% endif %}</li>{% else %}<li>No specimen matches.</li>{% endfor %}</ul>
+    {% if found_total > found|length %}<p class="help">Showing the first {{ found|length }} of {{ found_total }} matching specimens; type more of the ID to narrow the list.</p>{% endif %}{% endif %}
   <h3>Members</h3>
   <ul class="notes">{% for name, member_role in members %}<li>{{ name }}: {{ member_role }}</li>{% endfor %}</ul>
   {% if role == 'owner' %}
-    <form method="post" action="{{ url_for('studies.members', study_id=study.id) }}" class="inline-form">
+    {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.members', study_id=study.id) }}" class="inline-form">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <label>User name <input type="text" name="username" required></label>
       <label>Role <select name="role"><option value="viewer">viewer (read)</option><option value="uploader">uploader (import and analyze)</option><option value="owner">owner (also members)</option></select></label>
       <button type="submit" class="secondary small">Add or change member</button>
-    </form>
+    </form>{% else %}<p class="help">The study is archived, so its members can no longer be changed.</p>{% endif %}
+    <p class="help">Declared context, the Nextstrain connection, the simulated-records label and the retention period are in the <a href="{{ url_for('studies.study_settings_page', study_id=study.id) }}">study settings</a>.</p>
     {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.archive', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Archive study (read-only)</button></form>{% endif %}
   {% endif %}
   <h3>Retention</h3>
-  <p class="help">{% if study.retention_days %}This study's data are kept for {{ study.retention_days }} days under the server's retention policy.{% else %}No retention period is set: data are kept until an owner deletes the study on the server. Nothing is purged automatically.{% endif %} Backups are made by the server administrator (docs/PERSISTENT_STUDIES.md).</p>
+  <p class="help">{% if study.retention_days %}Retention policy recorded for this study: {{ study.retention_days }} days.{% else %}No retention period is recorded for this study.{% endif %} Nothing is deleted automatically: every import batch, its uploaded files (linked from each batch above), and every report stay until the server administrator removes the study after a backup.</p>
 </section>
 {% endblock %}

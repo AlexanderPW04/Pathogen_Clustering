@@ -39,7 +39,9 @@ class LocalArtifactStore:
         digest = sha256(content)
         key = f"sha256/{digest[:2]}/{digest}"
         target = self.path(key)
-        if target.exists() and target.stat().st_size == len(content):
+        # An existing file is kept only when its bytes are right: a damaged copy (same size or not) is rewritten,
+        # so uploading the same file again repairs it.
+        if target.is_file() and target.stat().st_size == len(content) and sha256(target.read_bytes()) == digest:
             return key, digest, len(content)
         target.parent.mkdir(parents=True, exist_ok=True)
         handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".incoming-")

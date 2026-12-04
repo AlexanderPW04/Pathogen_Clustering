@@ -32,6 +32,7 @@
     --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);
     --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);
     --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
+    --measure: 70ch;  /* reading width of prose: about 75 characters a line in this typeface */
   }
 
   /* Base ------------------------------------------------------------------------------------- */
@@ -40,11 +41,20 @@
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
   body { background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 16px; line-height: 1.55; margin: 0; }
   main { margin: 0 auto 2.5rem; max-width: 1200px; padding: 0 1.25rem; }
+  /* Results workspace: fluid with side gutters up to a wider cap, so plots, tables and panels use a large
+     screen. Upload, review and study forms keep the 1200px column above; prose keeps its own measure below. */
+  main.wide, .header-inner.wide { max-width: 1680px; padding-left: clamp(0.75rem, 2.2vw, 2.5rem); padding-right: clamp(0.75rem, 2.2vw, 2.5rem); }
+  /* :where() keeps this rule weak, so one class (.run-counts, .freshness, ...) is enough to opt a line out. */
+  .results-page :where(.result-section, .study-header, .synthetic-note, .error) :where(p, li, dd, figcaption) { max-width: var(--measure); }
+  /* Chart notes keep the measure; only grid cells and lists of short items are exempt. */
+  .results-page :is(.summary-grid p, .downloads li, .sv-meta dd, .key-facts li) { max-width: none; }
+  .study-pages :where(p, li, dd, label > .help) { max-width: var(--measure); }  /* settings, history, batch and report pages */
   h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; }
   h1 { font-size: 1.4rem; margin: 0; letter-spacing: -0.01em; }
   h2 { font-size: 1.3rem; margin: 0 0 var(--space-3); letter-spacing: -0.01em; }
   h3 { font-size: 1.05rem; margin: var(--space-5) 0 var(--space-2); }
   h4 { font-size: 0.95rem; margin: var(--space-4) 0 var(--space-2); }
+  h3.as-h4 { font-size: 0.95rem; margin: var(--space-4) 0 var(--space-2); }  /* an h3 for the outline, drawn as an h4 */
   p { margin: 0 0 var(--space-3); }
   a { color: var(--accent); text-underline-offset: 2px; }
   a:hover { color: var(--accent-strong); }
@@ -69,21 +79,31 @@
   .steps li[aria-current="step"] { color: var(--heading); font-weight: 700; }
   .steps li[aria-current="step"] .step-number { background: var(--accent); border-color: var(--accent); color: #fff; }
   .step-sub { color: var(--ink-muted); font-weight: 400; }
+  /* Results workspace: the brand, the progress steps and the studies link share one row when there is room,
+     so the results start higher on the screen; they wrap to further rows on narrower screens. */
+  .header-inner.wide { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); justify-content: space-between; }
+  .header-inner.wide .brand { flex: 1 1 24rem; min-width: 0; }
+  .header-inner.wide .steps, .header-inner.wide .study-link { margin: 0; }
 
   /* Surfaces --------------------------------------------------------------------------------- */
   section, .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: var(--space-4); overflow-wrap: anywhere; padding: var(--space-5); }
   section section, .panel .card { box-shadow: none; }
-  .grid-2 { display: grid; gap: var(--space-4) var(--space-5); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .grid-2 { display: grid; gap: var(--space-4) var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
   .note, .help { color: var(--ink-muted); }
   .help { display: block; font-size: 0.88rem; font-weight: normal; }
   .inline-help { display: inline; }
-  .purpose { color: var(--ink-muted); margin-top: -0.35rem; max-width: 62rem; }
+  .purpose { color: var(--ink-muted); margin-top: -0.35rem; max-width: var(--measure); }
   .error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); white-space: pre-wrap; }
   .synthetic-note, .warn { background: var(--warn-bg); border-color: var(--warn-border); }
   .synthetic-note h2 { font-size: 1.05rem; margin-bottom: var(--space-2); }
   .compact-note { padding: var(--space-3) var(--space-4); }
   .compact-note p { margin-bottom: var(--space-1); }
   .compact-note details summary { color: var(--warn-ink); font-size: 0.9rem; }
+  /* On the results page a short note is one line: its heading, then its sentence. */
+  .results-page .compact-note { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+  .results-page .compact-note h2 { font-size: 0.95rem; margin: 0; }
+  .results-page .compact-note p { margin: 0; max-width: none; }
+  .results-page .compact-note details { flex-basis: 100%; }
   .notice-panel { padding: var(--space-3) var(--space-4); }
   .notice-panel > summary { color: var(--heading); }
   .notice-box { background: var(--accent-soft); border-color: #b8dbde; }
@@ -96,7 +116,7 @@
   label { display: grid; font-weight: 600; gap: 0.3rem; }
   label.check { align-items: baseline; display: flex; font-weight: normal; gap: 0.55rem; }
   input, button, select, textarea { font: inherit; }
-  input[type="number"], input[type="text"], select { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small); color: var(--ink); min-height: 2.4rem; padding: 0.45rem 0.6rem; width: 100%; }
+  input[type="number"], input[type="text"], input[type="password"], input[type="url"], input[type="date"], select { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small); color: var(--ink); min-height: 2.4rem; padding: 0.45rem 0.6rem; width: 100%; }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); height: 1.05rem; width: 1.05rem; }
   input[type="file"] { background: var(--surface-alt); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-small); cursor: pointer; padding: 0.7rem; width: 100%; }
   input[type="file"]:hover { border-color: var(--accent); }
@@ -124,6 +144,7 @@
   .badge.needs { background: var(--error-bg); color: var(--error-ink); }
   .badge.experimental { background: var(--surface); border: 1px dashed var(--border-strong); color: var(--ink-muted); }
   .badge.origin { background: var(--surface-alt); color: var(--ink-muted); font-weight: 500; white-space: normal; }
+  h2 .badge, h3 .badge, td .badge, li .badge, .conclusion .badge, summary .badge, p .badge { max-width: 100%; white-space: normal; }  /* long status texts wrap on a phone */
   .badge.level { background: transparent; border: 1px solid currentColor; color: var(--ink-muted); font-weight: 600; }
   .badge.level.required { color: var(--error-ink); }
   .level.required { background: var(--error-bg); color: var(--error-ink); }
@@ -133,6 +154,8 @@
   /* Tables and disclosure -------------------------------------------------------------------- */
   .scroll { overflow-x: auto; overflow-wrap: normal; }
   .scroll th, .scroll td { min-width: 5.5rem; }
+  /* A long table inside a disclosure: every row in one box that also scrolls down, with the headings in view. */
+  .scroll.tall { max-height: 30rem; overflow-y: auto; }
   table { border-collapse: collapse; font-size: 0.86rem; width: 100%; }
   caption { caption-side: top; color: var(--heading); font-weight: 700; padding: 0 0 0.35rem; text-align: left; }
   th, td { border-bottom: 1px solid var(--border); padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
@@ -162,7 +185,7 @@
   .state-tag { background: var(--surface-alt); border-radius: 4px; color: var(--ink-muted); font-size: 0.78rem; padding: 0 0.35rem; }
   .file-question { color: var(--heading); display: grid; font-weight: 600; gap: 0.3rem; }
   .file-question select { font-weight: normal; }
-  .download-actions { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: var(--space-3) 0 var(--space-2); }
+  .download-actions { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 22rem)); margin: var(--space-3) 0 var(--space-2); }
   .download-card { background: var(--surface); border: 1.5px solid var(--accent); border-radius: var(--radius); color: var(--ink); display: grid; gap: 0.2rem; padding: 0.75rem 0.9rem; text-decoration: none; }
   .download-card strong { color: var(--accent-strong); }
   .download-card span { color: var(--ink-muted); font-size: 0.9rem; }
@@ -194,7 +217,11 @@
   .field-group.g-individual > h3 { border-left: 4px solid var(--individual); padding-left: 0.5rem; }
   .field-group.g-pooled > h3 { border-left: 4px solid var(--pooled); padding-left: 0.5rem; }
   .field-group.g-shared > h3 { border-left: 4px solid var(--accent); padding-left: 0.5rem; }
-  .field-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .field-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .field-grid > label { align-content: start; }  /* a field without a hint stays level with its neighbors */
+  /* Fields of one row share a top line and a height; a grid whose selects have long options gets wider columns. */
+  .field-grid :is(input[type="text"], input[type="password"], input[type="url"], input[type="date"], input[type="number"], select) { height: 2.6rem; }
+  .field-grid.roomy { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
   .upload-field { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 0.4rem; padding: 0.75rem 0.85rem; }
   .field-head { align-items: center; display: flex; gap: var(--space-2); justify-content: space-between; }
   .field-head label { font-weight: 600; }
@@ -218,8 +245,8 @@
   .review-status.needs { background: var(--error-bg); border-left-color: var(--error-border); }
   .review-status h3 { margin: 0 0 0.3rem; }
   .review-status p, .review-status ul { margin: 0.25rem 0; }
-  .metric-row { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: var(--space-3) 0; }
-  .metric { background: var(--surface-alt); border-radius: var(--radius-small); display: grid; padding: 0.6rem 0.8rem; }
+  .metric-row { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); margin: var(--space-3) 0; }
+  .metric { align-content: start; background: var(--surface-alt); border-radius: var(--radius-small); display: grid; min-width: 0; padding: 0.6rem 0.8rem; }
   .metric-value { color: var(--heading); font-size: 1.45rem; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; }
   .metric-value.small { font-size: 1.05rem; }
   .metric-label { color: var(--ink-muted); font-size: 0.82rem; }
@@ -328,8 +355,11 @@
   .review-table td label { font-weight: normal; white-space: nowrap; }
 
   /* Results ---------------------------------------------------------------------------------- */
+  /* Section navigation: a sidebar from 1500px (the content column then stays wider than 1200px); below that a
+     one-line sticky bar, so the navigation never squeezes the plots (see the Responsive block). */
   .results-layout { align-items: start; display: grid; gap: var(--space-4); grid-template-columns: 13rem minmax(0, 1fr); }
   .results-layout > nav.sections { align-self: start; position: sticky; top: var(--space-3); }
+  .results-main { min-width: 0; }
   nav.sections { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem; z-index: 3; }
   nav.sections .nav-label { color: var(--ink-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; padding: 0.2rem 0.5rem; text-transform: uppercase; }
   nav.sections a { border-radius: var(--radius-small); color: var(--heading); font-size: 0.92rem; font-weight: 600; padding: 0.35rem 0.55rem; text-decoration: none; }
@@ -341,14 +371,34 @@
   .sprint-tag { color: var(--ink-muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; margin: 0 0 0.2rem; text-transform: uppercase; }
   .overview h2 { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .overview h2 .badge { font-size: 0.75rem; }
-  .dataset-line { color: var(--ink-muted); font-size: 0.9rem; margin: -0.3rem 0 var(--space-3); }
-  .overview-head { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
+  .dataset-line { color: var(--ink-muted); font-size: 0.88rem; margin: -0.3rem 0 var(--space-2); }
+  .overview-head { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; margin-bottom: var(--space-2); }
+  .overview-head > div { min-width: 0; }
+  /* On a study page the detailed analysis starts here; it can be older than the overview above it. */
+  .analysis-head { align-items: center; border-top: 1px solid var(--border); margin-top: var(--space-4); padding-top: var(--space-3); }
+  .analysis-head h3 { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin: 0; }
+  .stale-note { border-left: 4px solid var(--warn-border); color: var(--warn-ink); font-size: 0.88rem; margin: -0.3rem 0 var(--space-3); padding-left: 0.6rem; }
+  .run-counts { font-size: 0.92rem; margin: var(--space-3) 0; }
+  .results-page .run-counts { max-width: none; }
+  .run-counts span + span::before { color: var(--ink-muted); content: "\00b7\00a0"; }
+  .findings-source { margin: -0.2rem 0 var(--space-2); }
+  /* The findings list beside the limitations that qualify it (one column on narrower screens and in print). */
+  .findings-row { display: grid; gap: 0 var(--space-5); grid-template-columns: minmax(0, 1fr); }
+  .findings-main { min-width: 0; }
+  .findings-main > h3:first-child { margin-top: var(--space-4); }
+  .methods-pointer { margin: var(--space-3) 0 0; }
+  .results-page .methods-pointer { max-width: none; }
+  .methods > h3, .downloads-bar > h3 { border-top: 1px solid var(--border); margin-top: var(--space-5); padding-top: var(--space-3); }
+  .downloads-bar > h3.first { border-top: 0; margin-top: var(--space-2); padding-top: 0; }
+  .file-list { overflow-wrap: anywhere; }
+  .plain-list { list-style: none; padding-left: 0; }
+  .run-inputs { margin-top: var(--space-3); }
   a.button-link.primary-download { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 0.95rem; padding: 0.5rem 1rem; }
   a.button-link.primary-download:hover { background: var(--accent-strong); color: #fff; }
   .metric-detail { color: var(--ink-muted); font-size: 0.76rem; line-height: 1.3; margin-top: 0.15rem; }
   .key-facts { color: var(--ink-muted); display: flex; flex-wrap: wrap; font-size: 0.9rem; gap: 0.2rem 1.5rem; list-style: none; margin: 0 0 var(--space-3); padding: 0; }
   .key-facts li { margin: 0; }
-  .key-metrics { display: grid; gap: 0.3rem 1.75rem; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); margin: 0.6rem 0 0.5rem; padding-left: 1.1rem; }
+  .key-metrics { display: grid; gap: 0.3rem 1.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); margin: 0.6rem 0 0.5rem; padding-left: 1.1rem; }
   .key-metrics li { font-weight: 600; }
   .findings li { margin-bottom: 0.3rem; }
   .limits { background: var(--surface-alt); border-left: 4px solid var(--warn-border); border-radius: var(--radius-small); margin: var(--space-3) 0; padding: 0.2rem 1rem 0.3rem; }
@@ -358,7 +408,7 @@
   .unavailable-list li { margin: 0.3rem 0; }
   .where { line-height: 2; }
   .where a { white-space: nowrap; }
-  .summary-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: var(--space-2) 0 var(--space-3); }
+  .summary-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin: var(--space-2) 0 var(--space-3); }
   .summary-grid p { background: var(--surface-alt); border-radius: var(--radius-small); margin: 0; padding: 0.6rem 0.75rem; }
   .summary-grid p.stat { font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--heading); }
   .summary-grid p.stat strong { color: var(--ink-muted); display: block; font-size: 0.78rem; font-weight: 600; }
@@ -374,6 +424,9 @@
   figcaption p { margin: 0.35rem 0; }
   .finding { color: var(--ink); margin: 0.4rem 0; }
   details.guide { margin: 0.3rem 0; }
+  /* The same guide as plain text, for a figure that is already inside a disclosure. */
+  .guide-open { border-left: 3px solid var(--surface-sunken); margin: 0.4rem 0; padding-left: 0.75rem; }
+  .guide-title { color: var(--accent); font-size: 0.88rem; font-weight: 600; margin: 0 0 0.2rem; }
   .longitudinal-panel { border: 1px solid var(--border); border-radius: var(--radius); margin: var(--space-3) 0 var(--space-4); padding: var(--space-3) var(--space-4); }
   .longitudinal-panel h3 { margin-top: 0.2rem; }
   .longitudinal-panel h3 .badge { display: inline-block; max-width: 100%; white-space: normal; }
@@ -417,11 +470,14 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Responsive ------------------------------------------------------------------------------- */
-  @media (max-width: 1050px) {
+  /* Width rules are for screens only: a printed page is about 700px wide and has its own rules at the end. */
+  @media screen and (max-width: 1499.98px) {
     .results-layout { display: block; }
-    .results-layout > nav.sections { flex-direction: row; flex-wrap: nowrap; margin-bottom: var(--space-3); overflow-x: auto; position: sticky; top: 0; white-space: nowrap; }
+    .results-layout > nav.sections { align-items: center; flex-direction: row; flex-wrap: nowrap; margin-bottom: var(--space-3); overflow-x: auto; padding: 0.3rem 0.5rem; position: sticky; top: 0; white-space: nowrap; }
+    .results-layout > nav.sections a { font-size: 0.9rem; padding: 0.3rem 0.45rem; }  /* all eight links fit one line at 1280px */
+    .results-layout > nav.sections .nav-label { padding: 0.2rem 0.3rem; }
   }
-  @media (max-width: 640px) {
+  @media screen and (max-width: 640px) {
     main { padding: 0 0.75rem; }
     .app-header { margin: 0 0 var(--space-4); padding: var(--space-3) 0; }
     .header-inner { padding: 0 0.75rem; }
@@ -429,7 +485,7 @@
     h1 { font-size: 1.12rem; }
     .brand { align-items: flex-start; }
     .brand-mark { height: 1.8rem; width: 1.8rem; }
-    .steps { flex-wrap: nowrap; }
+    .steps { flex-wrap: wrap; }  /* one line at the default text size; wraps instead of widening the page when text is enlarged */
     .steps li { font-size: 0.8rem; gap: 0.25rem; padding-right: 0.3rem; }
     .steps li + li::before { margin-right: 0.25rem; width: 0.45rem; }
     .step-number { height: 1.25rem; width: 1.25rem; }
@@ -441,6 +497,7 @@
     .steps li:not([aria-current]) .step-label-long { display: none; }
     .question { font-size: 1.15rem; }
     .lead { font-size: 0.88rem; }
+    .results-page .lead { display: none; }  /* on a phone the results start sooner; the tagline is on the upload page */
     .field-grid { grid-template-columns: 1fr; }
     .step-sub { display: none; }
     .action-bar .help { display: none; }
@@ -451,51 +508,127 @@
     .pub-facts { grid-template-columns: 1fr; }
     .box { font-size: 0.82rem; }
   }
+  @media screen and (max-width: 340px) { .steps { flex-wrap: wrap; } }  /* four steps do not fit one line on the narrowest phones */
 
   /* Surveillance overview (top of the results page) ------------------------------------------- */
-  .sv { margin: 0 0 var(--space-4); }
-  .sv-header { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
-  .sv-meta { display: grid; gap: 0.2rem 1.2rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0; flex: 1 1 32rem; }
-  .sv-meta dt { color: var(--ink-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-  .sv-meta dd { font-size: 0.9rem; margin: 0; }
-  @media (min-width: 1000px) { .sv-meta { grid-template-columns: 1fr 2fr 1fr 1fr; } }
+  .sv { margin: 0 0 var(--space-3); }
+  .sv-header { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; }
+  .sv-title { margin: 0; }
   .sv-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .sv-title { margin: var(--space-4) 0 var(--space-2); }
+  /* One compact line of labeled facts (data source, scope, snapshot, analysis time); it wraps on narrow screens. */
+  .sv-meta { display: flex; flex-wrap: wrap; font-size: 0.86rem; gap: 0.15rem 1.4rem; margin: var(--space-2) 0 var(--space-3); }
+  .sv-meta > div { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0 0.4rem; min-width: 0; }
+  .sv-meta dt { color: var(--ink-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+  .sv-meta dd { margin: 0; min-width: 0; }
+  .sv-meta-line { color: var(--ink-muted); font-size: 0.86rem; margin: var(--space-1) 0 var(--space-3); }
   .sv-cards { display: grid; gap: var(--space-3); grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--space-3); }
-  .sv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.8rem 1rem 0.7rem; }
+  .sv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; padding: 0.8rem 1rem 0.7rem; }
   .sv-card.emphasis { border-top: 3px solid var(--accent); }
   .sv-card.unavailable .sv-value { color: var(--ink-muted); font-size: 1.15rem; }
   .sv-label { color: var(--ink-muted); font-size: 0.8rem; font-weight: 600; margin: 0 0 0.2rem; }
   .sv-value { color: var(--heading); font-size: 1.9rem; font-variant-numeric: tabular-nums; font-weight: 750; line-height: 1.15; margin: 0 0 0.3rem; }
   .sv-note { color: var(--ink-muted); font-size: 0.78rem; margin: 0; }
   .sv-summary { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: var(--radius-small); margin: var(--space-2) 0 var(--space-3); padding: 0.6rem 0.85rem; }
-  .sv-panels { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin: var(--space-3) 0; }
-  .sv-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin: 0; padding: 0.8rem 0.9rem; }
-  .sv-panel img { border: 0; width: 100%; }
+  .sv-next { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; margin-bottom: var(--space-3); }
+  .sv-next p { margin: 0; }
+  /* Scope filter of a saved-study overview: one compact row that wraps; each control takes the full width on a phone. */
+  .sv-filter { align-items: end; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+  .sv-filter label { font-size: 0.82rem; gap: 0.15rem; max-width: 100%; min-width: 0; }
+  .sv-filter select, .sv-filter input[type="date"] { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small); color: var(--ink); max-width: 100%; min-height: 2.2rem; min-width: 0; padding: 0.3rem 0.5rem; width: auto; }
+  .sv-filter-actions { align-items: center; display: flex; gap: var(--space-3); }
+  .sv-filter-note, .sv-export-note { margin: 0 0 var(--space-2); }
+  @media screen and (max-width: 560px) { .sv-filter label, .sv-filter select, .sv-filter input[type="date"] { width: 100%; } }
+  /* A filtered view says so above the cards; long genotype and site names wrap instead of widening the page. */
+  .sv-selection { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius-small); margin: 0 0 var(--space-3); padding: 0.5rem 0.85rem; }
+  .sv-notes { display: grid; gap: 0 var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); margin: 0 0 var(--space-2); }
+  .sv-source, .sv-pooled { margin: 0 0 var(--space-2); }
+  .sv-bar-head span, .sv-contexts li, .sv-selection { overflow-wrap: anywhere; }
+  .sv-contexts li.selected { font-weight: 600; }
+  /* Two panels side by side (outcomes, genotype composition); "stacked" when a long series needs the row. */
+  /* Each panel keeps its own height (no stretched panel with a large empty area). The time panel is the grid's
+     last cell: the full row here, the third column on wide screens (below). */
+  .sv-panels { align-items: start; display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--space-3) 0; }
+  .sv-panels.stacked { grid-template-columns: minmax(0, 1fr); }
+  .sv-panels > .sv-wide { grid-column: 1 / -1; margin: 0; }
+  .sv-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin: 0; min-width: 0; padding: 0.8rem 0.9rem; }
+  /* Charts are drawn at twice their display size, so they stay sharp up to this width and are never stretched
+     beyond it; only a long series (more than twelve weeks or months) uses the whole row. */
+  .sv-chart { overflow-x: auto; }
+  .sv-chart-hint { display: none; margin: 0.2rem 0 0; }
+  .sv-chart img { border: 0; display: block; height: auto; max-width: 46rem; width: 100%; }
+  .long-series .sv-chart img { max-width: 100%; }
+  /* Composition over time: always the full row. A short series keeps its drawn size with its numbers beside it. */
+  .sv-wide { margin: var(--space-3) 0; }
+  .sv-wide:not(.long-series) { align-items: start; display: grid; gap: var(--space-2) var(--space-5); grid-template-columns: minmax(0, 46rem) minmax(16rem, 1fr); }
+  .sv-wide:not(.long-series) > figcaption { padding-top: 2.6rem; }
+  .sv-panel figcaption p { margin: 0.35rem 0; }
+  .chart-summary { color: var(--ink); }
+  .chart-data { margin-top: var(--space-2); }
   .sv-kicker { color: var(--accent); font-size: 0.68rem; font-weight: 750; letter-spacing: 0.08em; margin: 0 0 0.2rem; text-transform: uppercase; }
   .sv-bars { display: grid; gap: 0.6rem; margin: 0.6rem 0; }
   .sv-bar-head { display: flex; font-size: 0.85rem; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.2rem; }
+  .sv-bar-head span:first-child { min-width: 0; }                      /* a long genotype name wraps ... */
+  .sv-bar-head span:last-child { flex: none; white-space: nowrap; }    /* ... and its count stays on one line */
   .sv-swatch { border-radius: 2px; display: inline-block; height: 0.65rem; margin-right: 0.35rem; width: 0.65rem; }
   .sv-track { background: var(--surface-sunken); border-radius: 3px; height: 0.55rem; overflow: hidden; }
   .sv-fill { height: 100%; }
-  .sv-subhead { font-size: 0.95rem; margin: var(--space-3) 0 var(--space-2); }
-  .sv-footer { margin-top: var(--space-2); }
-  @media (max-width: 760px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-value { font-size: 1.5rem; } }
+  .sv-subhead { color: var(--heading); font-size: 0.92rem; }
+  .sv-footer { margin: var(--space-3) 0 0; }
+  @media screen and (max-width: 1100px) {
+    .sv-wide:not(.long-series) { grid-template-columns: minmax(0, 1fr); }
+    .sv-wide:not(.long-series) > figcaption { padding-top: 0; }
+  }
+  @media screen and (max-width: 900px) { .sv-panels { grid-template-columns: minmax(0, 1fr); } }
+  /* Wide screens: charts are capped in height (a few bars do not need half a screen), and from 1500px the time
+     panel of a short series is the third panel of the row, so the whole overview fits about one screen. */
+  @media screen and (min-width: 900px) {
+    .sv-chart img { max-height: 19rem; max-width: min(100%, 46rem); width: auto; }
+    .long-series .sv-chart img { max-height: none; max-width: 100%; width: 100%; }  /* a long series uses the whole row */
+  }
+  @media screen and (min-width: 1500px) {
+    .sv-panels.with-time { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .sv-panels.with-time > .sv-wide { display: block; grid-column: auto; }
+    .sv-panels.with-time > .sv-wide > figcaption { padding-top: 0; }
+    .sv-panels.with-time .sv-chart img { max-height: 16rem; }  /* three panels and the cards fit one 1080px screen */
+    /* In the third column the chart is never wider than the column (this selector outranks the 1100px rule below). */
+    .sv-panels.with-time > .sv-wide .sv-chart img { max-width: 100%; }
+  }
+  @media screen and (min-width: 1100px) {
+    .sv-wide:not(.long-series) { grid-template-columns: fit-content(46rem) minmax(16rem, 1fr); }  /* numbers right beside the capped chart */
+    .sv-wide:not(.long-series) .sv-chart img { max-width: min(100%, 46rem); }  /* the column can shrink (enlarged text) */
+    .findings-row { align-items: start; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .findings-row > .limits { margin-top: var(--space-4); }
+  }
+  @media screen and (max-width: 760px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-value { font-size: 1.5rem; } }
+  @media screen and (max-width: 520px) {
+    /* A chart shrunk to a phone's width is unreadable: it keeps a legible size and scrolls inside its own box. */
+    .sv-chart img { min-width: 27rem; }
+    .sv-chart-hint { display: block; }
+    .sv-meta dt { white-space: normal; }                    /* enlarged text: a long label wraps */
+    .sv-card { padding: 0.6rem 0.7rem; }
+  }
+  @media screen and (max-width: 340px) { .sv-cards { grid-template-columns: minmax(0, 1fr); } }
 
   /* Persistent studies ---------------------------------------------------------------------------- */
-  .study-header { border-left: 4px solid var(--accent); }
+  .study-header { border-left: 4px solid var(--accent); padding-bottom: var(--space-4); padding-top: var(--space-4); }
+  .study-head { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; }
+  .study-head h2 { margin: 0; }
   .study-meta { margin: var(--space-2) 0; }
+  .freshness { color: var(--ink-muted); font-size: 0.9rem; margin: var(--space-2) 0 0; }
+  .freshness.warn { background: var(--warn-bg); border-left: 4px solid var(--warn-border); border-radius: var(--radius-small); color: var(--ink); padding: 0.45rem 0.75rem; }
+  .results-page .freshness { max-width: none; }
   .study-link { font-size: 0.9rem; margin: 0.2rem 0 0; }
   .study-bar { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
-  .study-nav { align-items: center; display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  .study-nav { align-items: center; display: flex; flex-wrap: wrap; font-size: 1rem; gap: 0.8rem; }  /* grows with the text size */
   section.narrow { max-width: 30rem; }
   section.narrow form, .batch-form { display: grid; gap: var(--space-3); }
+  .batch-form textarea { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small); color: var(--ink); max-width: 100%; padding: 0.45rem 0.6rem; width: 100%; }
 
   /* Interactive charts (static/charts): one compact toolbar per chart; the static PNG is the print version */
   .ichart { margin: 0 0 var(--space-3); }
   .ichart h4 { color: var(--heading); font-size: 0.98rem; margin: var(--space-3) 0 0.35rem; }
   .ichart-toolbar { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 0.5rem 0.85rem; margin: 0 0 0.45rem; }
-  .ichart-field { display: grid; gap: 0.15rem; min-width: 0; }
+  .ichart-field { display: grid; gap: 0.15rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }  /* a long select shrinks with its field */
   .ichart-field > span, .ichart-field > label { color: var(--ink-muted); font-size: 0.76rem; font-weight: 600; }
   .ichart-toolbar select, .ichart-toolbar input[type="search"], .ichart-toolbar input[type="date"],
   .ichart-toolbar input[type="number"], .ichart-settings input, .ichart-settings select {
@@ -520,7 +653,7 @@
     font-weight: 600; min-height: 0; padding: 0; text-decoration: underline; }
   .ichart-selection { background: var(--surface-alt); border-radius: var(--radius-small); font-size: 0.88rem; margin: 0.4rem 0;
     padding: 0.5rem 0.75rem; }
-  .ichart-selection dl, .model-summary dl { display: grid; gap: 0.3rem 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  .ichart-selection dl, .model-summary dl { display: grid; gap: 0.3rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
     margin: 0.3rem 0 0; }
   .ichart-selection dt, .model-summary dt { color: var(--ink-muted); font-size: 0.74rem; font-weight: 600; }
   .ichart-selection dd, .model-summary dd { font-variant-numeric: tabular-nums; margin: 0; }
@@ -535,8 +668,23 @@
     color: var(--heading); cursor: pointer; display: inline-flex; font-weight: 600; list-style: none; }
   .ichart-picker > summary::-webkit-details-marker { display: none; }
   .ichart-picker .picker-list { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-small);
-    box-shadow: var(--shadow); display: grid; gap: 0.15rem; max-height: 17rem; min-width: 15rem; overflow: auto; padding: 0.5rem;
+    box-shadow: var(--shadow); display: grid; gap: 0.15rem; max-height: 17rem; min-width: min(15rem, 80vw); overflow: auto; padding: 0.5rem;
     position: absolute; z-index: 20; }
+  /* On a phone an open picker takes its own row of the toolbar and its list is part of the page flow, so it stays
+     inside the page. This rule must follow the base rule above: a media query adds no specificity, and the later of
+     two equal rules wins. */
+  @media screen and (max-width: 520px) {
+    .ichart-picker[open] { flex: 1 1 100%; min-width: 0; }
+    .ichart-picker .picker-list { min-width: 0; padding: var(--space-1); position: static; }
+    .ichart-picker .picker-tools { flex-wrap: wrap; }
+    .ichart-picker .picker-tools button { white-space: nowrap; }  /* "All" and "None" never break inside the word */
+    .ichart-picker .ichart-check { gap: 0.15rem; }
+    /* Boxes nested in a section give up their side space, so an option label has room for about ten characters
+       per line at 360 px with 200% text (a label still breaks inside a word that alone is wider than its line).
+       "details." outweighs the later base rule of .ichart-settings. */
+    .longitudinal-panel, details.ichart-settings { border-left: 0; border-right: 0; border-radius: 0; padding-left: 0;
+      padding-right: 0; }
+  }
   .ichart-picker .picker-tools { display: flex; gap: 0.6rem; margin-bottom: 0.2rem; }
   .ichart-swatch { border-radius: 2px; display: inline-block; flex: none; height: 0.7rem; width: 0.7rem; }
   .ichart-grid { display: grid; gap: 0 var(--space-4); grid-template-columns: minmax(0, 1fr); }
@@ -544,7 +692,7 @@
   .ichart-settings > summary { color: var(--accent); cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
   .ichart-settings .settings-grid { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin: 0.4rem 0; }
   .ichart-table { font-size: 0.8rem; }
-  @media (max-width: 640px) {
+  @media screen and (max-width: 640px) {
     .ichart-toolbar { gap: 0.4rem 0.6rem; }
     .ichart-toolbar input[type="search"] { min-width: 0; width: 100%; }
     .ichart-toolbar .ichart-field { flex: 1 1 45%; }
@@ -552,28 +700,84 @@
     .ichart-selection dl, .model-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
+  /* Phones: small stand-alone controls get a target of at least 24 px (links inside sentences only gain padding). */
+  @media screen and (max-width: 420px) {
+    details.guide > summary, .ichart-actions button.linklike, .ichart-selection button.linklike { min-height: 1.6rem; padding-block: 0.15rem; }
+    .static-png, .study-nav a { display: inline-block; min-height: 1.6rem; padding-block: 0.15rem; }
+    .help a { padding-block: 0.25rem; }
+    input[type="checkbox"], input[type="radio"] { flex: none; height: 1.5rem; margin-block: 0; width: 1.5rem; }
+    input[type="range"] { min-height: 1.6rem; }
+  }
+
   /* Print: the report-like page without controls ------------------------------------------- */
+  /* Its own layout (the width rules above are for screens). Three ideas:
+     1. what prints does not depend on what was open: every disclosure prints open, except bulk detail marked
+        data-print="skip" (long tables, additional figures), which prints one line saying where it is;
+     2. a heading stays with the first thing under it, a chart with its title and caption, and long sections
+        and tables may continue on the next page (no whole section is kept in one piece);
+     3. charts print from their static images, which are in the page even when never scrolled into view. */
+  @page { margin: 14mm 12mm; }
   @media print {
     body { background: #fff; color: #000; font-size: 10pt; }
     main { margin: 0; max-width: none; padding: 0; }
     .steps, .lead-note, .toolbar, nav.sections, .action-bar, #working, #status, details.legacy, .how, .no-print, details.guide, button, form { display: none !important; }
+    /* Sizes and spacing given in rem follow the root: a smaller root scales cards, panels and gaps to paper.
+       Prose may use more of the paper than of a wide screen. */
+    :root { --measure: 100ch; font-size: 12.5px; }
     .results-layout { display: block; }
     .app-header { border: 0; margin: 0 0 0.5rem; padding: 0; }
+    .header-inner, .header-inner.wide, main.wide { display: block; max-width: none; padding: 0; }
     section, .card, .panel { border: 0; border-radius: 0; box-shadow: none; margin: 0 0 0.8rem; padding: 0; }
     .result-section { border-top: 1px solid #888; padding-top: 0.4rem; }
+    .study-header { border-left: 0; }
     h2 { break-after: avoid; font-size: 14pt; }
     h3, .figure-title { break-after: avoid; font-size: 11pt; }
     figure, .summary-grid p, tr, .story, .conclusion, .limits, .statement, .metric { break-inside: avoid; }
-    figure img { max-height: 14cm; max-width: 100%; object-fit: contain; }
-    .scroll, .wide-figure { overflow: visible; }
+    /* Headings, and the short lines that introduce a block, stay with what follows them. */
+    h4, summary, dt, .sv-kicker, .sprint-tag, .purpose, .stale-note, .findings-source, .guide-title, caption { break-after: avoid; }
+    /* A figure block (title, chart, interpretation, caption) may continue on the next page after its chart,
+       so a chart that does not fit never drags its whole section away and leaves a blank region; the title
+       stays with the chart, and the caption starts right under it. */
+    figure, .story { break-inside: auto; }
+    figure > .static-figure, .sv-chart, .sv-bars, .sv-cards, .sv-card, .sv-notes, figcaption p, li, dd, .metric-row, .run-counts { break-inside: avoid; }
+    figcaption { break-before: avoid; }
+    figure img, .static-figure img { max-height: 7.6cm; max-width: 100%; object-fit: contain; }  /* about 3 in */
+    .scroll, .wide-figure, .sv-chart, .scroll.tall { max-height: none; overflow: visible; }
     .wide-figure img { max-width: 100%; }
-    details:not([open]) { display: none; }
-    details > summary { list-style: none; }
+    /* Overview: four cards in a row, two panels side by side, the time panel on the full width of the paper. */
+    .sv-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sv-value { font-size: 1.5rem; }
+    .sv-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sv-panels.stacked { grid-template-columns: minmax(0, 1fr); }
+    .sv-wide, .sv-wide:not(.long-series) { display: block; }
+    .sv-wide:not(.long-series) > figcaption { padding-top: 0; }
+    .sv-chart img { max-height: 7.6cm; max-width: 100%; min-width: 0; width: auto; }
+    .sv-wide .sv-chart img { margin: 0 auto; }
+    .findings-row { display: block; }
+    /* Disclosures: open in print (the script in index.html opens them before printing; the rule below does
+       the same where the browser supports it), with the summary as a small heading. */
+    details > summary { font-weight: 700; list-style: none; }
     details > summary::-webkit-details-marker { display: none; }
+    details:not([data-print="skip"], .candidate-details)::details-content { content-visibility: visible; display: block; }
+    details.finding-details > summary { display: none; }
+    details.finding-details > span { display: block; }
+    /* Bulk detail is left out, open or not, and says so in one line (the list of candidate pairs is named by
+       its class: see the note beside it in index.html). */
+    :is(details[data-print="skip"], details.candidate-details) > :not(summary) { display: none !important; }
+    :is(details[data-print="skip"], details.candidate-details) > summary::after { content: " — not printed: see the results page or the downloads."; font-weight: 400; }
+    .more-rows { display: none; }
+    /* Longitudinal monitoring: always the first modeled mutation, whichever was selected on screen. */
+    .longitudinal-figure { display: none !important; }
+    .longitudinal-figure:first-child { display: block !important; }
     table { font-size: 8pt; }
+    .scroll th, .scroll td { min-width: 0; overflow-wrap: anywhere; }  /* a wide table wraps its cells to fit the paper */
+    .scroll th { overflow-wrap: break-word; }                          /* ... and keeps each heading word whole */
+    .scroll td .badge { overflow-wrap: normal; }                       /* ... and each status badge whole */
+    thead { display: table-header-group; }  /* a table that continues on the next page repeats its headings */
     th { position: static; }
     a { color: inherit; text-decoration: none; }
     .summary-grid { grid-template-columns: repeat(3, 1fr); }
+    .metric-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .print-only { display: block; }
     .static-figure[hidden] { display: block !important; }  /* printing shows the static chart of the full analysis */
   }

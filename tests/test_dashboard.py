@@ -45,7 +45,7 @@ class DashboardTest(unittest.TestCase):
         self.assertNotIn("Synthetic example analysis", page)
         # The cross-source evidence comes first after the overview (results dashboard layout).
         headings = ["Individual and Pooled Data", "Cross-Source Evidence", "Sample Relationships", "Genetic Variation",
-                    "Changes Over Time", "Sequencing Evidence", "Advanced Analysis", "Downloads"]
+                    "Changes Over Time", "Sequencing Evidence", "Advanced Analysis", "Data and methods"]
         positions = [page.index(heading + "</h2>" if index else heading) for index, heading in enumerate(headings)]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("Shared: observed in both sources", page)

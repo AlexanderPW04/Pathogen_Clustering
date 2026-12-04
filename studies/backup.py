@@ -21,7 +21,8 @@ from studies.db import migrate
 from studies.storage import LocalArtifactStore, sha256
 
 TABLES = ["users", "studies", "memberships", "import_batches", "dataset_revisions", "specimens", "specimen_versions",
-          "sequence_records", "analysis_runs", "reports", "artifacts"]
+          "sequence_records", "analysis_runs", "reports", "artifacts", "input_supersessions", "study_changes",
+          "source_mappings"]
 
 
 def sqlite_path(url):
@@ -31,14 +32,27 @@ def sqlite_path(url):
     return Path(url[len("sqlite:///"):])
 
 
+def existing_database(url):
+    """The SQLite file of `url`, which must exist: opening a missing path would silently create an empty one."""
+
+    path = sqlite_path(url)
+    if not path.is_file():
+        raise ValueError(f"There is no study database at {path}; nothing was read or created.")
+    return path
+
+
 def counts(connection):
-    return {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in TABLES}
+    """Rows per table (a table that an older database does not have yet is left out)."""
+
+    present = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return {table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in TABLES
+            if table in present}
 
 
 def backup(database_url, artifact_dir, output):
     """Write a backup ZIP; returns the manifest."""
 
-    source = sqlite3.connect(sqlite_path(database_url))
+    source = sqlite3.connect(existing_database(database_url))
     store = LocalArtifactStore(artifact_dir)
     with tempfile.TemporaryDirectory() as folder:
         copy_path = Path(folder) / "studies.db"
@@ -78,14 +92,16 @@ def restore(archive_path, database_url, artifact_dir):
             store.put(content)
     migrate(database_url)  # a backup from an older version is brought to the current schema
     report = verify(database_url, artifact_dir)
-    report["matches_manifest"] = report["rows"] == manifest["rows"]
+    # Compared table by table as the backup recorded them: a backup made before a later migration added tables
+    # still matches (those tables are new and empty after the upgrade).
+    report["matches_manifest"] = all(report["rows"].get(table) == rows for table, rows in manifest["rows"].items())
     return report
 
 
 def verify(database_url, artifact_dir):
     """Every referenced artifact present with its checksum, and committed batches tied to revisions."""
 
-    connection = sqlite3.connect(sqlite_path(database_url))
+    connection = sqlite3.connect(existing_database(database_url))
     store = LocalArtifactStore(artifact_dir)
     problems = []
     for key, digest in connection.execute("SELECT DISTINCT storage_key, sha256 FROM artifacts").fetchall():
@@ -97,6 +113,14 @@ def verify(database_url, artifact_dir):
                                   "NULL").fetchone()[0]
     if unlinked:
         problems.append(f"{unlinked} committed batch(es) have no revision.")
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "input_supersessions" in tables:  # a correction decision must point at files the database still lists
+        orphans = connection.execute(
+            "SELECT COUNT(*) FROM input_supersessions s WHERE NOT EXISTS (SELECT 1 FROM artifacts a WHERE a.id = "
+            "s.superseded_artifact_id) OR (s.replacement_artifact_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "
+            "artifacts a WHERE a.id = s.replacement_artifact_id))").fetchone()[0]
+        if orphans:
+            problems.append(f"{orphans} correction decision(s) name a file that is no longer listed.")
     report = {"rows": counts(connection), "problems": problems}
     connection.close()
     return report
