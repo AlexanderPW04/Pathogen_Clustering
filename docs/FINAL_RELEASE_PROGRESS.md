@@ -153,9 +153,9 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
   Later committed as `108a410` (corrected 2026-12-03; on the remote branch `Nextstrain`, not on `main`; not
   deployed). Details: docs/PERSISTENT_STUDIES.md (rewritten 2026-12-03).
 
-## Surveillance continuity (2026-12-03, branch feat/surveillance-continuity, working tree on top of `108a410`)
+## Surveillance continuity (2026-12-03, branch feat/surveillance-continuity, commit `6c5fdfa` on top of `108a410`)
 
-- What changed (four workstreams plus a test and documentation pass; nothing committed, pushed, merged, or
+- What changed (four workstreams plus a test and documentation pass; committed locally, nothing pushed, merged, or
   deployed):
   - Register: aliases and previewed column mapping in the one-off review, the study batch preview ("Apply
     mapping"), and the command line (`--map FIELD=HEADER`); early-stage registers; a declared register is one

@@ -4,7 +4,7 @@
 
 ## Current state: surveillance continuity (December 3, 2026)
 
-- **Where the work is.** Branch `feat/surveillance-continuity`, on top of commit `108a410` ("Add the surveillance overview and persistent studies to the results page", also on the remote branch `Nextstrain`). Everything after `108a410` is in the **working tree and not committed**. Nothing was pushed, merged into `main`, or deployed by this work. The older default branch `sprint5-finalization` does not hold this work.
+- **Where the work is.** Branch `feat/surveillance-continuity`, on top of commit `108a410` ("Add the surveillance overview and persistent studies to the results page", also on the remote branch `Nextstrain`). Everything after `108a410` is commit `6c5fdfa` on this local branch (committed December 3, 2026). Nothing was pushed, merged into `main`, or deployed by this work. The older default branch `sprint5-finalization` does not hold this work.
 - **What the application now has** (one results page for one-off uploads and saved studies):
   - an optional surveillance sample register with aliases and previewed column mapping (one-off review, study batch preview, `manage_studies.py import-batch --map`);
   - an overview object with explicit numerators and denominators, typing contexts per scheme and version, a declared study context, and filters by collection date, site, source system, and typing context on study pages (filtered exports on demand; the retained report of each revision stays frozen);

@@ -11,7 +11,7 @@ assignment.
 
 How they were taken: a headless Chrome on one Windows machine, against the application running locally.
 "before" is commit `108a410` (the state before this work). "after" is the working tree after the fifth review fix
-round (December 3, 2026). No real phone or tablet, no other browser and no screen reader was used.
+round (December 3, 2026), which was committed later that day as part of `6c5fdfa`. No real phone or tablet, no other browser and no screen reader was used.
 
 | File | What it shows |
 | --- | --- |

@@ -2,8 +2,8 @@
 
 Branch `feat/surveillance-continuity`. The first version of the overview and of saved studies is commit `108a410`
 (December 2). The changes described here as current (register mapping, typing contexts, filters, per-study
-settings, scientific-file corrections, the new page order, the five review fix rounds of December 3, and a closing correction of two findings) are in
-the working tree of that branch and are **not committed**. Nothing was pushed, merged, or deployed by this work.
+settings, scientific-file corrections, the new page order, the five review fix rounds of December 3, and a closing correction of two findings) are
+commit `6c5fdfa` on that branch (local only). Nothing was pushed, merged, or deployed by this work.
 
 The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
 result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview

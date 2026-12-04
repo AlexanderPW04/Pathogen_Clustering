@@ -3,7 +3,7 @@
 Branch `feat/surveillance-continuity`. The first version of saved studies is commit `108a410` (December 2).
 Scientific-file corrections, identity rules (including the explicit correction of a specimen ID), register mapping
 in batches, the settings page, overview filters, the retention report, the account commands of the command line,
-the five review fix rounds of December 3, and a closing correction of two findings are in the working tree of this branch and are **not committed**.
+the five review fix rounds of December 3, and a closing correction of two findings are commit `6c5fdfa` on this branch (local only).
 Nothing was pushed, merged, or deployed by this work.
 
 A *study* keeps its data between visits. Each committed import batch becomes a numbered **data revision**.

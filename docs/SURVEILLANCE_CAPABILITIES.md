@@ -1,7 +1,7 @@
 # Surveillance capabilities: inputs, outputs, and fallbacks (2026-12-03)
 
-Branch `feat/surveillance-continuity` (working tree on top of commit `108a410`, including the five review fix
-rounds of December 3 and a closing correction of two findings; not committed, pushed, merged, or deployed). This page lists what the application does with each
+Branch `feat/surveillance-continuity` (commit `6c5fdfa` on top of commit `108a410`, including the five review fix
+rounds of December 3 and a closing correction of two findings; not pushed, merged, or deployed). This page lists what the application does with each
 combination of inputs, what it shows, and what it says when an input is missing. The same rules apply to a one-off
 upload and to a saved study: both use the same validation, the same overview object, the same scientific analysis,
 and the same exports. Nothing depends on an example button, a file name, a specimen ID, a genotype or site name, or
