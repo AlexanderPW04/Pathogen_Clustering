@@ -3,8 +3,8 @@
 Branch `feat/surveillance-continuity`. The first version of saved studies is commit `108a410` (December 2).
 Scientific-file corrections, identity rules (including the explicit correction of a specimen ID), register mapping
 in batches, the settings page, overview filters, the retention report, the account commands of the command line,
-the five review fix rounds of December 3, and a closing correction of two findings are commit `6c5fdfa` on this branch (local only).
-Nothing was pushed, merged, or deployed by this work.
+the five review fix rounds of December 3, and a closing correction of two findings are commit `6c5fdfa` on this branch.
+The branch was pushed to GitHub under the same name on December 3. Nothing was merged into `main` or deployed by this work.
 
 A *study* keeps its data between visits. Each committed import batch becomes a numbered **data revision**.
 Specimen changes are kept as immutable versions. Detailed analyses and reports are tied to the revision they used,
@@ -632,7 +632,7 @@ data enter a study only through the batch form and `manage_studies.py import-bat
      copy of the artifact folder taken at the same time) is **not tested**.
 
 **Not tested:** PostgreSQL; any object store; a host without a persistent disk; any hosted run of saved studies;
-two sessions importing into one study at the same time. Nothing was pushed, merged, or deployed by this work.
+two sessions importing into one study at the same time. Nothing was merged into `main` or deployed by this work.
 
 ## Verified locally (SQLite and a local folder)
 

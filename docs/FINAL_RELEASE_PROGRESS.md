@@ -155,8 +155,8 @@ Hosted re-check (2026-11-28, authorized): `f330071` deployed (`dep-dc594dojo6nc7
 
 ## Surveillance continuity (2026-12-03, branch feat/surveillance-continuity, commit `6c5fdfa` on top of `108a410`)
 
-- What changed (four workstreams plus a test and documentation pass; committed locally, nothing pushed, merged, or
-  deployed):
+- What changed (four workstreams plus a test and documentation pass; committed and pushed to the remote branch of the same
+  name; nothing merged into `main` or deployed):
   - Register: aliases and previewed column mapping in the one-off review, the study batch preview ("Apply
     mapping"), and the command line (`--map FIELD=HEADER`); early-stage registers; a declared register is one
     whatever its headers; Excel date cells at midnight read as dates.
