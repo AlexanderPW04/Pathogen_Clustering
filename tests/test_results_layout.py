@@ -27,10 +27,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
+import pandas as pd  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 import app as web  # noqa: E402
 import study_views  # noqa: E402
+from genomics.surveillance_overview import SIMULATED_STUDY, build_overview  # noqa: E402
+from genomics.surveillance_register import parse_text  # noqa: E402
 from studies import auth  # noqa: E402
 from studies.ingest import import_batch  # noqa: E402
 from studies.models import AnalysisRun, DatasetRevision, Membership, Report, Study, User  # noqa: E402
@@ -497,7 +500,7 @@ class DataAndMethodsTest(LayoutCase):
             self.assertNotIn("Sequencing outcomes by", quality, name)
         # Each overview chart has its numbers in words and as a table, with the CSV named.
         overview = section(PAGES["a"], "overview")
-        self.assertEqual(overview.count('class="chart-summary"'), 2)
+        self.assertEqual(overview.count('class="chart-summary visually-hidden"'), 2)  # DESIGN simplify T4
         self.assertEqual(overview.count('<details class="more chart-data" data-print="skip">'), 2)
         self.assertIn("surveillance_overview.csv", overview)
 
@@ -637,7 +640,7 @@ class PrintTest(LayoutCase):
 
         results = "".join(result_sections(page))
         return [(attributes, text_of(summary)) for attributes, summary in
-                re.findall(r"<details([^>]*)>\s*<summary>(.*?)</summary>", results, re.S)]
+                re.findall(r"<details([^>]*)>\s*<summary[^>]*>(.*?)</summary>", results, re.S)]
 
     def test_printing_does_not_depend_on_what_was_open(self):
         css = self.print_css()
@@ -659,10 +662,11 @@ class PrintTest(LayoutCase):
 
     def test_bulk_disclosures_are_marked_and_the_rest_print(self):
         skipped = ["Detailed tables (", "Additional figures (", "Run details and parameters", "Input completeness",
-                   "About this chart", "Data table (", "Show candidate pairs (", "Modeled mutations ("]
+                   "About this chart", "Data table: ", "Show candidate pairs (", "Modeled mutations ("]
         printed = ["Unavailable analyses (", "Methods and limitations", "Counts and their definitions",
                    "Provenance and declared context", "More findings (", "Input files (",
-                   "How the sources were connected", "Analyses in this run (", "What would complete this overview"]
+                   "How the sources were connected", "Analyses in this run (", "What would complete this overview",
+                   "How pooled rows are linked to the pooled analysis"]
         found = self.disclosures(PAGES["a"])
         for label in skipped + printed:
             matching = [attributes for attributes, summary in found if summary.startswith(label)]
@@ -903,6 +907,191 @@ class PageStructureTest(LayoutCase):
             self.assertTrue(boxes, name)
             for box in boxes:
                 self.assertRegex(box, r'role="region" aria-label="[^"]{8,}" tabindex="0"', (name, box))
+
+
+def overview_block(page):
+    """The surveillance overview block (div.sv) of a page, from its opening tag to its footer line."""
+
+    body = body_of(page)
+    start = body.index('<div class="sv"')
+    footer = body.index('class="help sv-footer"', start)
+    return body[start:body.index("</p>", footer) + 4]
+
+
+class SimplifiedOverviewTest(LayoutCase):
+    """DESIGN simplify (approved 2026-12-06, T1-T6): one data line, the cards and one plain sentence, the charts,
+    then the notes, a share row and the disclosures."""
+
+    LEAD = ("Of 8 individual specimens received, 6 were sequenced and 4 yielded an accepted representative genome "
+            "(genome recovery 4/6 = 66.7%). QC and genotype outcomes are as reported by the laboratory.")
+
+    def test_reading_order_of_the_block(self):
+        self.in_order(overview_block(PAGES["a"]), [
+            'id="sv-title"', 'id="sv-data-line"', 'class="sv-cards"', 'id="sv-lead"', 'class="sv-panels',
+            'id="sv-outcome-source"', 'class="help sv-pooled"', 'class="sv-share no-print"', 'id="sv-summary-box"',
+            'class="more sv-gaps"', 'class="help sv-footer"'])
+        # A saved study: its header states the data; the notes and the share row follow the charts likewise.
+        self.in_order(overview_block(PAGES["c"]), [
+            'id="sv-title"', 'class="sv-cards"', 'id="sv-lead"', 'class="sv-panels', 'id="sv-outcome-source"',
+            'class="sv-share no-print"', 'id="sv-summary-box"', 'class="help sv-footer"'])
+
+    def test_no_export_control_before_the_first_chart_and_all_of_them_in_the_share_row(self):
+        for name, links in [("a", 3), ("c", 2)]:
+            block = overview_block(PAGES[name])
+            head = block[:block.index('class="sv-chart"')]
+            for control in ['class="button-link"', 'id="copy-overview"', "sv-actions"]:
+                self.assertNotIn(control, head, (name, control))
+            share = block[block.index('class="sv-share no-print"'):block.index('id="sv-summary-box"')]
+            self.assertIn("Share this overview", text_of(share), name)
+            self.assertIn('id="copy-overview"', share, name)
+            self.assertEqual(share.count('class="button-link"'), block.count('class="button-link"'), name)
+            self.assertGreaterEqual(share.count('class="button-link"'), links, name)
+        # A saved study: the sentence about what the export buttons give sits beside them.
+        block = overview_block(PAGES["c"])
+        self.assertEqual(block.count('sv-export-note'), 1)
+        share = block[block.index('class="sv-share no-print"'):block.index('id="sv-summary-box"')]
+        self.assertIn("The export buttons give", text_of(share))
+
+    def test_one_data_line_above_the_cards(self):
+        for name in ["a", "b", "report"]:
+            self.assertNotIn('<dl class="sv-meta">', PAGES[name], name)  # the study header keeps its own dl
+        line = text_of(re.search(r'<p class="sv-meta-line" id="sv-data-line">(.*?)</p>', PAGES["a"], re.S).group(1))
+        self.assertEqual(line.strip(), "Synthetic example Simulated records · Uploaded register: 10 specimen(s) (8 "
+                                       "individual, 2 pooled); detailed sections below use only the files analyzed "
+                                       "in this run · Whole register (no filter) · Register snapshot 2026-03-30 · "
+                                       "Temporary analysis: results stay about 10 minutes")
+        self.assertEqual(line.lower().count("simulated"), 1)
+        # The analysis time of a one-off run is under Data and methods (and in every export).
+        provenance = re.search(r'<details class="more" id="sv-provenance">.*?</details>', section(PAGES["a"], "downloads"),
+                               re.S).group(0)
+        self.assertRegex(text_of(provenance), r"Analysis run \d{4}-\d\d-\d\d \d\d:\d\d UTC")
+        # Without a register: the data source and the temporary note.
+        empty = text_of(re.search(r'id="sv-data-line">(.*?)</p>', PAGES["b"], re.S).group(1))
+        self.assertIn("Temporary analysis: results stay about 10 minutes", empty)
+        self.assertNotIn("Register snapshot", empty)
+        # A retained analysis report names its analysis run and the revision it covers; nothing is temporary.
+        kept = text_of(re.search(r'id="sv-data-line">(.*?)</p>', PAGES["report"], re.S).group(1))
+        self.assertRegex(kept, r" · Analysis run \d{4}-\d\d-\d\d \d\d:\d\d UTC \(covers revision 1\)$")
+        self.assertIn("Register snapshot", kept)
+        self.assertNotIn("Temporary", kept)
+        # A saved-study page states its data in the study header instead.
+        self.assertNotIn('id="sv-data-line"', PAGES["c"])
+
+    def test_the_plain_sentence_under_the_cards(self):
+        block = overview_block(PAGES["a"])
+        lead = re.search(r'<p class="sv-lead" id="sv-lead">([^<]+)</p>', block).group(1)
+        self.assertEqual(unescape(lead), self.LEAD)
+        self.assertEqual(Disclosures(body_of(PAGES["a"])).inside["sv-lead"], 0)  # on screen and in print
+        # The summary keeps its own wording: the same outcome sentence with the snapshot.
+        summary = unescape(re.search(r'id="sv-summary-text">([^<]+)<', block).group(1))
+        self.assertIn("Of 8 individual specimens received (snapshot 2026-03-30), 6 were sequenced and 4 yielded an "
+                      "accepted representative genome (genome recovery 4/6 = 66.7%).", summary)
+        self.assertIn('id="sv-lead"', overview_block(PAGES["c"]))
+
+    def test_the_pooled_line_and_its_closed_reason(self):
+        block = overview_block(PAGES["a"])
+        line = re.search(r'<p class="help sv-pooled">([^<]+)</p>', block).group(1)
+        self.assertEqual(unescape(line), "Pooled specimens are counted separately: 2 registered, 1 sequenced. Pooled "
+                                         "data never give individual genotypes.")
+        why = re.search(r'<details class="more sv-pooled-why">\s*<summary>([^<]+)</summary>(.*?)</details>', block,
+                        re.S)
+        self.assertEqual(why.group(1), "How pooled rows are linked to the pooled analysis")
+        self.assertIn("The pooled variant files give no Specimen_ID, so pooled register rows are not linked to the "
+                      "pooled analysis (library IDs are never treated as specimen IDs).", text_of(why.group(2)))
+
+    def test_chart_numbers_are_out_of_view_but_printed_and_table_titles_carry_the_dates(self):
+        block = overview_block(PAGES["a"])
+        self.assertEqual(block.count('<p class="chart-summary visually-hidden">'), 2)
+        css = style_of(PAGES["a"])
+        self.assertRegex(css[css.index("@media print"):],
+                         r"\.chart-summary\.visually-hidden \{[^}]*clip: auto;[^}]*position: static;")
+        titles = re.findall(r'<details class="more chart-data" data-print="skip"><summary[^>]*>([^<]+)</summary>', block)
+        self.assertEqual(titles, ["Data table: 4 weeks, 2026-03-02 to 2026-03-23"] * 2)
+        from flask import render_template_string
+
+        with web.app.test_request_context("/"):
+            one = render_template_string(
+                "{% from '_surveillance_overview.html' import outcome_data %}{{ outcome_data(outcomes, None) }}",
+                outcomes={"bin": "week", "date_field": "received",
+                          "weeks": [{"week": "2026-03-02", "registered": 2, "sequenced": 1, "usable": 1}]})
+        self.assertRegex(one, r"<summary[^>]*>Data table: 1 week, 2026-03-02</summary>")
+
+    def test_an_older_saved_overview_renders_without_the_new_keys(self):
+        for name in ["saved_overview", "saved_page"]:
+            block = overview_block(PAGES[name])
+            self.assertIn('class="sv-cards"', block, name)
+            self.assertNotIn('id="sv-lead"', block, name)
+
+    # Repair of the verifiers' findings (.claude/specs/simplify/repair_progress.md).
+
+    def test_a_register_without_a_snapshot_date_says_so_in_the_data_line(self):
+        # M47: hard rule 2 (register snapshot date): a missing date is said, never left blank.
+        table = pd.read_csv(CONTRACT_REGISTER, dtype=str, keep_default_na=False)
+        table["Snapshot_Date"] = ""
+        overview = build_overview(NO_RUN, parse_text(table.to_csv(index=False)))
+        self.assertIsNone(overview.get("snapshot"))
+        line = data_line(render_overview(overview))
+        self.assertIn(" · Register snapshot not supplied · Temporary analysis: results stay about 10 minutes", line)
+
+    def test_a_label_that_already_says_simulated_gets_no_badge(self):
+        # M10 (DESIGN T5): a simulated saved study's label says "not real surveillance data" itself.
+        overview = build_overview(NO_RUN, parse_text(CONTRACT_REGISTER.read_text(encoding="utf-8")), synthetic=True,
+                                  provenance={"study": "Layout study", "revision": 1})
+        self.assertEqual(overview["source_label"], SIMULATED_STUDY)
+        line = data_line(render_overview(overview, retained="analysis", study={"role": "viewer"}, report=True))
+        self.assertTrue(line.startswith(SIMULATED_STUDY + " · "), line)
+        self.assertNotIn("Simulated records", line)
+        self.assertEqual(line.lower().count("simulated"), 1)
+        self.assertNotIn("Temporary", line)
+
+    def test_the_printed_numbers_of_each_chart_in_words(self):
+        # M31: the "In numbers" lines (out of view on screen, printed) keep their wording.
+        block = overview_block(PAGES["a"])
+        lines = [unescape(text) for text in re.findall(r'<p class="chart-summary visually-hidden">([^<]+)</p>', block)]
+        self.assertEqual(lines, [
+            "In numbers: 4 weeks (2026-03-02 to 2026-03-23); 8 specimen(s) received, 6 sequenced, 4 with a usable "
+            "representative genome.",
+            "In numbers: 4 weeks (2026-03-02 to 2026-03-23) with at least one usable genome; 4 dated genome(s) in 3 "
+            "categories."])
+
+    def test_the_share_row_is_a_labelled_group_and_the_two_data_tables_have_different_names(self):
+        # review S2: the label names the group of export controls for assistive technology.
+        block = overview_block(PAGES["a"])
+        self.assertIn('<div class="sv-share no-print" role="group" aria-labelledby="sv-share-label">', block)
+        self.assertIn('<p class="sv-share-label" id="sv-share-label">Share this overview</p>', block)
+        # review S3: the two data-table disclosures are told apart by the chart they belong to.
+        names = re.findall(r'<details class="more chart-data" data-print="skip"><summary aria-label="([^"]+)">', block)
+        self.assertEqual(names, ["Sequencing outcomes by week. Data table: 4 weeks, 2026-03-02 to 2026-03-23",
+                                 "Genotype composition by week. Data table: 4 weeks, 2026-03-02 to 2026-03-23"])
+
+    def test_the_data_line_uses_the_block_width_and_the_lead_follows_the_text_size(self):
+        # browser S1: the data line is short items, not prose: not held to the reading measure (it wrapped into a
+        # narrow column). browser S2: the lead sentence grows with the browser's text size (rem, not the body's px).
+        css = style_of(PAGES["a"])
+        screen = css[:css.index("@media print")]
+        self.assertRegex(screen, r"\n\s*\.sv-meta-line \{[^}]*max-width: none;")
+        self.assertRegex(screen, r"\n\s*\.sv-lead \{[^}]*font-size: 1rem;")
+        self.assertRegex(css[css.index("@media print"):], r"\.sv-lead \{ font-size: inherit; \}")
+
+
+CONTRACT_REGISTER = ROOT / "tests" / "fixtures" / "surveillance_contract_register.csv"
+NO_RUN = {"individual": None, "pooled": None}
+
+
+def render_overview(overview, retained=None, study=None, report=None):
+    """The overview block alone, drawn by the macro the pages use (a one-off page unless `study` is given)."""
+
+    from flask import render_template_string
+
+    with web.app.test_request_context("/"):
+        return render_template_string(
+            "{% from '_surveillance_overview.html' import surveillance_overview with context %}"
+            "{{ surveillance_overview(sv, None, {}, retained=retained) }}",
+            sv=overview, retained=retained, study=study, report=report)
+
+
+def data_line(html):
+    return text_of(re.search(r'<p class="sv-meta-line" id="sv-data-line">(.*?)</p>', html, re.S).group(1)).strip()
 
 
 class SavedShapesTest(LayoutCase):

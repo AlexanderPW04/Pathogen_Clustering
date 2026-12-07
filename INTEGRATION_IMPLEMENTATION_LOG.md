@@ -334,6 +334,121 @@ touched. Example (Batch A with DEMO-SP003 written "genotype  a"): cards 8 / 6 /
 4 (66.7%); Genotype A, genotype  a, Genotype B and Unassigned 1 / 4 (25.0%)
 each; typing coverage 3 / 4 (75.0%). Tests: `tests/test_label_spelling.py`.
 
+### Surveillance overview simplified (December 6, 2026)
+
+A later change on this branch, made on December 6, 2026 after commit
+`5bce444`. Owner's request (verbatim): "We need to keep the dashboard for this
+simplistic and understableable for the other part that isnt from the main
+sprints.", answered "Yes, simplify it" to six proposed changes. Design:
+`.claude/specs/simplify/DESIGN.md`; logs and checks in the same folder
+(`build_progress.md`, `repair_progress.md`, `verify_*.md`, `verify_final.md`).
+
+The six changes (overview block only, `templates/_surveillance_overview.html`
+and `templates/_styles.html`):
+
+1. T1: one muted data line (`#sv-data-line`) replaces the five-line label list
+   above the cards: data source, scope (with "Whole register (no filter)" on a
+   one-off run), "Register snapshot <date>" (or "not supplied"), and
+   "Temporary analysis: results stay about 10 minutes" on a one-off page or
+   "Analysis run <time>" on a retained report. The one-off analysis time is in
+   the provenance block under "Data and methods" and in every export.
+2. T2: the notes that qualify the numbers (outcome source, pooled specimens,
+   label spellings) moved below the charts. The pooled note is one line
+   ("Pooled specimens are counted separately: … Pooled data never give
+   individual genotypes.") with the link note in a closed disclosure "How
+   pooled rows are linked to the pooled analysis", which prints open.
+3. T3: the export links and "Copy summary" moved from beside the heading to a
+   share row ("Share this overview", not printed) below the notes. On a
+   saved-study page the sentence on what the export buttons give is in that
+   row (same text and conditions; new macro `export_note`).
+4. T4: each chart's "In numbers" line is out of view on screen (class
+   `visually-hidden`), read by screen readers and printed; data-table titles
+   carry their dates ("Data table: 4 weeks, 2026-03-02 to 2026-03-23") and an
+   accessible name with the chart's title.
+5. T5: "simulated" is said once in the data line (the badge "Simulated
+   records"); register values, the page banner, the summary and the exports
+   keep their wording.
+6. T6: one plain sentence under the cards (`#sv-lead`), for example "Of 8
+   individual specimens received, 6 were sequenced and 4 yielded an accepted
+   representative genome (genome recovery 4/6 = 66.7%). QC and genotype
+   outcomes are as reported by the laboratory."
+
+The one Python change (`genomics/surveillance_overview.py`): the code that
+builds the outcome sentence was moved out of `summary_text()` into a helper
+`outcome_sentence(overview, with_snapshot=True)`, which `summary_text()` now
+calls, with the constant `LAB_REPORTED`. `build_overview()` stores
+`overview["summary_lead"]` (the sentence without the snapshot, then
+`LAB_REPORTED`) when there are cards. It is not in `SUMMARY_KEYS` or
+`SUMMARY_EXTRA`, so it is never exported. An overview saved earlier has no
+`summary_lead`, and its page shows no such sentence. Repairs after review (same
+day): the share row is a labelled group, the two data tables have different
+accessible names, the data line uses the block's width, and the lead sentence
+grows with the browser's text size.
+
+What did not change: every number, denominator, threshold and validation rule;
+`overview["summary"]` (the same text for every input; CODE review and tests
+with stored expected texts); the export files (CSV, PNG, overview PDF and
+report PDF compared below; the workbook and `analysis_summary.json` are made by
+unchanged export code, and a test checks that `summary_lead` is not in the
+JSON, CSV or PDF text); the Sprint 2 to 4 sections of the results page;
+nothing under `studies/`, `wastewater/` or `literature/` (CODE, `git diff`).
+
+Measured on the synthetic surveillance example (RAN, test-client pages of
+`HEAD` and of the changed tree; text in closed disclosures and out-of-view text
+not counted): words from the heading "Surveillance overview" to the first
+chart, 166 before and 113 after (165 and 109 without the " · " separators),
+against the design target of about 105; words of the whole block, desktop /
+phone with the chart hint, 369 / 387 before and 345 / 363 after.
+
+Verified by the final check (`.claude/specs/simplify/verify_final.md`; RAN
+unless stated):
+- Test modules with the real MAFFT: `tests.test_results_layout`,
+  `test_surveillance_overview`, `test_overview_scope`, `test_label_spelling`,
+  `test_generality`, `test_register_mapping`, `test_mode_upload`,
+  `test_results_dashboard`: "Ran 320 tests in 675.152s", OK;
+  `tests.test_study_integration`, `test_specimen_relabel`,
+  `test_study_corrections`, `test_study_retention`, `test_studies`: "Ran 228
+  tests in 896.030s", OK. New tests: `SimplifiedOverviewTest`
+  (`tests/test_results_layout.py`), `SummaryLeadTest`
+  (`tests/test_surveillance_overview.py`), and one each in
+  `tests/test_label_spelling.py` and `tests/test_study_integration.py`.
+  Nine deliberately broken copies of the code (one per repaired finding) were
+  each caught by a test.
+- Sample exports made again with
+  `validation/make_surveillance_sample_exports.py` equal
+  `docs/surveillance_evidence/sample_exports/` apart from the run time (CSV,
+  overview PDF and report PDF text, PNG pixels outside the two time lines).
+- Headless Chrome on one Windows computer (RENDERED): at 1440 x 900 the data
+  line is 2 lines and the four cards, the sentence and the top of the charts
+  are in the first screen; no sideways scrolling at 1440 or 360 px. Captures:
+  `docs/surveillance_evidence/screenshots/simplified_one_off_results_*.jpg`.
+- `git diff --check` clean; changed files keep their line endings.
+
+Not met or not checked:
+- At 360 x 800 the data line of the synthetic example is six lines (128 px), so
+  only the labels of the first cards show at the bottom of the first screen,
+  not their numbers; the design target "first card inside the first screen at
+  360 px" is not met (owner's decision: shortening the line changes its
+  wording).
+- 113 words before the first chart against the target of about 105 (owner's
+  decision).
+- The new disclosure title "How pooled rows are linked to the pooled analysis"
+  stays 16 px at a larger browser text size, as older disclosure titles do.
+- Whole suite after this change (RAN, December 7, 2026, real MAFFT, an empty
+  private temporary folder): first run "Ran 1430 tests", 1 failure,
+  `test_homepage_sprint4_ui.LocalPreviewTest.test_every_preview_state_opens_and_is_labelled_synthetic`.
+  Cause, not this change: `validation/local_ui_preview.py` wrote its mock
+  answers file to the temporary folder only when started as a program, so the
+  test passed only where an earlier manual preview had left that file (the
+  failure reproduces on a copy of commit `5bce444` with an empty temporary
+  folder). The script now writes the file when it is loaded. Second run on
+  the same tree with that fix: "Ran 1430 tests in 2873.381s", "OK (skipped=1)".
+- Not checked: print or PDF of the
+  changed page; the Copy summary script in a browser after the button moved;
+  saved-study pages and retained reports in a browser (only through the tests
+  above); widths other than 1440 and 360 px; screen-reader output (only the
+  markup was checked).
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

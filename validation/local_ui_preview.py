@@ -110,6 +110,9 @@ MOCK_FACTS = {"extraction": {"PMID:9400008": {"facts": [{
         "Reasoning_Summary": "The passage names the sample and a collection site in another state."}],
         "insufficient_evidence_samples": [], "notes": ""}}}
 MOCK_FILE = Path(tempfile.gettempdir()) / "genomic_surveillance_ui_preview_mock.json"
+# Written when the module is loaded, so the preview also works when it is imported (the tests do that) and never
+# reads a file left by an earlier version.
+MOCK_FILE.write_text(json.dumps(MOCK_FACTS), encoding="utf-8")
 PREVIEW_TOKENS = {}  # staged upload token -> preview state
 real_source = literature_view.literature_source
 
@@ -374,5 +377,4 @@ def preview_state(state):
 
 
 if __name__ == "__main__":
-    MOCK_FILE.write_text(json.dumps(MOCK_FACTS), encoding="utf-8")
     app.run(host="127.0.0.1", port=int(os.getenv("PREVIEW_PORT", "5058")), threaded=True)

@@ -34,8 +34,9 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
 - **Study results page** (`/studies/<id>`): the same results page as a one-off run, with a study header instead
   of the upload toolbar: study name, revision, newest import, contributing source systems with their newest
   snapshots, and one freshness sentence (for example "Overview includes revision 2; detailed analysis last
-  completed for revision 1."). Then the overview (always the current revision), the filter form, the detailed
-  analyses (from the newest successful run, with their revision stated), and "Data and methods" last. When the
+  completed for revision 1."). Then the overview (always the current revision; its filter form sits under its
+  heading, and, since a later change on this branch made on December 6, 2026 after commit `5bce444`, its export
+  buttons and the sentence saying what they give sit in a share row below its charts), the detailed analyses (from the newest successful run, with their revision stated), and "Data and methods" last. When the
   overview is newer than the analysis, "Reports and downloads" (with "Individual files") says "From the detailed
   analysis of revision K; the overview at the top includes revision N.", and the run's own overview files are
   labeled "Surveillance overview (CSV) of the detailed analysis of revision K" (likewise the PNG). A study page
@@ -679,8 +680,8 @@ two sessions importing into one study at the same time. Nothing was merged into 
 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
   findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
-  damaged before the commit), and the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`):
-  `Ran 1415 tests … OK (skipped=1)` (2026-12-04). Study tests: `tests/test_studies.py`,
+  damaged before the commit), the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`), and the tests of the simplified
+  overview block of 2026-12-06: `Ran 1430 tests … OK (skipped=1)` (2026-12-07). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two

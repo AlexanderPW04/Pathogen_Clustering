@@ -709,6 +709,10 @@ class OneOffRouteTest(RouteCase):
         self.assertIsNone(block(review, "review-id-warnings"))
         page = self.run_analysis(review)
         self.assertEqual(block(page, "sv-label-spellings"), text)
+        # DESIGN simplify T2: the note qualifies the numbers below the charts, before the share row.
+        order = [page.index(marker) for marker in ['class="sv-panels', 'id="sv-label-spellings"',
+                                                   'class="sv-share no-print"']]
+        self.assertEqual(order, sorted(order))
         self.assertIn("Label spellings " + text, block(page, "sv-provenance"))
         shown = flat(page)
         for sentence in ["Specimens received 11", "Usable representative genomes 5", "Genome recovery 71.4%",

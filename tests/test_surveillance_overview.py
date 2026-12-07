@@ -282,6 +282,115 @@ class NextstrainTest(unittest.TestCase):
         self.assertIn("user name or password", dataset_address_problem(address))
 
 
+ALL_SPECIMENS = [f"DEMO-SP00{number}" for number in range(1, 9)]
+LAB = "QC and genotype outcomes are as reported by the laboratory."
+LINKED = " QC and genotype outcomes are as reported by the laboratory. 0 of 6 representative sequences are among the " \
+         "sequences analyzed in this run."
+TYPED = " Genotype A: 2 of 4 genomes (50.0%); 1 unassigned (DEMO-TYPING, DEMO-v1). Composition among sampled genomes, " \
+        "not population prevalence."
+
+
+class SummaryLeadTest(unittest.TestCase):
+    """DESIGN simplify T6/P1: the plain sentence under the cards is the summary's outcome sentence without the
+    snapshot, plus the laboratory sentence. The summary itself is unchanged (expected texts written by commit
+    5bce444, before this change)."""
+
+    # name -> (register text, build_overview keywords, expected summary_lead, expected summary)
+    VARIANTS = {
+        "received": (CONTRACT, {},
+                     "Of 8 individual specimens received, 6 were sequenced and 4 yielded an accepted representative "
+                     "genome (genome recovery 4/6 = 66.7%).",
+                     "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an "
+                     "accepted representative genome (genome recovery 4/6 = 66.7%)." + TYPED + LINKED),
+        "registered without receipt dates": (
+            edited({specimen: {"Received_Date": ""} for specimen in ALL_SPECIMENS}), {},
+            "Of 8 individual specimens registered (no receipt dates supplied), 6 were sequenced and 4 yielded an "
+            "accepted representative genome (genome recovery 4/6 = 66.7%).",
+            "Of 8 individual specimens registered (no receipt dates supplied; snapshot 2026-12-02), 6 were sequenced "
+            "and 4 yielded an accepted representative genome (genome recovery 4/6 = 66.7%)." + TYPED + LINKED),
+        "registered, some receipt dates": (
+            edited({"DEMO-SP008": {"Received_Date": ""}}), {},
+            "Of 8 individual specimens registered (7 with a receipt date), 6 were sequenced and 4 yielded an "
+            "accepted representative genome (genome recovery 4/6 = 66.7%).",
+            "Of 8 individual specimens registered (7 with a receipt date; snapshot 2026-12-02), 6 were sequenced and "
+            "4 yielded an accepted representative genome (genome recovery 4/6 = 66.7%)." + TYPED + LINKED),
+        "receipt by source contract": (
+            edited({specimen: {"Received_Date": ""} for specimen in ALL_SPECIMENS}),
+            {"context": {"receipt_by_contract": True}},
+            "Of 8 individual specimens received (per source contract), 6 were sequenced and 4 yielded an accepted "
+            "representative genome (genome recovery 4/6 = 66.7%).",
+            "Of 8 individual specimens received (per source contract; snapshot 2026-12-02), 6 were sequenced and 4 "
+            "yielded an accepted representative genome (genome recovery 4/6 = 66.7%)." + TYPED + LINKED),
+        "sequencing status not provided": (
+            edited({specimen: {"Sequenced": "", "Genome_QC_Status": ""} for specimen in ALL_SPECIMENS}), {},
+            "Of 8 individual specimens received, the sequencing status was not provided for any of them, so "
+            "specimens sequenced, usable representative genomes and genome recovery are not shown.",
+            "Of 8 individual specimens received (snapshot 2026-12-02), the sequencing status was not provided for "
+            "any of them, so specimens sequenced, usable representative genomes and genome recovery are not shown."
+            + LINKED),
+        "QC outcome not provided": (
+            edited({specimen: {"Genome_QC_Status": ""} for specimen in ALL_SPECIMENS}), {},
+            "Of 8 individual specimens received, 6 were sequenced; the genome-QC outcome was not provided for any "
+            "of them, so usable representative genomes and genome recovery are not shown.",
+            "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced; the genome-QC outcome was "
+            "not provided for any of them, so usable representative genomes and genome recovery are not shown."
+            + LINKED),
+        "recovery not shown": (
+            edited({"DEMO-SP005": {"Genome_QC_Status": "unknown"}}), {},
+            "Of 8 individual specimens received, 6 were sequenced and 4 yielded an accepted representative genome; "
+            "genome recovery is not shown (1 sequenced specimen(s) have no final QC outcome (pending or unknown)).",
+            "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an accepted "
+            "representative genome; genome recovery is not shown (1 sequenced specimen(s) have no final QC outcome "
+            "(pending or unknown))." + TYPED + LINKED),
+        "partial region": (
+            CONTRACT, {"context": {"genome_scope": "partial_region", "region": "S gene"}},
+            "Of 8 individual specimens received, 6 were sequenced and 4 yielded an accepted representative sequence "
+            "(sequence recovery (partial region) 4/6 = 66.7%).",
+            "Of 8 individual specimens received (snapshot 2026-12-02), 6 were sequenced and 4 yielded an accepted "
+            "representative sequence (sequence recovery (partial region) 4/6 = 66.7%). Genotype A: 2 of 4 sequences "
+            "(50.0%); 1 unassigned (DEMO-TYPING, DEMO-v1). Composition among sampled sequences, not population "
+            "prevalence." + LINKED),
+    }
+
+    def test_each_variant_of_the_sentence_and_an_unchanged_summary(self):
+        from genomics.surveillance_overview import outcome_sentence
+
+        for name, (text, keywords, lead, summary) in self.VARIANTS.items():
+            with self.subTest(name):
+                parsed = parse_text(text)
+                self.assertEqual(parsed["problems"], [])
+                overview = build_overview(NO_RUN, parsed, **keywords)
+                self.assertEqual(overview["summary"], summary)
+                self.assertEqual(overview["summary_lead"], lead + " " + LAB)
+                self.assertEqual(outcome_sentence(overview, with_snapshot=False), lead)
+                self.assertIn(outcome_sentence(overview), overview["summary"])  # the same code builds both
+
+    def test_a_filtered_view_describes_its_selection_and_an_empty_or_pooled_scope_has_no_sentence(self):
+        from genomics.surveillance_overview import select_scope
+        from surveillance_fixtures import POOLED_REGISTER
+
+        scoped, selection = select_scope(parse_text(CONTRACT), sites=["Site A"])
+        overview = build_overview(NO_RUN, scoped, selection=selection)
+        self.assertEqual(overview["summary_lead"], "Of 4 individual specimens received, 3 were sequenced and 3 yielded "
+                                                   "an accepted representative genome (genome recovery 3/3 = 100.0%). "
+                                                   + LAB)
+        self.assertTrue(overview["summary"].startswith("Filtered view (site Site A). Of 4 individual specimens received "
+                                                       "(snapshot 2026-12-02), 3 were sequenced"))
+        scoped, selection = select_scope(parse_text(CONTRACT), sites=["No such site"])
+        self.assertNotIn("summary_lead", build_overview(NO_RUN, scoped, selection=selection))
+        self.assertNotIn("summary_lead", overview_for(POOLED_REGISTER))
+        self.assertNotIn("summary_lead", build_overview(NO_RUN, None))  # no register
+
+    def test_the_sentence_is_never_exported(self):
+        from genomics.surveillance_overview import export_summary, provenance_lines
+
+        overview = overview_for(CONTRACT)
+        self.assertNotIn("summary_lead", export_summary(overview))  # analysis_summary.json, PDF and workbook
+        lead = overview["summary_lead"]
+        self.assertNotIn(lead.split(",")[0] + ",", overview_table(overview).to_csv(index=False))
+        self.assertNotIn(lead.split(",")[0] + ",", " ".join(str(value) for _, value in provenance_lines(overview)))
+
+
 def run_example(client, field):
     review = client.post("/", data={field: "1"}).get_data(as_text=True)
     token = re.search(r'name="token" value="([^"]+)"', review).group(1)
@@ -374,6 +483,11 @@ class WebsiteTest(unittest.TestCase):
         self.assertIn(stored["summary"], pdf_text)
         self.assertIn("Genome recovery: 66.7%", pdf_text)
         self.assertIn("Synthetic example (simulated data)", pdf_text)
+        # DESIGN simplify P1: the page's sentence under the cards is not exported (the exports keep the summary).
+        lead = re.search(r'id="sv-lead">([^<]+)<', self.page).group(1).replace("&#39;", "'")
+        self.assertNotIn("summary_lead", stored)
+        for text in (pdf_text, self.get("surveillance_overview.csv").data.decode("utf-8"), json.dumps(full)):
+            self.assertNotIn(lead.split(",")[0] + ",", text)
 
     def test_overview_figure_is_downloadable_and_first_in_the_report(self):
         self.assertTrue(self.get("surveillance_overview.png").data.startswith(b"\x89PNG"))

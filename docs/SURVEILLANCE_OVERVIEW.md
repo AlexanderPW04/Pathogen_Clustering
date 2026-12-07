@@ -1,11 +1,13 @@
-# Surveillance overview and the optional sample register (updated 2026-12-03)
+# Surveillance overview and the optional sample register (updated 2026-12-06)
 
 Branch `feat/surveillance-continuity`. The first version of the overview and of saved studies is commit `108a410`
 (December 2). The changes described here as current (register mapping, typing contexts, filters, per-study
 settings, scientific-file corrections, the new page order, the five review fix rounds of December 3, and a closing correction of two findings) are
 commit `6c5fdfa` on that branch, which was pushed to GitHub under the same name on December 3. The label-spelling
-rules of December 4 ("Label spellings" below) are a later commit on that branch, made after that push. Nothing was
-merged into `main` or deployed by this work.
+rules of December 4 ("Label spellings" below) are a later commit on that branch, made after that push. The simpler
+layout of the overview block described in "The results page, top to bottom" is a later change on this branch, made
+on December 6, 2026 after commit `5bce444`: it changes what the page shows and where, not any number, rule or
+export file. Nothing was merged into `main` or deployed by this work.
 
 The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
 result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview
@@ -19,26 +21,66 @@ What is available with which inputs, and what the page says when an input is mis
 
 The same page serves a one-off upload and a saved study.
 
-1. **Header.** Data source ("Uploaded snapshot", "Retained study data", or a synthetic label), scope, register
-   snapshot date, analysis time (UTC), and the number of input files with a link to their list. File names are
-   not listed above the overview. A saved study shows its own header instead (study name, revision, newest import,
+1. **Header.** The number of input files with a link to their list, and "Download results". File names are not
+   listed above the overview. A saved study shows its own header instead (study name, revision, newest import,
    source systems, one freshness sentence, study actions).
-2. **Primary numbers.** With a register: four cards (received or registered, sequenced, usable representative
-   genomes, genome recovery), each with its numerator and denominator. Without a register: the run's own counts,
-   labeled as analysis counts.
-3. **Two overview panels** side by side on wide screens: sequencing outcomes, and genotype composition.
-4. **One time panel:** genotype composition by collection week (by month when the span is longer than 26 weeks).
+2. **Heading and one data line.** The heading "Surveillance overview" has no buttons beside it. Under it, on a
+   one-off page and on a retained report page, one muted line says which data these are, its items separated by
+   " · ": the data source ("Uploaded snapshot", "Retained study data", or a synthetic label; for the bundled
+   example "Synthetic example" with the badge "Simulated records", so "simulated" is said once in the line; a
+   label that already says "not real surveillance data" gets no badge), the reporting scope (a one-off run adds
+   "Whole register (no filter)"), "Register snapshot <date>" (or "not supplied"), and on a one-off page
+   "Temporary analysis: results stay about 10 minutes". A retained report ends the line with "Analysis run
+   <time>" instead ("(covers revision N)" for an analysis report). The analysis time (UTC) of a one-off run is
+   no longer in this line: it is in the provenance block under "Data and methods" and in every export. For the
+   synthetic example the line reads "Synthetic example", the badge, then "· Uploaded register: 10 specimen(s) (8
+   individual, 2 pooled); detailed sections below use only the files analyzed in this run · Whole register (no
+   filter) · Register snapshot 2026-03-30 · Temporary analysis: results stay about 10 minutes". Without a
+   register the line holds the data source and the temporary note. A saved-study page has no such line (its
+   header states the data); it shows its filter form and the "Reporting scope" line here instead. When a filter
+   is active, the "Filtered view" sentence follows.
+3. **Primary numbers.** With a register: four cards (received or registered, sequenced, usable representative
+   genomes, genome recovery), each with its numerator and denominator, and the reasons of any card that is not
+   available. Under them one plain sentence says the cards in words, without the snapshot (the data line names
+   it), for example "Of 8 individual specimens received, 6 were sequenced and 4 yielded an accepted
+   representative genome (genome recovery 4/6 = 66.7%). QC and genotype outcomes are as reported by the
+   laboratory." It is built by the same code as the first sentence of the summary
+   (`outcome_sentence()` in `genomics/surveillance_overview.py`), is stored as `summary_lead`, describes a
+   filtered selection as the cards do, prints, and is never exported. An overview saved before this change has
+   no `summary_lead`, and its page shows no such sentence. Without a register: the run's own counts, labeled as
+   analysis counts, and the summary sentence.
+4. **Two overview panels** side by side on wide screens: sequencing outcomes, and genotype composition. Each
+   chart's numbers in words ("In numbers: …") are out of view on screen but read by screen readers and printed
+   (the data tables are not printed). Each chart's closed data table is titled with its dates, for example
+   "Data table: 4 weeks, 2026-03-02 to 2026-03-23" ("Data table: 1 week, 2026-03-02" for one row); its
+   accessible name also names the chart, so the two tables can be told apart.
+5. **One time panel:** genotype composition by collection week (by month when the span is longer than 26 weeks).
    Below 1500 px it spans the full width under the two panels; from 1500 px the three panels stand in one row
    when the time series has at most twelve weeks or months, and the time chart is never wider than its column.
    Above 900 px chart images are capped in height and each panel keeps its own height; a series of more than
    twelve weeks or months takes the full row with its chart uncapped, so it uses the whole row (the panels above
    it then stack, and their charts keep the cap). Likewise, when the "Sequencing outcomes" chart has more than
    twelve weeks or months, the panels stack and that chart uses the whole row uncapped.
-5. **Main findings:** three, with "More findings (N)" for the rest. Limitations sit beside them on wide screens.
-6. **Detailed analyses:** variation, mutation trends, related samples, cross-source comparison, sequencing
+6. **Notes that qualify the numbers**, below the charts (directly after the cards and their sentence when there
+   are no charts): who reported the outcomes (the same sentence the exports print, for example "QC outcomes:
+   laboratory-reported (imported with the register); … Not computed or verified by this application."), and how
+   pooled specimens are counted, in one line, for example "Pooled specimens are counted separately: 2
+   registered, 1 sequenced. Pooled data never give individual genotypes.", followed by a closed disclosure "How
+   pooled rows are linked to the pooled analysis" that holds the link note (it prints open). A register with
+   pooled specimens only and no cards shows the link note itself, as before. Then the label-spelling note when
+   labels were counted together or look-alike genotype names exist.
+7. **Share row** ("Share this overview", not printed): the overview export links (CSV, PNG, PDF) and "Copy
+   summary", below what they export. On a saved-study page the sentence saying what the export buttons give
+   ("The export buttons give …", ending "Dates select by collection date.") is in this row too; for an empty
+   filtered selection the row holds only that sentence and the links to the retained report.
+8. **Two closed disclosures** ("Summary sentence (for reports and messages)", "What would complete this
+   overview"), the register checks where the page shows them, and the footer line (Nextstrain, and "not a live
+   feed").
+9. **Main findings:** three, with "More findings (N)" for the rest. Limitations sit beside them on wide screens.
+10. **Detailed analyses:** variation, mutation trends, related samples, cross-source comparison, sequencing
    evidence and QC, advanced sections. On a saved study whose overview is newer than its detailed analysis, each
    detailed section says which revision it describes.
-7. **Data and methods** (last): reports and downloads, input files (or a study's "Inputs used"), the provenance
+11. **Data and methods** (last): reports and downloads, input files (or a study's "Inputs used"), the provenance
    block with the declared context, register checks with the column mapping and unused columns, count
    definitions, how the sources were connected, methods, limitations, and run details.
 
@@ -50,6 +92,10 @@ next page between their blocks, a heading stays with its first block, and a char
 start of its caption. In the checked pages the overview (header, cards, three panels, Nextstrain line) ended on
 page 2 on Letter and A4, and no page except the last was more than about one third blank (highest measured: 32%).
 The header navigation of the saved-study pages does not print. Print was checked only in headless Chrome.
+Since the change of December 6, 2026, the print rules also show each chart's "In numbers" line (out of view on
+screen), print the plain sentence under the cards and the notes below the charts (with the pooled-link disclosure
+open), and leave out the share row. The printed pages of the changed block were not checked; the page counts above
+are from before that change.
 
 ## Input: the surveillance sample register (optional)
 
@@ -432,6 +478,9 @@ own sharing and frequency views; a build may be a filtered subset and is not the
 - CSV files carry no byte-order mark; some spreadsheet programs need their UTF-8 import option to show non-ASCII
   text correctly.
 - Rates that are not exactly 0 or 100 show as "<0.1%" or ">99.9%" at the extremes (see "Rate display rule").
+- On a 360 px wide phone screen (800 px tall) the data line of the synthetic example takes six lines, so only the
+  labels of the first cards show at the bottom of the first screen, not their numbers (measured in headless Chrome
+  after the change of December 6, 2026). The line's items were kept word for word.
 - On one-off example runs the synthetic-example notice stands above the results title. This was left as it is:
   moving it below the title needs a nested section and a second copy for pages without a dashboard.
 - The batch form's reference-change select still cuts its long option texts in the closed state at 320 and 360 px

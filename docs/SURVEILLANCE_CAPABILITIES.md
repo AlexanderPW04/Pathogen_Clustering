@@ -217,8 +217,8 @@ name was checked; whether their content states it was not checked.
 ## What was verified, and how
 
 - Automated tests through the real routes with non-demo file names and a fake MAFFT. Whole suite on the final code,
-  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, and the label-spelling tests of 2026-12-04:
-  `Ran 1415 tests … OK (skipped=1)` (2026-12-04). `tests/test_generality.py`
+  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, the label-spelling tests of 2026-12-04, and the tests of the simplified overview block of 2026-12-06:
+  `Ran 1430 tests … OK (skipped=1)` (2026-12-07). `tests/test_generality.py`
   holds the cross-route checks (second cohort through both routes with page, CSV, PDF, workbook, and JSON
   agreeing; renamed and reordered inputs; an added specimen changing the numbers; retained register-only,
   pooled-only, and combined cases; access matrix; archived-study refusals on the web and the command line;

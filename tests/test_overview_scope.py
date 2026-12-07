@@ -1505,8 +1505,10 @@ class CohortRouteTest(RouteCase):
                                   for row in table_of(POOLED_REGISTER).itertuples(index=False)])
         page = self.run_analysis(self.review(pooled_files(text, "all_specimens_feb.csv")))
         block = overview_block(page)
+        # DESIGN simplify T2: the counts line, and the link note in its closed disclosure right after it.
         self.assertIn("Pooled specimens are counted separately: 3 registered, 2 sequenced, 2 linked to the pooled "
-                      "analysis. Linked by Specimen_ID in the pooled variant files.", block)
+                      "analysis. Pooled data never give individual genotypes. How pooled rows are linked to the "
+                      "pooled analysis Linked by Specimen_ID in the pooled variant files.", block)
         self.assertIn("Specimens received 11", block)  # pooled rows never enter the individual cards
         self.assertIn("0 linked to sequences analyzed in this run", block)  # no individual sequences in this run
         table = self.overview_csv(page)

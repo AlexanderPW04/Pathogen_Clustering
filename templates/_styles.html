@@ -512,15 +512,22 @@
 
   /* Surveillance overview (top of the results page) ------------------------------------------- */
   .sv { margin: 0 0 var(--space-3); }
-  .sv-header { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; }
   .sv-title { margin: 0; }
   .sv-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  /* One compact line of labeled facts (data source, scope, snapshot, analysis time); it wraps on narrow screens. */
+  /* One compact line of labeled facts (the study header, _study_header.html); it wraps on narrow screens. */
   .sv-meta { display: flex; flex-wrap: wrap; font-size: 0.86rem; gap: 0.15rem 1.4rem; margin: var(--space-2) 0 var(--space-3); }
   .sv-meta > div { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0 0.4rem; min-width: 0; }
   .sv-meta dt { color: var(--ink-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
   .sv-meta dd { margin: 0; min-width: 0; }
-  .sv-meta-line { color: var(--ink-muted); font-size: 0.86rem; margin: var(--space-1) 0 var(--space-3); }
+  /* One muted line saying which data these are (data source, scope, snapshot, kept or analysis run). */
+  /* Short items, not prose: the line uses the block's width instead of the reading measure (rule near the top). */
+  .sv-meta-line { color: var(--ink-muted); font-size: 0.86rem; margin: var(--space-1) 0 var(--space-3); max-width: none; }
+  /* The cards in one plain sentence, right under them. In rem, so it grows with the browser's text size. */
+  .sv-lead { font-size: 1rem; margin: 0 0 var(--space-3); }
+  /* Export links and Copy summary below the charts and notes, above the summary sentence they copy. */
+  .sv-share { align-items: center; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; padding-top: var(--space-2); }
+  .sv-share-label { color: var(--ink-muted); font-size: 0.86rem; font-weight: 600; margin: 0; }
+  .sv-share .sv-export-note { flex-basis: 100%; }
   .sv-cards { display: grid; gap: var(--space-3); grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--space-3); }
   .sv-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; padding: 0.8rem 1rem 0.7rem; }
   .sv-card.emphasis { border-top: 3px solid var(--accent); }
@@ -753,6 +760,9 @@
     .sv-wide:not(.long-series) > figcaption { padding-top: 0; }
     .sv-chart img { max-height: 7.6cm; max-width: 100%; min-width: 0; width: auto; }
     .sv-wide .sv-chart img { margin: 0 auto; }
+    /* A chart's numbers in words are out of view on screen; the data tables are not printed, so paper shows them. */
+    .chart-summary.visually-hidden { clip: auto; height: auto; margin: 0.35rem 0; overflow: visible; position: static; width: auto; }
+    .sv-lead { font-size: inherit; }  /* the body's 10pt on paper, not the smaller print root */
     .findings-row { display: block; }
     /* Disclosures: open in print (the script in index.html opens them before printing; the rule below does
        the same where the browser supports it), with the summary as a small heading. */

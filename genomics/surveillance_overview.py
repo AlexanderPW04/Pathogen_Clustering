@@ -1339,6 +1339,8 @@ def build_overview(result, register=None, source_label=UPLOADED, analysis_time=N
     overview["notes"] = state_notes(overview, linked)
     overview["gaps"] = data_gaps(overview, individual, statuses)
     overview["summary"] = summary_text(overview)
+    if overview["metrics"]:  # the page's plain line under the cards; never exported (not in SUMMARY_EXTRA)
+        overview["summary_lead"] = outcome_sentence(overview, with_snapshot=False) + " " + LAB_REPORTED
     return overview
 
 
@@ -1417,6 +1419,47 @@ def empty_scope(overview):
                                                                   and not register["individual"]))
 
 
+LAB_REPORTED = "QC and genotype outcomes are as reported by the laboratory."
+
+
+def outcome_sentence(overview, with_snapshot=True):
+    """The cards in one sentence: specimens received (or registered), sequenced, usable, and the recovery.
+
+    summary_text() uses it with the snapshot; the page's line under the cards ("summary_lead") without it, because
+    the line above the cards already names the snapshot. Only called when the overview has cards.
+    """
+
+    cards = {card["key"]: card for card in overview["metrics"]}
+    statuses = overview["statuses"]
+    usable, recovery = cards["usable"], cards["recovery"]
+    snapshot = f"snapshot {overview['snapshot']}" if with_snapshot and overview.get("snapshot") else ""
+    registered, received = statuses["registered"], statuses["received"]
+    # The sentence uses the cards' own cohort: every count below is over the registered specimens.
+    if cards.get("received") and cards["received"]["value"] == registered:
+        by_contract = overview.get("context", {}).get("receipt_by_contract")
+        opening = (f"Of {registered:,} individual specimens received"
+                   + (" (per source contract" + (f"; {snapshot})" if snapshot else ")") if by_contract
+                      else f" ({snapshot})" if snapshot else ""))
+    else:
+        facts = [f"{received:,} with a receipt date" if received else "no receipt dates supplied"]
+        opening = (f"Of {registered:,} individual specimens registered ("
+                   + "; ".join(facts + ([snapshot] if snapshot else [])) + ")")
+    noun = terms_of(overview)["noun"]
+    label = recovery["label"][:1].lower() + recovery["label"][1:]
+    if not cards["sequenced"].get("available", True):  # missing is not zero: no count is claimed
+        return (f"{opening}, the sequencing status was not provided for any of them, so specimens sequenced, "
+                f"usable {noun}s and {label} are not shown.")
+    if not usable.get("available", True):
+        return (f"{opening}, {cards['sequenced']['value']:,} were sequenced; the genome-QC outcome was not "
+                f"provided for any of them, so usable {noun}s and {label} are not shown.")
+    text = (f"{opening}, {cards['sequenced']['value']:,} were sequenced and {usable['value']:,} yielded an "
+            f"accepted {noun}")
+    text += (f" ({label} {recovery['numerator']:,}/{recovery['denominator']:,} = {recovery['display']})."
+             if recovery["available"] else
+             f"; {label} is not shown ({recovery['reason'][len('Not shown because '):].rstrip('.')}).")
+    return text
+
+
 def summary_text(overview):
     """One short factual paragraph, from the same values as the cards."""
 
@@ -1438,36 +1481,8 @@ def summary_text(overview):
     if not register["specimens"]:
         return " ".join(parts + overview.get("notes", []))
     if cards:
-        statuses = overview["statuses"]
-        usable, recovery = cards["usable"], cards["recovery"]
-        snapshot = f"snapshot {overview['snapshot']}" if overview.get("snapshot") else ""
-        registered, received = statuses["registered"], statuses["received"]
-        # The sentence uses the cards' own cohort: every count below is over the registered specimens.
-        if cards.get("received") and cards["received"]["value"] == registered:
-            by_contract = overview.get("context", {}).get("receipt_by_contract")
-            opening = (f"Of {registered:,} individual specimens received"
-                       + (" (per source contract" + (f"; {snapshot})" if snapshot else ")") if by_contract
-                          else f" ({snapshot})" if snapshot else ""))
-        else:
-            facts = [f"{received:,} with a receipt date" if received else "no receipt dates supplied"]
-            opening = (f"Of {registered:,} individual specimens registered ("
-                       + "; ".join(facts + ([snapshot] if snapshot else [])) + ")")
         terms = terms_of(overview)
-        noun = terms["noun"]
-        label = recovery["label"][:1].lower() + recovery["label"][1:]
-        if not cards["sequenced"].get("available", True):  # missing is not zero: no count is claimed
-            text = (f"{opening}, the sequencing status was not provided for any of them, so specimens sequenced, "
-                    f"usable {noun}s and {label} are not shown.")
-        elif not usable.get("available", True):
-            text = (f"{opening}, {cards['sequenced']['value']:,} were sequenced; the genome-QC outcome was not "
-                    f"provided for any of them, so usable {noun}s and {label} are not shown.")
-        else:
-            text = (f"{opening}, {cards['sequenced']['value']:,} were sequenced and {usable['value']:,} yielded an "
-                    f"accepted {noun}")
-            text += (f" ({label} {recovery['numerator']:,}/{recovery['denominator']:,} = {recovery['display']})."
-                     if recovery["available"] else
-                     f"; {label} is not shown ({recovery['reason'][len('Not shown because '):].rstrip('.')}).")
-        parts.append(text)
+        parts.append(outcome_sentence(overview))
         genotype = overview["genotype"]
         if genotype and genotype["available"]:
             top = genotype["rows"][0]
@@ -1484,7 +1499,7 @@ def summary_text(overview):
         elif len(overview.get("typing_contexts") or []) > 1:
             parts.append(f"Genotypes are reported under {len(overview['typing_contexts'])} typing schemes or "
                          "versions; they are summarized separately and not combined.")
-        parts.append("QC and genotype outcomes are as reported by the laboratory.")
+        parts.append(LAB_REPORTED)
         linkage = overview.get("linkage") or {}
         if linkage and linkage.get("with_representative"):  # no "0 of 0" when no specimen names a sequence
             parts.append(f"{linkage['linked']:,} of {linkage['with_representative']:,} representative sequences are "

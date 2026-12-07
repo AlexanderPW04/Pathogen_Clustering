@@ -1531,6 +1531,15 @@ class FilterTest(WebCase):
                           "Retained report of the whole revision 2:")
         self.assert_not_shown(shown, "No specimens in this scope", "Filtered view (CSV)", "Copy summary",
                               "The export buttons give this selection")
+        # DESIGN simplify T3: the share row below the charts then holds only the export note, without the label
+        # "Share this overview" or any export button; the retained report of the whole revision stays linked there.
+        share = re.search(r'<div class="sv-share no-print"[^>]*>(.*?)</div>', page, re.S).group(1)
+        self.assertNotIn("Share this overview", share)
+        self.assertNotIn("button-link", share)
+        self.assertNotIn('id="copy-overview"', share)
+        self.assertIn('class="help sv-export-note no-print"', share)
+        self.assert_shown(text_of(share), "Retained report of the whole revision 2:", "Dates select by collection date.")
+        self.assertRegex(share, r'Retained report of the whole revision 2:\s*<a href="[^"]+">')
 
     def test_a_combination_narrows_step_by_step_and_states_every_exclusion(self):
         shown, values, table, page = self.view("?site=Site+B&from=2026-12-01&source=DEMO-LIMS")

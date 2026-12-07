@@ -1,19 +1,20 @@
 {# Surveillance overview at the top of the results page. Every value comes from result["surveillance"]
    (genomics/surveillance_overview.py), the same object the CSV, PNG, PDF, and workbook use.
 
-   Order (one results page for every route): heading with the export links, one line saying which data these
-   are, the four cards, then the panels in one grid (div.sv-panels): sequencing outcomes and genotype composition
-   side by side, and composition over time as the last cell. With both side panels and a series of at most twelve
-   bins the grid gets the class with-time (the time panel has its own full row below 1500px and is the third
-   column from 1500px); otherwise, and always for a longer series (long-series), it takes the full row. Then two
-   closed disclosures and one status line. Detail that few readers need
+   Order (one results page for every route; simplified 2026-12-06, .claude/specs/simplify/DESIGN.md): heading, one
+   line saying which data these are, the four cards and one plain sentence under them, then the panels in one grid
+   (div.sv-panels): sequencing outcomes and genotype composition side by side, and composition over time as the
+   last cell. With both side panels and a series of at most twelve bins the grid gets the class with-time (the
+   time panel has its own full row below 1500px and is the third column from 1500px); otherwise, and always for a
+   longer series (long-series), it takes the full row. Then the notes that qualify the numbers, a share row with
+   the export links, two closed disclosures and one status line. Detail that few readers need
    (provenance, column mapping, register checks, linkage) is drawn by the macros at the end of this file, which
    the results page places under "Data and methods".
 
    Saved shapes are an interface: a retained report or a saved results page may hold an overview written by an
    earlier version, so every key added later (selection, typing_contexts, typing_summary,
-   typing_outside_composition, outcome_source, chart_rows, provenance, ...) is read with a default and its block
-   is left out when the key is absent. #}
+   typing_outside_composition, outcome_source, chart_rows, provenance, label_spellings, summary_lead, ...) is read
+   with a default and its block is left out when the key is absent. #}
 {% macro context_line(context, one='genome') %}{{ context.scheme }} ({{ context.version }}), {{ context.denominator }} {{ one }}(s): {% if context.available %}{% for row in context.rows %}{{ row.genotype }} {{ row.display }}{% if not loop.last %}; {% endif %}{% endfor %}. Typing coverage {{ context.coverage.display }} ({{ context.coverage.detail }}).{% else %}{{ context.reason }}{% endif %}{% endmacro %}
 
 {# Export links of the overview and the button that copies its summary sentence. #}
@@ -27,8 +28,9 @@
   </div>
 {% endmacro %}
 
-{# The numbers behind one overview chart, in words and as a table (the same rows are in the overview CSV). #}
-{% macro series_dates(rows, key) %}{{ rows|length }} {{ key }}{{ '' if rows|length == 1 else 's' }}{% if rows %} ({{ rows[0][key] }}{% if rows|length > 1 %} to {{ rows[-1][key] }}{% endif %}){% endif %}{% endmacro %}
+{# The numbers behind one overview chart, in words and as a table (the same rows are in the overview CSV).
+   title: "4 weeks, 2026-03-02 to 2026-03-23" (a data table's title) instead of "4 weeks (2026-03-02 to ...)". #}
+{% macro series_dates(rows, key, title=false) %}{{ rows|length }} {{ key }}{{ '' if rows|length == 1 else 's' }}{% if rows %}{{ ', ' if title else ' (' }}{{ rows[0][key] }}{% if rows|length > 1 %} to {{ rows[-1][key] }}{% endif %}{{ '' if title else ')' }}{% endif %}{% endmacro %}
 
 {# `one`: "genome", or "sequence" for a partial-region or segmented scope (sv.terms, scope_wording in Python). #}
 {% macro outcome_data(outcomes, csv_url, one='genome') %}
@@ -36,8 +38,10 @@
   {% set rows = outcomes.months if key == 'month' else (outcomes.weeks or []) %}
   {% set first = 'received' if outcomes.date_field == 'received' else 'registered' %}
   {% if rows %}
-    <p class="chart-summary">In numbers: {{ series_dates(rows, key) }}; {{ rows|sum(attribute='registered') }} specimen(s) {{ first }}, {{ rows|sum(attribute='sequenced') }} sequenced, {{ rows|sum(attribute='usable') }} with a usable representative {{ one }}.</p>
-    <details class="more chart-data" data-print="skip"><summary>Data table ({{ rows|length }} row{{ '' if rows|length == 1 else 's' }})</summary>
+    {# Out of view on screen (the chart and its table say it), read by screen readers, and printed (_styles.html). #}
+    <p class="chart-summary visually-hidden">In numbers: {{ series_dates(rows, key) }}; {{ rows|sum(attribute='registered') }} specimen(s) {{ first }}, {{ rows|sum(attribute='sequenced') }} sequenced, {{ rows|sum(attribute='usable') }} with a usable representative {{ one }}.</p>
+    {# The aria-label names the chart, so the two data tables of the overview are told apart. #}
+    <details class="more chart-data" data-print="skip"><summary aria-label="Sequencing outcomes by {{ key }}. Data table: {{ series_dates(rows, key, title=true) }}">Data table: {{ series_dates(rows, key, title=true) }}</summary>
       <div class="scroll" role="region" aria-label="Sequencing outcomes by {{ key }}: data table" tabindex="0"><table>
         <thead><tr><th>{{ key|capitalize }} starting</th><th>{{ first|capitalize }}</th><th>Sequenced</th><th>Usable {{ one }}s</th><th>Sequenced, QC pending or unknown</th></tr></thead>
         <tbody>{% for row in rows %}<tr><td>{{ row[key] }}</td><td>{{ row.registered }}</td><td>{{ row.sequenced }}</td><td>{{ row.usable }}</td><td>{{ row.unresolved if row.unresolved is defined else '' }}</td></tr>{% endfor %}</tbody>
@@ -52,8 +56,8 @@
   {% set rows = timeline.months if key == 'month' else (timeline.weeks or []) %}
   {% set names = timeline.genotypes or [] %}
   {% if rows %}
-    <p class="chart-summary">In numbers: {{ series_dates(rows, key) }} with at least one usable {{ one }}; {{ rows|sum(attribute='n') }} dated {{ one }}(s) in {{ names|length }} categor{{ 'y' if names|length == 1 else 'ies' }}.</p>
-    <details class="more chart-data" data-print="skip"><summary>Data table ({{ rows|length }} row{{ '' if rows|length == 1 else 's' }})</summary>
+    <p class="chart-summary visually-hidden">In numbers: {{ series_dates(rows, key) }} with at least one usable {{ one }}; {{ rows|sum(attribute='n') }} dated {{ one }}(s) in {{ names|length }} categor{{ 'y' if names|length == 1 else 'ies' }}.</p>
+    <details class="more chart-data" data-print="skip"><summary aria-label="Genotype composition by {{ key }}. Data table: {{ series_dates(rows, key, title=true) }}">Data table: {{ series_dates(rows, key, title=true) }}</summary>
       <div class="scroll" role="region" aria-label="Genotype composition by {{ key }}: data table" tabindex="0"><table>
         <thead><tr><th>{{ key|capitalize }} starting</th><th>Usable {{ one }}s</th>{% for name in names %}<th>{{ name }}</th>{% endfor %}</tr></thead>
         <tbody>{% for row in rows %}<tr><td>{{ row[key] }}</td><td>{{ row.n }}</td>{% for name in names %}<td>{{ (row.counts or {}).get(name, 0) }}</td>{% endfor %}</tr>{% endfor %}</tbody>
@@ -138,8 +142,7 @@
 {# The scope filter of a saved-study page (study_views.read_filters). A plain GET form: a selection is an
    address that can be bookmarked or sent, and it works without scripts. A control is offered only when the
    revision has a choice to make. `f.selected` holds the validated values; ignored values are named below. #}
-{# exportable: the overview shows export buttons; label: the selection's label (sv.selection.label). #}
-{% macro scope_filter(study, exportable=true, selection={}) %}
+{% macro scope_filter(study) %}
   {% set f = study.filters %}
   {% set chosen = f.selected or {} %}
   {% set options = f.options %}
@@ -156,6 +159,12 @@
       {% if f.chosen %}<a href="{{ url_for('studies.study_page', study_id=study.id) }}">Clear</a>{% endif %}</div>
   </form>
   {% for text in f.ignored %}<p class="help sv-filter-note" role="status">{{ text }}</p>{% endfor %}
+{% endmacro %}
+
+{# What the export buttons of a saved-study page give (the share row, below the charts). Shown wherever the scope
+   filter is shown. exportable: the overview shows export buttons; selection: sv.selection. #}
+{% macro export_note(study, exportable=true, selection={}) %}
+  {% set f = study.filters %}
   <p class="help sv-export-note no-print">{% if f.chosen %}{% if not exportable %}{% elif selection.active %}The export buttons give this selection{% if selection.typing %} ({{ selection.typing }}){% endif %}, built now and not kept.{% elif selection.label %}The export buttons give {{ selection.label[:1]|lower }}{{ selection.label[1:] }}, built now and not kept.{% else %}The export buttons give this selection, built now and not kept.{% endif %}{% if f.frozen_links %} Retained report of the whole revision {{ f.revision }}:
     {% for label, url in f.frozen_links %}<a href="{{ url }}">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}.{% endif %}{% elif not exportable %}{% elif f.frozen %}The export buttons give the retained report of the whole revision {{ f.revision }}.{% else %}The export buttons give the whole revision {{ f.revision }}, built now{% if f.report_predates_settings %} with the current study settings; the retained report of this revision was made before the settings changed and is under History and reports{% elif f.report_predates_analysis %} with the detailed analysis shown here; the retained report of this revision was made before that analysis and is under History and reports{% elif f.report_predates_spelling %} with the current counting rule; the retained report of this revision was made before label spellings that differ only in letter case or spaces were counted together and is under History and reports{% endif %}.{% endif %} Dates select by collection date.</p>
 {% endmacro %}
@@ -178,28 +187,23 @@
   {# No specimens, or pooled specimens only: the summary sentence already says why there is no composition. #}
   {% set scope_empty = sv.register and (not sv.register.specimens or (sv.register.individual is defined and not sv.register.individual)) %}
   <div class="sv"{% if sv.register %} role="group" aria-labelledby="sv-title"{% endif %}>
-    {% if sv.register %}
-      <div class="sv-header">
-        <h3 id="sv-title" class="sv-title">Surveillance overview</h3>
-        {% if (links or download_id or study_page) and exportable %}{{ overview_actions(sv, download_id, links) }}{% endif %}
-      </div>
-    {% endif %}
+    {% if sv.register %}<h3 id="sv-title" class="sv-title">Surveillance overview</h3>{% endif %}
     {# One line saying which data these are. A saved-study page states it in the study header instead. #}
+    {% set has_filter = study_page and study and study.filters and study.filters.options.specimens %}
     {% if study_page %}
-      {% if study and study.filters and study.filters.options.specimens %}{{ scope_filter(study, exportable, selection) }}{% endif %}
+      {% if has_filter %}{{ scope_filter(study) }}{% endif %}
       {# The first letter is lowered only: a typing scheme's name keeps its spelling. #}
       {% if selection.label and not selection.active %}<p class="sv-meta-line" id="sv-scope">Reporting scope: {{ selection.label[:1]|lower }}{{ selection.label[1:] }}.</p>{% endif %}
     {% else %}
-      <dl class="sv-meta">
-        {% if not study %}<div class="sv-temporary"><dt>Kept</dt><dd>Temporary analysis: results stay about 10 minutes</dd></div>{% endif %}
-        <div><dt>Data source</dt><dd>{{ sv.source_label }}{% if sv.synthetic and 'not real surveillance data' not in sv.source_label %} <span class="badge limited">Simulated records</span>{% endif %}</dd></div>
-        {% if sv.register %}
-          <div><dt>Reporting scope</dt><dd>{% if retained == 'overview' %}{{ sv.scope.split('; detailed sections use')[0] }}{% else %}{{ sv.scope }}{% endif %}{% if selection.label and not selection.active %} · {{ selection.label }}{% endif %}</dd></div>
-          <div><dt>Register snapshot</dt><dd>{{ sv.snapshot or 'Not supplied' }}</dd></div>
-        {% endif %}
-        {% set covers = (sv.provenance or {}).get('analysis_revision') %}
-        <div><dt>Analysis run</dt><dd>{% if retained == 'overview' %}{{ sv.analysis_time }}{% else %}{{ sv.analysis_time }}{% if retained and covers is not none %} (covers revision {{ covers }}){% endif %}{% endif %}</dd></div>
-      </dl>
+      {# Items separated by " · ": data source ("simulated" said once, by the badge), scope, snapshot, then
+         "temporary" (one-off page) or the analysis run (retained report). The one-off page's analysis time is in
+         the provenance block under "Data and methods" and in every export. #}
+      {% set simulated = sv.synthetic and 'not real surveillance data' not in sv.source_label %}
+      {% set covers = (sv.provenance or {}).get('analysis_revision') %}
+      <p class="sv-meta-line" id="sv-data-line">{% if simulated %}{{ sv.source_label|replace(' (simulated data)', '') }} <span class="badge limited">Simulated records</span>{% else %}{{ sv.source_label }}{% endif %}
+        {%- if sv.register %} · {% if retained == 'overview' %}{{ sv.scope.split('; detailed sections use')[0] }}{% else %}{{ sv.scope }}{% endif %}{% if selection.label and not selection.active %} · {{ selection.label }}{% endif %} · Register snapshot {{ sv.snapshot or 'not supplied' }}{% endif %}
+        {%- if not study %} · Temporary analysis: results stay about 10 minutes{% endif %}
+        {%- if retained %} · Analysis run {{ sv.analysis_time }}{% if retained != 'overview' and covers is not none %} (covers revision {{ covers }}){% endif %}{% endif %}</p>
     {% endif %}
     {% if selection.active %}
       <p class="sv-selection" id="sv-selection"><strong>Filtered view:</strong> {{ selection.text }}{% if selection.typing %}; {{ selection.typing }}{% endif %}. {{ selection.totals }} The cards, charts, and overview exports describe this selection; the detailed sections are not filtered.</p>
@@ -219,6 +223,9 @@
       {% if hidden_reasons %}
         <ul class="notes">{% for card in hidden_reasons %}<li><strong>{{ card.label }}:</strong> {{ card.reason }}</li>{% endfor %}</ul>
       {% endif %}
+      {# The cards in one plain sentence (genomics.surveillance_overview.outcome_sentence); absent from objects
+         saved before 2026-12-06. #}
+      {% if sv.summary_lead %}<p class="sv-lead" id="sv-lead">{{ sv.summary_lead }}</p>{% endif %}
     {% else %}
       {# No cards (no register, or no individual specimens in it): the summary sentence is the one statement. #}
       <p class="sv-summary" id="sv-summary-text">{{ sv.summary }}</p>
@@ -229,22 +236,6 @@
         </div>
       {% endif %}
     {% endif %}
-    {# Two short notes that qualify the cards (who reported the outcomes; how pooled specimens are counted),
-       side by side when the width allows. #}
-    {% set source_note = sv.outcome_source.text if (sv.metrics and sv.outcome_source) else none %}
-    {% if source_note or sv.pooled %}
-      <div class="sv-notes">
-        {% if source_note %}<p class="help sv-source" id="sv-outcome-source">{{ source_note }}</p>{% endif %}
-        {# Without cards the summary sentence above already gives the pooled counts: only the link note is added. #}
-        {% if sv.pooled and not sv.metrics %}<p class="help sv-pooled">{{ sv.pooled.link_note }}</p>
-        {% elif sv.pooled %}<p class="help sv-pooled">Pooled specimens are counted separately: {{ sv.pooled.registered }} registered{% if sv.pooled.sequenced is none %}; sequencing status not provided{% else %}, {{ sv.pooled.sequenced }} sequenced{% endif %}{% if sv.pooled.linked is not none %}, {{ sv.pooled.linked }} linked to the pooled analysis{% endif %}. {{ sv.pooled.link_note }} Pooled data never give individual genotypes.</p>{% endif %}
-      </div>
-    {% endif %}
-    {# Labels written in several spellings that the numbers count as one, and look-alike genotype names counted
-       separately (Amendment 1); absent from objects saved earlier. #}
-    {% set spellings = sv.label_spellings or {} %}
-    {% if spellings.text %}<p class="help" id="sv-label-spellings">{{ spellings.text }}</p>{% endif %}
-
     {% set outcome = figure_views.get('overview_outcomes') %}
     {# No sequencing (or QC) status supplied: the outcomes panel says why once, with no chart, table or counts. #}
     {% set outcome_note = sv.outcomes and sv.outcomes.not_shown %}
@@ -326,6 +317,36 @@
             </figcaption>
           </figure>
         {% endif %}
+      </div>
+    {% endif %}
+
+    {# Notes that qualify the numbers, below the charts: who reported the outcomes, how pooled specimens are
+       counted (side by side when the width allows), and label spellings. #}
+    {% set source_note = sv.outcome_source.text if (sv.metrics and sv.outcome_source) else none %}
+    {% if source_note or sv.pooled %}
+      <div class="sv-notes">
+        {% if source_note %}<p class="help sv-source" id="sv-outcome-source">{{ source_note }}</p>{% endif %}
+        {# Without cards the summary sentence above already gives the pooled counts: only the link note is added. #}
+        {% if sv.pooled and not sv.metrics %}<p class="help sv-pooled">{{ sv.pooled.link_note }}</p>
+        {% elif sv.pooled %}
+          <div>
+            <p class="help sv-pooled">Pooled specimens are counted separately: {{ sv.pooled.registered }} registered{% if sv.pooled.sequenced is none %}; sequencing status not provided{% else %}, {{ sv.pooled.sequenced }} sequenced{% endif %}{% if sv.pooled.linked is not none %}, {{ sv.pooled.linked }} linked to the pooled analysis{% endif %}. Pooled data never give individual genotypes.</p>
+            <details class="more sv-pooled-why"><summary>How pooled rows are linked to the pooled analysis</summary><p class="help">{{ sv.pooled.link_note }}</p></details>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+    {# Labels written in several spellings that the numbers count as one, and look-alike genotype names counted
+       separately (Amendment 1); absent from objects saved earlier. #}
+    {% set spellings = sv.label_spellings or {} %}
+    {% if spellings.text %}<p class="help" id="sv-label-spellings">{{ spellings.text }}</p>{% endif %}
+
+    {# The export links and Copy summary, below what they export (the summary disclosure follows right after). #}
+    {% set show_actions = sv.register and (links or download_id or study_page) and exportable %}
+    {% if show_actions or has_filter %}
+      <div class="sv-share no-print"{% if show_actions %} role="group" aria-labelledby="sv-share-label"{% endif %}>
+        {% if show_actions %}<p class="sv-share-label" id="sv-share-label">Share this overview</p>{{ overview_actions(sv, download_id, links) }}{% endif %}
+        {% if has_filter %}{{ export_note(study, exportable, selection) }}{% endif %}
       </div>
     {% endif %}
 
