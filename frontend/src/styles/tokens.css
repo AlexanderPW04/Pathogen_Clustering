@@ -1,4 +1,6 @@
-/* Design tokens (CSS variables): lines 5-36 of the former templates/_styles.html, moved unchanged. */
+/* Design tokens (CSS variables). The light set: first the values of the former templates/_styles.html (its lines
+   5-36), unchanged; then the tokens added in increments 1b to 1d, each with the value its rules had before. The
+   dark set follows it. tests/test_frontend_tokens.py records the light set value by value. */
   :root {
     --page: #f4f6f8;
     --surface: #ffffff;
@@ -30,4 +32,83 @@
     --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);
     --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
     --measure: 70ch;  /* reading width of prose: about 75 characters a line in this typeface */
+    /* Increment 1b: colours that were written into the page rules, now tokens with the very same light value, so
+       the dark set can change them in one place. "Increment 4" marks a token whose light value the design changes
+       later, when looks may change (ruling F21); until then it keeps today's colour. */
+    --on-accent: #ffffff;                            /* text on an accent fill */
+    --accent-soft-border: #b8dbde;                   /* border of an accent-soft box */
+    --disabled-fill: #a7b3be;                        /* disabled button; increment 4 */
+    --on-disabled: #ffffff;                          /* text on --disabled-fill; increment 4 */
+    --row-hover: #fafcfd;                            /* table row under the pointer; increment 4 */
+    --surface-blocked: #fbfbfc;                      /* a proposal that cannot be applied; increment 4 */
+    --score-moderate: #3f8f99;                       /* evidence score bands; increment 4 (ruling F17 item 2) */
+    --score-low: #93a4b3;                            /* evidence score bands; increment 4 (ruling F17 item 2) */
+    --figure-surface: #ffffff;                       /* behind figures and charts: white in both themes (F4) */
+    --figure-veil: rgba(255, 255, 255, 0.94);        /* a message laid over a chart area */
+    --inverse-bg: #12293f;                           /* busy banner, current step of the publication review */
+    --inverse-ink: #ffffff;                          /* text and spinner on --inverse-bg */
+    --inverse-track: rgba(255, 255, 255, 0.35);      /* the spinner's ring on --inverse-bg */
+    --shadow-1: 0 -2px 12px rgba(18, 41, 63, 0.08);  /* sticky action bar; increment 4 */
+    --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.25);      /* busy banner; increment 4 */
+    /* Increment 1c: three more names, each with the value its rules had before, so the dark set can differ. */
+    --control-border: #b9c6d2;                       /* edge of inputs, selects, file boxes, secondary buttons (was --border-strong); increment 4 */
+    --neutral-border: #b9c6d2;                       /* dashed edge of "experimental" (was --border-strong); increment 4 */
+    --figure-ink: #1b2430;                           /* text laid over --figure-surface: dark in both themes (F4) */
+    /* Increment 1d: the first thing drawn above the page (the menu of the header control). */
+    --surface-raised: #ffffff;                       /* menus (later: dialogs): the surface colour in light, one step lighter in dark */
   }
+
+/* The dark set (increment 1c). The init script (src/theme-init.ts) puts data-theme on <html> before the first
+   paint. The values are the design's (DESIGN.md 2.2); "chosen in 1c" marks a token the design gave no dark value.
+   Inside "screen" on purpose: paper never sees this block, so a page prints in the light set whatever is chosen,
+   and with JavaScript off there is no data-theme, so the page is light. There is no second copy of these values
+   for the system setting: the script reads that setting and sets the attribute.
+   Not repeated here because the light value is right in dark too: --figure-surface, --figure-veil and --figure-ink
+   (figures and chart areas stay a white surface with dark text, rulings F4), the sizes (--radius, --space-*,
+   --measure), and --sprint4 (no rule uses it). */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;  /* native controls, scroll bars and the browser's own form colours */
+    --page: #0f161d;
+    --surface: #16202a;
+    --surface-alt: #1a2530;
+    --surface-sunken: #0b1117;
+    --border: #2a3846;
+    --border-strong: #3e5062;
+    --ink: #e6ecf2;
+    --ink-muted: #a7b4c2;
+    --heading: #d7e6f4;
+    --accent: #4fb8c1;
+    --accent-strong: #74cad1;
+    --accent-soft: #143a3f;
+    --individual: #5cc28c;
+    --pooled: #7aa7e6;
+    --good-ink: #7fd1a2;
+    --good-bg: #12301f;
+    --warn-ink: #f0c46a;
+    --warn-bg: #33280f;
+    --warn-border: #a07b25;
+    --error-bg: #3a1a19;
+    --error-border: #d0605b;
+    --error-ink: #f4a19c;
+    --neutral-bg: #222e3a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);  /* chosen in 1c: the light shape, darker than the page */
+    --focus: 0 0 0 3px #7fd4db;                      /* the design's dark focus colour in today's ring shape (F21) */
+    --on-accent: #0b1117;
+    --accent-soft-border: #2a6a71;                   /* chosen in 1c */
+    --disabled-fill: #2a3846;                        /* chosen in 1c */
+    --on-disabled: #a7b4c2;                          /* chosen in 1c */
+    --row-hover: #1b2631;
+    --surface-blocked: #1a2530;                      /* the design's --surface-alt */
+    --score-moderate: #2f8f98;                       /* chosen in 1c: three bands, each 3:1 or more on the track (F17 item 2) */
+    --score-low: #5f7284;                            /* chosen in 1c */
+    --inverse-bg: #e6ecf2;
+    --inverse-ink: #0f161d;
+    --inverse-track: rgba(15, 22, 29, 0.3);          /* chosen in 1c */
+    --shadow-1: 0 -2px 12px rgba(0, 0, 0, 0.5);       /* the design's dark shadow colour in today's shape: the bar it is for sticks to the bottom, so the shadow must rise above it */
+    --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 0 1px #3e5062;
+    --control-border: #7d90a3;
+    --neutral-border: #6f8293;
+    --surface-raised: #1d2935;
+  }
+}

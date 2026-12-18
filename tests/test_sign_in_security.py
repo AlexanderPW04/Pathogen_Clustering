@@ -130,7 +130,9 @@ class PasswordSignInTest(SignInCase):
                 self.assertEqual(response.status_code, 429, name)
                 pages[name] = response.get_data(as_text=True)
             self.assertIn(wait_sentence(2), pages["wait-known"])
-            without_token = {name: re.sub(r'name="_csrf" value="[^"]+"', "", page) for name, page in pages.items()}
+            # The form token and the script nonce (frontend increment 1c) are new for every response.
+            varying = r'name="_csrf" value="[^"]+"|<script nonce="[^"]+"'
+            without_token = {name: re.sub(varying, "", page) for name, page in pages.items()}
             self.assertEqual(without_token["wait-known"], without_token["wait-nobody"])  # the same page, word for word
             # Another name is not slowed down by them (the wait is per user name, never per server).
             self.assertEqual(self.attempt("owner", PASSWORD).status_code, 302)

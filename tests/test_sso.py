@@ -239,7 +239,8 @@ class MemberFormTest(StudyCase):
             self.assertIn("Unknown user name or role. Accounts are created by the server administrator.", page)
             self.assertNotIn("nobody@example.org", page)  # the submitted name is not repeated
             self.assertNotIn("outsider is now", page)
-            answers.append(re.sub(r'name="_csrf" value="[^"]+"', "", page))
+            # The form token and the script nonce (frontend increment 1c) are new for every response.
+            answers.append(re.sub(r'name="_csrf" value="[^"]+"|<script nonce="[^"]+"', "", page))
         self.assertEqual(answers[0], answers[1])  # the same page, word for word
         with self.db.session() as session:
             self.assertEqual(session.scalar(select(func.count()).select_from(Membership)), 2)  # nothing added
@@ -1043,7 +1044,9 @@ class RouteTest(StudyCase):
         for case in cases:
             with patch.dict(os.environ, case):
                 page = self.get("/studies/login").get_data(as_text=True)
-                self.assertEqual(re.sub(r'value="[^"]+"', "", page), re.sub(r'value="[^"]+"', "", plain), case)
+                # Form values and the script nonce (frontend increment 1c) are new for every response.
+                varying = r'value="[^"]+"|<script nonce="[^"]+"'
+                self.assertEqual(re.sub(varying, "", page), re.sub(varying, "", plain), case)
                 self.assertEqual(self.get("/studies/sso/google").status_code, 404, case)
                 self.assertEqual(self.get("/studies/sso/google/callback?state=x&code=y").status_code, 404, case)
         self.assertEqual(self.fake.calls, [])
@@ -1067,7 +1070,12 @@ class RouteTest(StudyCase):
         self.assertIn("Accounts are created by the server administrator, or at the first Google sign-in of an "
                       "invited address.", page)
         self.assertEqual(page.count("<form"), 1)  # the password form only: Google is a link
-        self.assertNotIn("<script", page)
+        # Exactly one script tag: the external appearance init script of this application, carrying the page
+        # nonce (frontend rulings F6 and F16 R3). So there is no inline script and no application bundle here.
+        nonce = response.headers["Content-Security-Policy"].split("'nonce-")[1].split("'")[0]
+        self.assertEqual(re.findall(r"<script\b.*?</script>", page, re.S),
+                         [f'<script nonce="{nonce}" src="/static/app/theme-init.js"></script>'])
+        self.assertEqual(page.count("<script"), 1)
         self.assertNotIn("onclick", page)
         policy = re.sub(r"'nonce-[^']+'", "'nonce-N'", response.headers["Content-Security-Policy"])
         self.assertEqual(policy, web.CONTENT_SECURITY_POLICY.format(nonce="N"))  # unchanged, form-action 'self'

@@ -8,14 +8,29 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "build": "vite build && node build/source-hash.mjs",
-    "typecheck": "tsc --noEmit"
+    "build": "vite build && vite build -c vite.init.config.ts && node build/source-hash.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "29.1.1",
     "playwright-core": "1.65.2",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.88.0",
+    "radix-ui": "1.8.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
   }
 }

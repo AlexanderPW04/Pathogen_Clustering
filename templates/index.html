@@ -6,6 +6,7 @@
   <title>Integrated Genomic Surveillance</title>
   {% if refresh_url %}<meta http-equiv="refresh" content="3;url={{ refresh_url }}">{% endif %}
   {% include "_styles.html" %}
+  {% include "_app_scripts.html" %}
 </head>
 {# The results workspace is wider than the upload and review forms: plots, tables and panels use the room,
    while paragraphs keep their own reading width (see "Results workspace" in _styles.html). #}
@@ -38,6 +39,7 @@
       {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
       {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} <a href="#examples">See an example dashboard</a>.{% endif %}</p>{% endif %}
       {% endif %}
+      <div class="shell-mount no-print" data-island="shell-controls"></div>
     </div>
   </header>
   <main{% if wide %} class="wide"{% endif %}>

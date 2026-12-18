@@ -12,8 +12,9 @@ The third test checks the Tailwind classes used in templates: every class with t
 built app.css (Tailwind only writes the classes it finds), and arbitrary values ("tw:w-[13px]") and the dark
 variant ("tw:dark:...") are refused (design rulings F16 R1; dark mode comes from the tokens, not from utilities).
 
-StylesheetSourceTest checks the stylesheet moved out of templates/_styles.html (increment 1a), and
-stylesheet_source() gives other tests the CSS text to pin.
+StylesheetSourceTest checks the stylesheet moved out of templates/_styles.html (increment 1a) and the rules of the
+header control added after it (shell.css, increment 1d), and stylesheet_source() gives other tests the CSS text
+to pin.
 """
 
 import hashlib
@@ -90,7 +91,8 @@ def read_manifest(manifest=MANIFEST):
 def stylesheet_source():
     """The site's stylesheet as written: tokens.css, components.css, then app.css (which ends with the one unlayered
     rule). Tests that pin CSS text read this, not the built static/app/app.css; the tests below tie the built
-    file to this source. Line endings are read as "\\n"."""
+    file to this source. Line endings are read as "\\n". shell.css (the header control, increment 1d) is not part
+    of it: it holds no page rule, and the tests below tie it to the built file on its own."""
     names = ("tokens.css", "components.css", "app.css")
     return "\n".join((STYLES / name).read_text(encoding="utf-8") for name in names)
 
@@ -176,13 +178,14 @@ class StylesheetSourceTest(unittest.TestCase):
         upload = (TEMPLATES / "_upload.html").read_text(encoding="utf-8")
         self.assertIn("<noscript><style>.upload-fields [hidden], .mode-hint[hidden] { display: block !important; }",
                       upload)
-        for layered in ("tokens.css", "components.css"):  # imported into the layers base and components
+        for layered in ("tokens.css", "components.css", "shell.css"):  # imported into the layers base and components
             text = (STYLES / layered).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"\.upload-fields \[hidden\]\s*\{", layered)
         app = (STYLES / "app.css").read_text(encoding="utf-8")
         self.assertEqual(app.count(NOSCRIPT_OVERRIDE), 1)
         self.assertIsNone(re.search(r"@layer[^;{]*\{", app), "app.css must not open a layer block")
-        self.assertGreater(app.index(NOSCRIPT_OVERRIDE), max(app.rindex("@import"), app.rindex("@layer")))
+        self.assertGreater(app.index(NOSCRIPT_OVERRIDE), max(app.rindex("@import"), app.rindex("@layer"),
+                                                             app.rindex("@theme"), app.rindex("@custom-variant")))
         built = (BUILT / "app.css").read_text(encoding="utf-8")
         self.assertEqual(built.count(".upload-fields [hidden]"), 1)
         rule = re.search(r"\.upload-fields \[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}", built)
@@ -197,7 +200,7 @@ class StylesheetSourceTest(unittest.TestCase):
         components = built[re.search(r"@layer components\s*\{", built).start():]
         self.assertNotIn("background:0 0", re.sub(r"\s", "", built))
         self.assertIsNone(re.search(r"\(\s*width\s*[<>]", components))
-        source = (STYLES / "components.css").read_text(encoding="utf-8")
+        source = (STYLES / "components.css").read_text(encoding="utf-8") + (STYLES / "shell.css").read_text(encoding="utf-8")
         for condition in sorted(set(re.findall(r"@media ([^{]+?)\s*\{", source))):
             self.assertIn("@media " + condition, components)
         # Tailwind's optimizer alone (minifier still off) also rewrites: rgba() colours into 8-digit hex, and the
@@ -225,7 +228,31 @@ class StylesheetSourceTest(unittest.TestCase):
         rules = re.sub(r"/\*.*?\*/", "", (STYLES / "components.css").read_text(encoding="utf-8"), flags=re.S)
         for class_name in sorted(set(re.findall(r"\.[A-Za-z][\w-]*", rules))):
             self.assertIn(class_name, built[components:], class_name)
-        self.assertEqual(built.count("@media"), rules.count("@media"))
+        # The rules of the header control (increment 1d) follow the page rules in the same layer, so they win
+        # over a page rule of the same weight.
+        shell = re.sub(r"/\*.*?\*/", "", (STYLES / "shell.css").read_text(encoding="utf-8"), flags=re.S)
+        for class_name in sorted(set(re.findall(r"\.[A-Za-z][\w-]*", shell))):
+            self.assertIn(class_name, built[components:], class_name)
+        self.assertGreater(built.index(".shell-mount {"), built.rindex("@media print"))  # after the last page rules
+        # No media block is lost or added by the build, layer by layer: base holds tokens.css (one block: the
+        # screen-only dark set), components holds components.css and then shell.css. (Before increment 1d this
+        # was one count over the whole file; the meaning is the same.)
+        self.assertEqual(built[base:components].count("@media"), tokens.count("@media"))
+        self.assertEqual(built[components:].count("@media"), rules.count("@media") + shell.count("@media"))
+        # Before the base layer stand the utility classes Tailwind writes for the header control. Their only
+        # media block: hover styles are for devices that can hover.
+        self.assertEqual(set(re.findall(r"@media ([^{]+?)\s*\{", built[:base])), {"(hover: hover)"})
+
+    def test_utility_classes_name_the_site_tokens_and_tailwind_brings_no_colour_of_its_own(self):
+        # Increment 1d (app.css, "@theme inline"): bg-surface means var(--surface), so a utility follows the
+        # theme like every page rule. Tailwind's own palette (red-500 ...) is switched off.
+        app = (STYLES / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--color-*: initial;", app)
+        built = (BUILT / "app.css").read_text(encoding="utf-8")
+        utilities = built[re.search(r"@layer utilities\s*\{", built).start():re.search(r"@layer base\s*\{", built).start()]
+        self.assertIn("background-color: var(--surface-raised);", utilities)
+        before_tokens = built[:re.search(r"@layer base\s*\{", built).start()]
+        self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|color-mix)\(", before_tokens), [])
 
     def test_the_shared_partial_links_the_built_files_only(self):
         partial = (TEMPLATES / "_styles.html").read_text(encoding="utf-8")
@@ -234,7 +261,10 @@ class StylesheetSourceTest(unittest.TestCase):
         self.assertIn('<link rel="icon" type="image/svg+xml" '
                       """href="{{ url_for('static', filename='app/favicon.svg') }}">""", partial)
         self.assertNotIn("<style", partial)
-        self.assertNotIn("<script", partial)
+        # One script, a built file too: the appearance init script (tests/test_frontend_appearance.py).
+        self.assertEqual(re.findall(r"<script\b[^>]*>", partial),
+                         ["""<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='app/theme-init.js') }}">"""])
+        self.assertTrue((BUILT / "theme-init.js").is_file())
         self.assertTrue((BUILT / "favicon.svg").is_file())
         for page in ("index.html", "studies/_layout.html"):
             self.assertEqual((TEMPLATES / page).read_text(encoding="utf-8").count('{% include "_styles.html" %}'), 1,

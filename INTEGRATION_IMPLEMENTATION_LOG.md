@@ -1041,6 +1041,143 @@ Known limits and things found:
   control, the shared header, the settings dialog, the restyled pages and the
   shared chart component.
 
+### Frontend overhaul, first build step, second part: color tokens, a dark set, and the Light, Dark and System control (December 8, 2026)
+
+A later change on this branch, made on December 8, 2026 after the first part
+above; not committed, not pushed, not deployed. Presentation files only: no
+Python outside `tests/`, and no route, form, calculation, threshold, sign-in
+rule, database file, Python package or deployment file was changed. `app.py`
+(with the Content-Security-Policy text), `Dockerfile`, `requirements.txt`,
+`migrations/`, `static/charts/` and `static/vendor/` are byte-identical to a
+copy of the tree taken before this part. Rulings:
+`.claude/specs/frontend/RULINGS.md` F21 (before the build) and F22 (after
+it). Build records:
+`.claude/specs/frontend/build_2/` (`progress.md`, four `verify_*.md` notes,
+`verify_confirm.md`).
+
+What changed:
+- Colors as tokens. Every hard-coded color in
+  `frontend/src/styles/components.css` is now a named variable of
+  `tokens.css`; 15 new variables each hold the value they replaced. Kept as
+  written: the five consequence colors and the hatch pattern (the same in both
+  themes) and the print colors.
+- A dark set. `tokens.css` has a second block, `:root[data-theme="dark"]`
+  inside `@media screen`, with a dark value for each color variable. A new
+  small script, `static/app/theme-init.js` (806 bytes; source
+  `frontend/src/appearance/core.ts` and `frontend/src/theme-init.ts`), is the
+  first tag `templates/_styles.html` writes in `<head>`. Before the first
+  paint it reads one key, `ugs.appearance`, from the browser's local storage
+  and writes `data-theme` and `data-theme-preference` on `<html>`. Nothing
+  stored, or a value it does not know, means System. It follows the system's
+  light or dark setting while System is chosen and a choice made in another
+  tab. It makes no request and writes nothing. With JavaScript off, and in
+  print, every page is light. In dark, charts and static figures stay on a
+  white area with dark text until the chart step. The three legacy pages
+  (`environmental.html`, `wastewater.html`) do not include `_styles.html` and
+  stay light.
+- The control. `templates/_app_scripts.html` (new) loads `static/app/app.js`
+  as a module with the page nonce; `templates/index.html` and
+  `templates/studies/_layout.html` include it and write one empty element,
+  `<div class="shell-mount no-print" data-island="shell-controls">`, at the
+  end of the header. `app.js` draws a button there, "Appearance: System" (or
+  Light, or Dark); its menu offers Light, Dark, System and the words "Saved in
+  this browser." A choice applies at once and is kept under the one key
+  `ugs.appearance` in this browser only: no request, no form, no reload,
+  nothing stored on the server. This is the first React component on the site
+  (`frontend/src/shell/`, `frontend/src/components/ui/`,
+  `frontend/src/appearance/store.ts`, `frontend/src/styles/shell.css`). The
+  sign-in page has neither `app.js` nor the control; it follows the choice
+  through the init script and has exactly that one script tag.
+- Frontend packages (exact versions in `frontend/package.json`; Python
+  packages unchanged): react and react-dom 19.3.1, radix-ui 1.8.3 (the menu),
+  class-variance-authority 0.7.1, clsx 2.1.1, tailwind-merge 3.7.3 and
+  lucide-react 1.88.0 (one icon), and for development @vitejs/plugin-react,
+  the React type packages, vitest 5.1.2 and jsdom 29.1.1. `npm audit` reported
+  0 vulnerabilities on December 8, 2026. Built sizes: `app.css` 72.6 kB,
+  `app.js` 343 kB (108 kB gzipped), `theme-init.js` 806 bytes.
+- Tests: new `tests/test_frontend_tokens.py` (no color written outside the
+  token file, the light values are the recorded ones) and
+  `tests/test_frontend_appearance.py` (the init script is first in `<head>`
+  with the nonce on every page; dark rules only for screens; the built scripts
+  read and write the one key and make no request). The frontend has its own
+  tests under vitest (61, among them a contrast gate over the token pairs);
+  the Python command does not run them: `cd frontend && npx tsc --noEmit &&
+  npx vitest run`.
+- Existing tests changed, meaning kept: the script count on `GET /` is 6
+  instead of 4 (`tests/test_usability_pass.py`; every tag still carries the
+  nonce first); the sign-in page has exactly the one init script instead of no
+  script (`tests/test_sso.py`); three comparisons of two pages "word for word"
+  leave out the script nonce, which is new for every response, as they
+  already left out the form token (`tests/test_sso.py` twice,
+  `tests/test_sign_in_security.py` once); two pins in
+  `tests/test_frontend_build_fresh.py` follow the new files.
+- Check tools in `frontend/checks/`: new `contrast_sweep.mjs`,
+  `first_paint.mjs` and `appearance_control.mjs`; `snapshot.mjs` takes more
+  widths and records `<html>`; `diff_snapshots.mjs` now also compares where
+  each element is. Before this repair it compared styles and sizes only, so
+  the first part's "no difference" covered styles and sizes; that positions
+  were equal there is inferred from them, not measured.
+
+Light mode (ruling F21: it must not change in this step):
+- With JavaScript off and in print: no difference on any page.
+- With JavaScript on: on the upload, review and publication-review pages from
+  900 px wide nothing moves. Below 900 px on every page with the control, and
+  at every width on the results pages and the saved-study pages, the header
+  has a 36 px row for the control and everything under it is 36 px lower. On
+  those headers the top right corner is taken. Ruling F22 accepts this as an
+  interim placement; the shared header of the next step gives the control a
+  place in the header's own row.
+
+Verified locally (observed on one Windows computer with Chrome 158, by the
+builders, four independent checkers, a repair pass and an independent
+confirmation; the coordinator read the changes, tried the control in the
+application's local preview and ran the whole suite):
+- Light, every computed style and position, 32 rendered pages at six widths
+  (1440, 1100, 900, 899, 640, 360): 192 JavaScript-off files and 192 print
+  files with 0 differences; the 182 JavaScript-on files that differ show only
+  the header row and the header's `position: relative`. Print and
+  JavaScript-off pages are the same whether dark is stored or not.
+- Dark: 58 page pictures at 1440 and 360 px with no text under 4.5:1 and no
+  control edge under 3:1 (the three legacy pages are not themed). The contrast
+  gate passes every listed pair in dark; in light it lists the 11 pairs that
+  fail today (control edges, the focus ring, two borders, one score band) for
+  the next step, and fails if that list changes.
+- First paint: 264 checks, 0 failed; no frame in the other theme.
+- The control: 462 of 462 checks (mouse, keyboard, reload, other pages, two
+  tabs, no request on a choice, only `ugs.appearance` stored, session storage
+  and cookies untouched, typed form text kept, no overlap at six widths).
+- 0 Content-Security-Policy violations; the policy text is unchanged; no
+  inline script was added and nothing loads from another host.
+- A clean `npm ci --ignore-scripts && npm run build` gives `static/app/` byte
+  for byte. The new tests fail when they should (tried by mutation).
+- The whole suite after this change, with the real MAFFT (December 8, 2026):
+  "Ran 1651 tests in 2903.423s", "OK (skipped=1)".
+
+Not checked:
+- Any browser other than Chrome 158; a screen reader; touch input; a phone.
+- Local storage blocked by a real browser (unit tests only).
+- A build on Linux, the Docker image and the hosted site with this change.
+- Whether the host compresses `app.js`.
+
+Known limits and things found (each has a place in a later step; F22):
+- The interim header row above. If `app.js` does not load, that row is empty.
+  The control is the last Tab stop of the header although it is drawn first.
+- `app.js` is read before the chart scripts, so a slow `app.js` holds the
+  charts back (3 s in a trial); the tag becomes `async` in the next step.
+- While a form is being sent the page marks every button busy, the control
+  included, although it still works; corrected in the next step.
+- In dark: chart areas are white blocks; the tinted blocks inside a card are
+  faint (1.06:1); one legend color is 2.86:1 as a swatch; the browser's own
+  slider track is faint. In light the 11 known contrast failures remain.
+- Supported browsers for the control (inferred, not tried): Chrome or Edge
+  111, Safari 16.4, Firefox 128.
+- Found, not caused by this change: the interactive PCoA chart still fails on
+  a saved study with few samples (chart step), and at 360 px the "working"
+  banner is a tall narrow box (page step).
+- Not built yet: the shared header, the settings dialog, the new type, the
+  light-mode contrast fixes, the restyled pages and the shared chart
+  component.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

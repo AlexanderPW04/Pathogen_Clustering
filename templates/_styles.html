@@ -2,5 +2,8 @@
    Tokens first, then base elements, layout, components, page sections, results, and print.
    One accent color; status colors are reserved for states (good, limited, needs attention). #}
 {# The rules live in frontend/src/styles/ and are built into static/app/app.css (cd frontend && npm run build). #}
+{# First, and neither async nor deferred: theme-init.js sets data-theme on <html> (light, dark, or the system's
+   setting) before the page is painted. It makes no request and writes nothing. Source: frontend/src/appearance/. #}
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='app/theme-init.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='app/app.css') }}">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app/favicon.svg') }}">

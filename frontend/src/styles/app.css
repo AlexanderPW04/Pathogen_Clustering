@@ -1,6 +1,7 @@
 /* The one stylesheet of the site (built to static/app/app.css). Layer order: Tailwind's theme variables, our
-   tokens, the page rules (components), then Tailwind utilities. Tailwind's reset (Preflight) is left out on
-   purpose: it would change markup that has not been restyled (feasibility_tooling_2.md section 2.4).
+   tokens, the page rules and the header control's rules (components), then Tailwind utilities. Tailwind's
+   reset (Preflight) is left out on purpose: it would change markup that has not been restyled
+   (feasibility_tooling_2.md section 2.4).
    Utilities carry the "tw:" prefix, so no old class word (inline, sticky, hidden, ...) can become a utility, and
    only the folders named by @source are scanned for them. */
 @layer theme, base, components, utilities;
@@ -8,8 +9,32 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./tokens.css" layer(base);
 @import "./components.css" layer(components);
+@import "./shell.css" layer(components);
 @source "../../../templates";
 @source "../";
+
+/* Tailwind's names for our tokens, for the "tw:" classes of frontend/src: tw:bg-surface is
+   "background-color: var(--surface)". "inline" writes var(--token) into the class itself, so light and dark
+   come from the two token sets and are never written a second time here. Tailwind's own palette is switched
+   off ("--color-*: initial"): a class such as tw:bg-red-500 does not exist, only the site's tokens do.
+   Only names that a component uses are listed; add one when it is first needed. */
+@theme inline {
+  --color-*: initial;
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-surface-raised: var(--surface-raised);
+  --color-accent-soft: var(--accent-soft);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-heading: var(--heading);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --radius-sm: var(--radius-small);
+}
+/* If a component ever writes "tw:dark:...", it means our data-theme attribute, on screens only, like the dark
+   token set (without this line Tailwind would ask the system setting itself). Components should not need it:
+   they name tokens, and the tokens change with the theme. Templates may not use it at all (a test refuses it). */
+@custom-variant dark { @media screen { &:where([data-theme=dark], [data-theme=dark] *) { @slot; } } }
 
 /* Rules outside every layer, at the very end, written out (not imported). For "!important" a layered rule beats
    an unlayered one, so inside a layer this rule would beat the unlayered noscript rule of templates/_upload.html

@@ -88,6 +88,8 @@ The image runs as a non-root user with one Gunicorn worker and four threads (siz
 .\.venv\Scripts\python.exe validation\final_system_audit.py --full
 ```
 
+The frontend source has its own checks, needed only after a change in `frontend/` (Node 22.12 or later): `cd frontend`, `npm ci`, `npx tsc --noEmit`, `npx vitest run`. The Python command above does not run them.
+
 Command Prompt, with the published datasets and MAFFT (paths are examples; quotes keep spaces safe):
 
 ```bat
@@ -131,4 +133,4 @@ The audit runner checks the scientific calculations against independent implemen
 
 ## Main files
 
-`app.py` (website), `run_integrated_analysis.py` (command line), `genomics/` (analyses; `chart_data.py` feeds the interactive charts), `static/charts/` (interactive charts), `frontend/` (source of the site's stylesheet; `cd frontend && npm ci && npm run build` writes `static/app/`, which is committed; Node is needed only to change the look, never to run the site; see `frontend/README.md`), `studies/` (ingest, inputs, assembly, state, reports, study_settings, storage, backup, sso) + `study_views.py` + `manage_studies.py` + `migrations/` (saved studies), `results_layout.py` (results-page sections) and `static/vendor/` (Plotly.js 2.35.2, MIT), `literature/` (publication review), `wastewater/` (variant-table loader), `templates/`, `examples/`, `tests/`, `validation/` (audit runner and simulations), `docs/` (methods, audit, and release reports), `Dockerfile`.
+`app.py` (website), `run_integrated_analysis.py` (command line), `genomics/` (analyses; `chart_data.py` feeds the interactive charts), `static/charts/` (interactive charts), `frontend/` (source of the site's stylesheet and scripts: the colors as named variables with a light and a dark set, and the Light, Dark and System control in the header, whose choice is kept in the browser only; `cd frontend && npm ci && npm run build` writes `static/app/`, which is committed; Node is needed only to change the look, never to run the site; see `frontend/README.md`), `studies/` (ingest, inputs, assembly, state, reports, study_settings, storage, backup, sso) + `study_views.py` + `manage_studies.py` + `migrations/` (saved studies), `results_layout.py` (results-page sections) and `static/vendor/` (Plotly.js 2.35.2, MIT), `literature/` (publication review), `wastewater/` (variant-table loader), `templates/`, `examples/`, `tests/`, `validation/` (audit runner and simulations), `docs/` (methods, audit, and release reports), `Dockerfile`.

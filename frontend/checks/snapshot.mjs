@@ -4,9 +4,17 @@
 //   (default base http://127.0.0.1:5941). For every page: widths 1440 and 360, each with JavaScript on ("js"),
 //   JavaScript off ("nojs") and print emulation with JavaScript on ("print"), plus "forced" at 1440 (JavaScript on,
 //   hover, focus, focus-visible and active forced on every interactive element at once). Writes one JSON file per
-//   page, mode and width (every element's full computed style, that of its ::before, ::after, ::marker and
-//   ::placeholder, its box and position, keyed by its DOM path) plus the console errors, CSP violations and failed
-//   requests seen while loading it, and index.json.
+//   page, mode and width (the full computed style of <html>, <body> and every element in it, that of its
+//   ::before, ::after, ::marker and ::placeholder, its box and position to 1/100 px, keyed by its DOM path) plus
+//   the console errors, CSP violations and failed requests seen while loading it, and index.json.
+//     --widths 1440,1100,900,899,640,360   other window widths (the header control changes place at 900 px, the
+//                                          page rules at 640 px); "forced" uses the first one
+//   Compare only snapshots made by the same version of this file: <html> and the 1/100 px boxes were added in
+//   the repair of build step 1, part 2 (before, a 36 px taller <html> and a move of half a pixel went unseen).
+//   Options added in increment 1c, to prove that light and print do not depend on the appearance choice:
+//     --modes print,nojs   only these modes
+//     --scheme dark        the system setting the browser reports (default light)
+//     --store dark         a saved appearance choice ("ugs.appearance"), put in place before the page's scripts run
 import { chromium } from 'playwright-core'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
@@ -19,7 +27,12 @@ const only = option('--only', '')
 const names = Object.keys(pageIndex).filter((n) => !n.startsWith('_') && (!only || only.split(',').includes(n)))
 const SHOTS = rest.includes('--shots')
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(existsSync)
-const MODES = [['js', 1440], ['js', 360], ['nojs', 1440], ['nojs', 360], ['print', 1440], ['print', 360], ['forced', 1440]]
+const onlyModes = option('--modes', '')
+const WIDTHS = option('--widths', '1440,360').split(',').map(Number)
+const MODES = [...['js', 'nojs', 'print'].flatMap((mode) => WIDTHS.map((width) => [mode, width])), ['forced', WIDTHS[0]]]
+  .filter(([mode]) => !onlyModes || onlyModes.split(',').includes(mode))
+const SCHEME = option('--scheme', 'light')
+const STORED = option('--store', '')
 const FORCED = 'a, button, summary, input, select, textarea, label, [tabindex], details, tr, li'
 
 // Every computed property Chrome lists (about 480; a short list missed a background-position change in build 1),
@@ -32,11 +45,11 @@ const SNAP = `(() => { const props = [...getComputedStyle(document.body)];
     if (!seen.has(text)) { seen.set(text, styles.length); styles.push(text) } return seen.get(text) };
   const path = (el) => { const parts = []; while (el && el.nodeType === 1 && el !== document.documentElement) { let i = 0, s = el; while ((s = s.previousElementSibling)) i++; parts.unshift(el.tagName.toLowerCase() + ':' + i); el = el.parentElement } return parts.join('/') };
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.') : (el.className && el.className.baseVal ? '.' + el.className.baseVal.trim().split(/\\s+/).slice(0, 2).join('.') : ''));
-  const out = {};
-  for (const el of [document.body, ...document.querySelectorAll('body *')]) { if (el.closest('script, style, .shell-mount, [data-radix-popper-content-wrapper]')) continue;
+  const out = {}; const px = (v) => Math.round(v * 100) / 100;
+  for (const el of [document.documentElement, document.body, ...document.querySelectorAll('body *')]) { if (el.closest('script, style, .shell-mount, [data-radix-popper-content-wrapper]')) continue;
     const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
     const shown = el.getClientRects().length > 0;  /* an element that is not rendered has no position */
-    const v = { n: name(el), x: shown ? Math.round(r.left + scrollX) : null, y: shown ? Math.round(r.top + scrollY) : null, w: Math.round(r.width), h: Math.round(r.height) };
+    const v = { n: name(el), x: shown ? px(r.left + scrollX) : null, y: shown ? px(r.top + scrollY) : null, w: px(r.width), h: px(r.height) };
     v.s = style(cs);
     for (const ps of ['::before', '::after', '::marker', '::placeholder']) {  /* only pseudo-elements that exist */
       const pcs = getComputedStyle(el, ps);
@@ -44,7 +57,7 @@ const SNAP = `(() => { const props = [...getComputedStyle(document.body)];
       if (ps === '::marker' && cs.display !== 'list-item' && el.tagName !== 'SUMMARY') continue;
       if (ps === '::placeholder' && !/^(INPUT|TEXTAREA)$/.test(el.tagName)) continue;
       v[ps] = style(pcs) }
-    out[path(el)] = v }
+    out[el === document.documentElement ? 'html' : path(el)] = v }
   return { height: document.documentElement.scrollHeight, count: Object.keys(out).length, props, styles, els: out } })()`
 // Collected before any page script runs; init scripts are not subject to the page's CSP and add no element.
 const CSP_COLLECTOR = `window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push({ directive: e.violatedDirective, blocked: e.blockedURI, line: e.lineNumber }))`
@@ -75,8 +88,9 @@ const summary = {}
 try {
   for (const name of names) {
     for (const [mode, width] of MODES) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled: mode !== 'nojs' })
+      const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled: mode !== 'nojs', colorScheme: SCHEME })
       await context.addInitScript(CSP_COLLECTOR)
+      if (STORED) await context.addInitScript(`try { localStorage.setItem('ugs.appearance', ${JSON.stringify(STORED)}) } catch (e) {}`)
       const page = await context.newPage()
       const consoleErrors = [], failed = []
       page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErrors.push(`${m.type()}: ${m.text()}`) })
@@ -100,9 +114,11 @@ try {
       const csp = mode === 'nojs' ? null : await page.evaluate(() => window.__csp)
       const charts = mode === 'nojs' ? [] : await page.evaluate(CHART_STATES)
       const file = `${name}__${mode}_${width}`
-      writeFileSync(path.join(outDir, file + '.json'), JSON.stringify({ page: name, mode, width, ...snap, charts, csp, consoleErrors, failed }))
+      // What the init script set on <html> (null when it did not run), so a run can show which theme it measured.
+      const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+      writeFileSync(path.join(outDir, file + '.json'), JSON.stringify({ page: name, mode, width, scheme: SCHEME, stored: STORED, theme, ...snap, charts, csp, consoleErrors, failed }))
       if (SHOTS && mode === 'js') await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70 })
-      summary[file] = { elements: snap.count, height: snap.height, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
+      summary[file] = { elements: snap.count, height: snap.height, theme, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
       console.log(file, JSON.stringify(summary[file]))
       await context.close()
     }

@@ -145,7 +145,11 @@ class UploadPageSafetyTest(unittest.TestCase):
     """Design A section 3: the upload page keeps its scripts, its policy header and its length."""
 
     # Measured on the tree before group A (2026-12-07): four <script nonce=...> tags and this policy.
-    SCRIPT_TAGS = 4
+    # Frontend increment 1c (2026-12-08) adds one, the appearance init script /static/app/theme-init.js: a file
+    # of this application, first in <head>, with the nonce as its first attribute like the other four.
+    # Frontend increment 1d (2026-12-08) adds one more, /static/app/app.js (type="module", in <head>, nonce
+    # first): the application script that draws the appearance control in the header.
+    SCRIPT_TAGS = 6
     POLICY = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' "
               "'nonce-X'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; "
               "frame-ancestors 'none'")

@@ -1,5 +1,9 @@
 {% extends "studies/_layout.html" %}
 {% block title %}Sign in{% endblock %}
+{# The sign-in page loads no application script and has no header control: it only follows the appearance
+   chosen on another page. #}
+{% block app_bundle %}{% endblock %}
+{% block shell_mount %}{% endblock %}
 {% block content %}
 <section class="narrow">
   <h2>Sign in</h2>

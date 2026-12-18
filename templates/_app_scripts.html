@@ -1,0 +1,4 @@
+{# The application script: the React islands (so far the Appearance control in the header). A module, so it
+   runs after the page has been read and never delays the first paint. The sign-in page does not include it.
+   Source: frontend/src/main.ts; built file: static/app/app.js (cd frontend && npm run build). #}
+<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='app/app.js') }}"></script>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Saved studies{% endblock %} · Integrated Genomic Surveillance</title>
   {% include "_styles.html" %}
+  {% block app_bundle %}{% include "_app_scripts.html" %}{% endblock %}
 </head>
 <body>
   <header class="page app-header">
@@ -20,6 +21,7 @@
           <form method="post" action="{{ url_for('studies.logout') }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Sign out {{ current_user.username }}</button></form>
         {% endif %}
       </nav>
+      {% block shell_mount %}<div class="shell-mount no-print" data-island="shell-controls"></div>{% endblock %}
     </div>
   </header>
   <main class="study-pages">
