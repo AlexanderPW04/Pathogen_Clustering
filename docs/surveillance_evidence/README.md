@@ -52,8 +52,28 @@ later that day, the same way, after the help "Select all files at once." was put
 | `visitor_register_only_results_1440_top.jpg` | The results of that run, first screen at 1440 x 900: "On this page" lists only Overview and Data and methods; the heading "Surveillance sample register" with the badge "Overview only"; the data line; the cards 8 received, 6 sequenced, 4 usable ("linkage to sequences appears after a detailed analysis") and 66.7% recovery; the plain sentence; the top of the two charts. No run-count line and no findings column. |
 | `visitor_register_only_results_360_top.jpg` | The same page, first screen at 360 x 780: the toolbar, "On this page", the heading with "Overview only", "Download results", the data line, and the first two cards; no sideways scrolling. |
 
-The width and zoom measurements behind these captures (six widths, 34 zoom and text-size conditions, Letter and A4
-prints) are summarized in `../SURVEILLANCE_CAPABILITIES.md`.
+The `signin_*`, `my_studies_*` and `after_fake_google_*` screenshots show the sign-in change (Google sign-in for
+invited addresses, the wait after failed password sign-ins), a later change on this branch made on December 7, 2026
+after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it. They were taken on December 7,
+2026 by the final checker with headless Chrome against the application running locally on this computer (servers on
+127.0.0.1 only, each with its own scratch SQLite database made with `manage_studies.py`), JPEG quality 78. With
+Google sign-in on, the settings were the plainly fake `test-client-id` and `test-client-secret`, and Google was
+simulated: a fake provider object answered the server's calls and a small local page on `localhost` stood in for
+Google's sign-in page. No real Google was contacted. Details: [`../PERSISTENT_STUDIES.md`](../PERSISTENT_STUDIES.md)
+("Sign-in").
+
+| File | What it shows |
+| --- | --- |
+| `signin_page_google_off_1440.jpg`, `signin_page_google_off_360.jpg` | The sign-in page with Google sign-in off (the default), at 1440 x 900 and 360 x 780: the help "… Accounts are created by the server administrator. One-off analyses and the synthetic examples need no account.", User name, Password and "Sign in". No Google link; no sideways scrolling. |
+| `signin_page_google_on_1440.jpg`, `signin_page_google_on_360.jpg` | The same page with Google sign-in on: the help adds "or at the first Google sign-in of an invited address", then the outlined button "Sign in with Google (invited addresses only)", the line "Signing out here does not sign you out of Google." and the password form. At 360 px the button text wraps onto two lines inside the card. |
+| `signin_wait_1440.jpg`, `signin_wait_360.jpg` | The page after the fifth wrong password in a row for one user name (HTTP 429): "Too many failed sign-ins with this user name. Wait 2 seconds, then try again." above the form, in the page's existing problem style. |
+| `my_studies_1440.jpg`, `my_studies_360.jpg` | My studies after a password sign-in of the scratch account `tester` (header "Sign out tester", one study "Scratch study", owner, "No data yet"). At 360 px the table scrolls inside its own labelled container; the page itself does not scroll sideways. This page was not changed by the sign-in work. |
+| `after_fake_google_1440.jpg` | My studies after a full sign-in through the simulated Google of the invited address `new.person@example.org`: the header shows "Sign out new.person@example.org" (the address is the new account's user name) and the page says "You are not a member of any study yet. Create one, or ask a study owner to add you." |
+
+The width and zoom measurements behind the results-page captures above (six widths, 34 zoom and text-size
+conditions, Letter and A4 prints) are summarized in `../SURVEILLANCE_CAPABILITIES.md`. The sign-in captures were
+measured at 1440 and 360 px only: no page scrolls sideways, each fits in 900 px at 1440, and the tallest is 841 px
+at 360 (My studies).
 
 ## Sample exports (`sample_exports/`)
 

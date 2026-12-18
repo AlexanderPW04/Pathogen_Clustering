@@ -22,7 +22,7 @@ from studies.storage import LocalArtifactStore, sha256
 
 TABLES = ["users", "studies", "memberships", "import_batches", "dataset_revisions", "specimens", "specimen_versions",
           "sequence_records", "analysis_runs", "reports", "artifacts", "input_supersessions", "study_changes",
-          "source_mappings"]
+          "source_mappings", "external_identities", "invitations"]
 
 
 def sqlite_path(url):

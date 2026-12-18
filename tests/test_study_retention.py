@@ -66,13 +66,19 @@ class MigrationTest(CorrectionCase):
             revision = session.scalars(select(DatasetRevision)).one()
             session.add(AnalysisRun(study_id=self.study_id, revision_id=revision.id, status="failed", error="test"))
         digest = self.inputs(1)[2]["inputs_digest"]
-        # Back to the first schema: the columns and tables of migration 0002 are removed, every older row stays.
+        # Back to the first schema: the columns and tables of migrations 0002 to 0004 are removed (each downgrade
+        # runs), every older row stays.
         study_views.STATE["db"].dispose()
+        at_head, _ = self.rows()
         command.downgrade(alembic_config(self.url), FIRST_SCHEMA)
         before, old_columns = self.rows()
+        self.assertEqual(before, {name: at_head[name] for name in before})  # the downgrade lost no row
         self.assertNotIn("input_supersessions", before)
         self.assertNotIn("units", old_columns["artifacts"])
         self.assertNotIn("context", old_columns["studies"])
+        self.assertNotIn("session_version", old_columns["users"])
+        self.assertFalse({"external_identities", "invitations"} & set(before))
+        self.assertEqual((before["users"], before["studies"], before["memberships"]), (3, 1, 2))
         self.assertEqual((before["specimens"], before["artifacts"], before["analysis_runs"], before["reports"]),
                          (8, 8, 1, 1))  # five uploads and the three files of the frozen overview report
         study_views.configure(self.url, self.folder / "artifacts")  # opening the database upgrades it
@@ -80,7 +86,9 @@ class MigrationTest(CorrectionCase):
         after, new_columns = self.rows()
         self.assertEqual({name: after[name] for name in before}, before)  # no row lost, none invented
         self.assertEqual((after["input_supersessions"], after["study_changes"], after["source_mappings"]), (0, 0, 0))
-        for name, added in [("studies", ["context", "nextstrain"]), ("artifacts", ["units"]),
+        self.assertEqual((after["external_identities"], after["invitations"]), (0, 0))
+        for name, added in [("users", ["session_version"]), ("studies", ["context", "nextstrain"]),
+                            ("artifacts", ["units"]),
                             ("import_batches", ["scientific_mode", "correction_note"]),
                             ("analysis_runs", ["input_manifest", "inputs_digest"])]:
             self.assertEqual(new_columns[name], old_columns[name] + added)
@@ -89,6 +97,7 @@ class MigrationTest(CorrectionCase):
             self.assertIsNone(study.context)
             self.assertEqual((stored(study.context, {}), stored(batch.scientific_mode, "add")), ({}, "add"))
             self.assertIsNone(session.scalars(select(Artifact).where(Artifact.role == "fasta")).one().units)
+            self.assertEqual(session.scalars(select(User.session_version)).all(), [0, 0, 0])  # accounts read 0
         self.assertEqual(self.numbers()[:3], (8, 6, 4))
         self.assertEqual(self.inputs(1)[2]["inputs_digest"], digest)  # the same inputs without stored unit indexes
         client, _ = self.login("viewer")
@@ -554,6 +563,11 @@ class StorageAndSignInTest(CorrectionCase):
             manage_studies.main(["--database-url", url, "--artifact-dir", str(self.folder / "x"), "verify"])
         self.assertIn("There is no study database at", str(stopped.exception))
         self.assertFalse(missing.exists())
+        # Design B1: only migrate (and the engine) make the SQLite folder; a check, backup or report makes nothing.
+        with self.assertRaises(SystemExit) as stopped:
+            manage_studies.main(["--database-url", url, "--artifact-dir", str(self.folder / "x"), "retention-report"])
+        self.assertIn("There is no study database at", str(stopped.exception))
+        self.assertFalse(missing.parent.exists())
 
     def test_the_documented_restore_command_works(self):
         self.assertEqual(self.batch("batch-A", "2026-12-02", BATCH_A)[1], "committed")
@@ -581,6 +595,16 @@ class StorageAndSignInTest(CorrectionCase):
         history = client.get(f"/studies/{self.study_id}/history").get_data(as_text=True)
         self.assertIsNone(re.search(r"STUDY_[A-Z_]+|manage_studies|docs/", history))
         self.assertIn("Nothing is deleted automatically", history)
+        # Google sign-in switched on (design B8 checklist): the sign-in page names no setting and shows no secret.
+        google = {"SSO_GOOGLE_CLIENT_ID": "test-client-id", "SSO_GOOGLE_CLIENT_SECRET": "test-client-secret",
+                  "SSO_REDIRECT_BASE": "http://localhost:5000", "SSO_INVITED_EMAILS": "invited@example.org",
+                  "PASSWORD_SIGN_IN": "on"}
+        with patch.dict(os.environ, google):
+            sign_in = web.app.test_client().get("/studies/login").get_data(as_text=True)
+        self.assertIn("Sign in with Google (invited addresses only)", sign_in)
+        self.assertIsNone(re.search(r"SSO_[A-Z_]+|PASSWORD_SIGN_IN|STUDY_[A-Z_]+|SECRET_KEY|RENDER", sign_in))
+        for value in ("test-client-secret", "test-client-id", "invited@example.org"):
+            self.assertNotIn(value, sign_in)
 
     def test_a_shared_host_needs_storage_and_a_fixed_key_and_sends_the_cookie_over_https_only(self):
         storage = {"STUDY_DATABASE_URL": "sqlite:///somewhere/studies.db", "STUDY_ARTIFACT_DIR": "somewhere/files"}

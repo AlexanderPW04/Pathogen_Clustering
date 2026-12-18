@@ -11,11 +11,33 @@ from sqlalchemy.orm import sessionmaker
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
+def engine_address(url):
+    """The address given to SQLAlchemy and Alembic. Hosting providers hand out postgresql:// or postgres://
+    addresses; both are rewritten to postgresql+psycopg://, the driver this project installs (psycopg 3). Every
+    other address is used as given. The address may hold a password, so it is never printed or logged."""
+
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def sqlite_folder(url):
+    """Make the folder of a sqlite:/// database file, so a new database can be created there. Only migrate and
+    the engine call this: verify, backup and retention-report refuse a missing database and create nothing."""
+
+    if url.startswith("sqlite:///"):
+        path = url[len("sqlite:///"):]
+        if path and path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+
+
 def make_engine(url):
     """An engine; SQLite gets foreign keys, a busy timeout, and write-ahead logging for concurrent readers."""
 
+    url = engine_address(url)
     if url.startswith("sqlite:///"):
-        Path(url[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
+        sqlite_folder(url)
         engine = create_engine(url, connect_args={"timeout": 30, "check_same_thread": False})
 
         @event.listens_for(engine, "connect")
@@ -41,13 +63,14 @@ def make_engine(url):
 def alembic_config(url):
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS))
-    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    config.set_main_option("sqlalchemy.url", engine_address(url).replace("%", "%%"))
     return config
 
 
 def migrate(url):
-    """Bring the database to the newest schema (safe to run repeatedly)."""
+    """Bring the database to the newest schema (safe to run repeatedly); a new SQLite folder is made first."""
 
+    sqlite_folder(url)
     command.upgrade(alembic_config(url), "head")
 
 
@@ -55,6 +78,7 @@ class Database:
     """One database: an engine plus a session factory."""
 
     def __init__(self, url, run_migrations=True):
+        url = engine_address(url)
         self.url = url
         if run_migrations:
             migrate(url)

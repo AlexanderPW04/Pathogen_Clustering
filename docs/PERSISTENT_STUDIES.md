@@ -485,13 +485,29 @@ SHA-256, size, storage key, units), `input_supersessions` (correction decisions,
 (settings history), `source_mappings` (the register mapping proposed per source). Migration 0002 upgrades a
 populated 0001 database without loss (tested on SQLite).
 
+The sign-in change of December 7, 2026 (see "Sign-in" below) adds two migrations, each with a working downgrade:
+`0003_session_version` adds `users.session_version` (a per-account counter, 0 for every existing row) and
+`0004_external_identities` adds `external_identities` (a Google sign-in linked to an account: issuer, subject, the
+e-mail address last seen, times) and `invitations` (an invited e-mail address, the account an administrator linked
+it to, and when and by which account it was used). An existing database upgrades with every user, study and
+membership row kept and downgrades again (`tests/test_sso.py`
+`IdentityMigrationTest.test_an_existing_database_upgrades_with_its_users_and_studies_untouched`,
+`tests/test_study_retention.py`
+`MigrationTest.test_a_populated_database_of_the_first_schema_upgrades_and_the_study_still_opens`; SQLite only).
+Backups count the two new tables.
+
 ## Configuration (`studies/config.py`; `studies.example.env` has placeholders only)
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL for a shared deployment (`postgresql+psycopg://…`, untested) | `sqlite:///instance/studies.db` |
+| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL for a shared deployment (`postgresql+psycopg://…`, untested). Since December 7, 2026 a provider's `postgresql://` or `postgres://` address is rewritten to `postgresql+psycopg://` (the installed psycopg 3 driver) before SQLAlchemy and Alembic see it; the address is never printed. `migrate` creates a missing SQLite folder; `verify`, `backup` and `retention-report` refuse a missing database and create nothing | `sqlite:///instance/studies.db` |
 | `STUDY_ARTIFACT_DIR` | Folder for retained files; on a server it must be a persistent volume | `instance/artifacts` |
-| `SECRET_KEY` | Signs sign-in cookies; a fixed value keeps sign-ins across restarts | random per process |
+| `SECRET_KEY` | Signs sign-in cookies; a fixed value keeps sign-ins across restarts. A new value ends every earlier sign-in | random per process |
+| `SSO_GOOGLE_CLIENT_ID` | Client ID of the owner's Google "Web application" client. Google sign-in is on only when saved studies are on and this, `SSO_GOOGLE_CLIENT_SECRET` and a valid `SSO_REDIRECT_BASE` are all set | blank (Google sign-in off) |
+| `SSO_GOOGLE_CLIENT_SECRET` | The client's secret; in the server's environment only, never in a file in the repository | blank |
+| `SSO_REDIRECT_BASE` | The site's public address, no path: `https://HOST[:PORT]`, or plain http only as `http://127.0.0.1:PORT` or `http://localhost:PORT` (a port is required). `[::1]` is not accepted. Also refused: a path (a single `/` at the end is dropped), a query, a fragment, a user name or password, a space, a backslash, `%`, an empty port, a port 0 and a host ending in `.`. A written default port (`:443` for https, `:80` for http) is dropped, as browsers drop it. The address Google returns to is this value plus `/studies/sso/google/callback`, never the request's own host | blank |
+| `SSO_INVITED_EMAILS` | Invited e-mail addresses, separated by commas, spaces or new lines; compared after trimming and lower-casing. An entry that is not an address is ignored, and the log says only how many were ignored | blank |
+| `PASSWORD_SIGN_IN` | `off`, `false`, `no` or `0` hides the password form and makes `POST /studies/login` answer 404 (Google sign-in still works). Blank, `on`, `true`, `yes` or `1` keeps it on; any other word keeps it on and writes one warning | on |
 | `SESSION_COOKIE_SECURE` | Cookie over HTTPS only; set it only where the site is served over https (over plain http a browser may refuse the cookie, so signing in can fail). Read by two modules with different accepted values: `app.py` switches it on anywhere for `true`, `1`, or `yes`; `studies/config.py` (applied by `study_views.py`) switches it on on Render (`RENDER` set) unless it is `false`, `0`, or `no` | off locally; on on Render |
 | `STUDY_RETENTION_DAYS` | Retention period recorded on new studies: ASCII digits, 1 to 36,500 (the settings form's range). Any other value, also a larger number or one of more than 10 digits, is ignored with a warning in the server log ("STUDY_RETENTION_DAYS='…' is ignored: give a whole number of days from 1 to 36,500."); reading the settings and `create-study` never fail because of it | none |
 | `STUDIES_ENABLED` | `false` switches saved studies off | on |
@@ -503,9 +519,22 @@ populated 0001 database without loss (tested on SQLite).
 configured and the application folder is not writable. The page then says that saved studies are not set up; the
 variable names appear only in the server log.
 
+The sign-in settings (`SSO_*`, `PASSWORD_SIGN_IN`) are read from the environment each time they are used, like the
+other settings here. No page and no
+log line shows their names or values. A setting that cannot be used gives one warning in the server log: "Google
+sign-in stays off: the public address of the site in the server settings is not valid (it must be https, or http
+only for 127.0.0.1 or localhost with a port, and no path).", "Google sign-in stays off: part of its server
+settings is missing.", "Password sign-in stays on: its server setting is not one of on, off, true, false, yes,
+no.", or "N invited address(es) from the server settings were ignored: not e-mail addresses." The warning is
+written again each time the settings are read (for example each time the sign-in page is shown) until the
+setting is corrected. An `SSO_REDIRECT_BASE` whose port is written with leading zeros (for example
+`http://localhost:05000`) or whose host has a letter outside ASCII is refused with the first warning above,
+because a browser would never send the address in that form. Write the address exactly as the browser shows it.
+
 Dependencies (added with `108a410`): SQLAlchemy 2.0.36, Alembic 1.14.0, Flask-Login 0.6.3, psycopg 3.2.3
 (installed, never run against a PostgreSQL server). Passwords use Werkzeug's scrypt hashing; forms that change
-data carry a CSRF token. No CDN was added; the CSP is unchanged.
+data carry a CSRF token. No CDN was added; the CSP is unchanged. The sign-in change of December 7, 2026 adds no
+package (see "Sign-in" below).
 
 ## Accounts and access
 
@@ -514,15 +543,21 @@ python manage_studies.py migrate
 python manage_studies.py create-user alice           # asks for the password (at least 10 characters)
 python manage_studies.py create-study "Arizona 2026" --owner alice [--synthetic]
 python manage_studies.py add-member 1 bob viewer     # adds bob, or changes bob's role
-python manage_studies.py set-password bob            # asks for the new password (at least 10 characters)
+python manage_studies.py set-password bob            # asks for the new password; ends bob's open sign-ins
 python manage_studies.py deactivate-user bob         # the account can no longer sign in; nothing is deleted
 python manage_studies.py reactivate-user bob
+python manage_studies.py invite carol@example.org [--user carol]   # Google sign-in, see "Sign-in" below
+python manage_studies.py uninvite carol@example.org
+python manage_studies.py list-invites
 ```
 
-- Owners can also add members on the History page.
+- Owners can also add members on the History page. For a user name that does not exist and for a role that does
+  not exist the form gives the same sentence, "Unknown user name or role. Accounts are created by the server
+  administrator.", without repeating the name typed.
 - `create-user` exits with "A user named NAME already exists." before asking for a password, and with "Use a
   password of at least 10 characters." for a shorter one. `set-password NAME` asks for the new password with a
-  hidden prompt (never as an argument), applies the same rule, and prints "The password of NAME was changed."
+  hidden prompt (never as an argument), applies the same rule, and prints "The password of NAME was changed;
+  every open sign-in of NAME has ended."
 - `add-member` for an existing member with another role changes the role, as the History page form does ("NAME
   is now ROLE of study N."). It exits with one sentence and status 1 for a member who already has that role
   ("NAME is already ROLE of study N."), an unknown user ("No user named NAME."), or an unknown study number,
@@ -549,13 +584,199 @@ python manage_studies.py reactivate-user bob
   overview exports need a signed-in member. When such a link has expired, a member is told to reopen the study
   page, which restores the files; the error page is headed "Result file not available".
 - No self-registration and no password reset in the web pages (an operator sets a new password with
-  `manage_studies.py set-password NAME`), and no login rate limiting.
+  `manage_studies.py set-password NAME`). Failed password sign-ins make the next attempt with that user name wait
+  (see "The wait after failed password sign-ins" below).
+
+## Sign-in
+
+This section describes a later change on this branch, made on December 7, 2026 after commit `add09ce`; the hosted
+staging site runs `add09ce` and does not have it. It adds sign-in with Google for invited people and makes password
+sign-in and sessions safer. It was tested on this computer only, with the Flask test client, a simulated Google
+and SQLite, and in one local headless-Chrome walk (see "Verified locally" below).
+
+Google sign-in was built and tested on this computer with a simulated Google (locally made tokens and a fake token
+endpoint); it has not been tried against Google itself, and it is not configured on the hosted site, where saved
+studies are still switched off. The ID token is checked as OpenID Connect allows for a token received directly
+from Google over a verified HTTPS connection: its signature is not checked. Only SQLite was used; PostgreSQL has
+still not been run.
+
+### Google sign-in for invited people
+
+- **When it is on.** Only when saved studies are on and `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET` and a
+  valid `SSO_REDIRECT_BASE` are all set (see "Configuration"). Otherwise the sign-in page has no Google link and
+  `/studies/sso/google` and its callback answer 404 (with saved studies off, the existing page that says saved
+  studies are off or not set up, HTTP 503).
+  It is off by default, and nothing in this repository switches it on.
+- **On the sign-in page** (only when it is on): the help sentence adds "or at the first Google sign-in of an
+  invited address", then a link (not a form) "Sign in with Google (invited addresses only)" and the line "Signing
+  out here does not sign you out of Google.", then the password form. With Google sign-in off the page is as
+  before.
+- **Who may sign in.** A person is found only by Google's fixed account number (issuer and subject), never by
+  e-mail address. A first sign-in needs an invitation of the e-mail address, and Google must say it has confirmed
+  that address (`email_verified` is the boolean true or the exact text "true"). Invitations come from
+  `manage_studies.py invite` or from `SSO_INVITED_EMAILS`; addresses are compared after trimming and lower-casing.
+  An invitation opens only the first sign-in. Afterwards the account is managed like any other: withdrawing the
+  invitation or removing the address from the setting does not end it; `deactivate-user` does.
+- **The new account.** The first sign-in of an invited address creates an account whose user name is that e-mail
+  address (lower-cased). **The address is therefore visible to the members of every study the account joins** (the
+  History page lists members by user name, and the page header shows "Sign out ADDRESS"). The account gets the
+  scrypt hash of a random secret nobody sees, so it cannot sign in with a password. With `invite ADDRESS --user
+  NAME` the first Google sign-in is linked instead to the existing account NAME. An address that is already the
+  user name of a password account (also when it differs only in upper and lower case) is never merged with it.
+- **Refusals, as the page shows them.** No refusal names an account other than the visitor's own, and an uninvited
+  address and an address Google has not confirmed get the same sentence:
+  - "This Google account cannot be used to sign in here. Only invited people whose e-mail address Google has
+    confirmed can sign in. Ask the server administrator." (HTTP 403)
+  - "This account is switched off. Ask the server administrator." (403; a deactivated account, also one
+    deactivated while the sign-in was in progress)
+  - "An account with this e-mail address as its user name already exists. Ask the server administrator to link it
+    to your Google sign-in." (403; also when two first sign-ins for one invitation happen at the same moment and
+    the other one wins)
+  - "This e-mail address is longer than this server allows for an account name. Ask the server administrator."
+    (403; more than 80 characters)
+  - "Sign-in with Google was cancelled or refused. Nothing was changed." (400)
+  - "This sign-in link expired or did not start on this page. Go back to the sign-in page and try again." (400; no
+    pending sign-in in this browser, a wrong state, a missing code, or more than 10 minutes since the start)
+  - "Google's answer could not be checked, so you were not signed in." (400; a check of the ID token failed; the
+    server log names only the failed check, for example "the nonce check")
+  - "Google could not confirm the sign-in just now. Try again in a minute." (502; the token endpoint gave no usable
+    answer)
+  - "Google sign-in cannot be reached just now. Try again in a minute." (502; Google's discovery document could not
+    be read or failed a check; nothing is kept)
+  - "Open this site at its public address, then sign in with Google again." (400): the start moves the browser
+    once to the host of `SSO_REDIRECT_BASE`, so that the session cookie lives on the host Google returns to; a
+    second mismatch shows this sentence instead of moving again.
+- **What is checked.** The flow is Google's authorization-code flow with PKCE (S256), the scopes `openid` and
+  `email` only. The callback checks, in this order: the pending sign-in kept in this browser's session (taken out
+  of the session, so it is used once), its provider, its state and its age (10 minutes at most); then Google's
+  `error` parameter; then that a code is present. The code is exchanged at Google's token endpoint, and the ID token
+  is taken only from that answer. Its issuer (`https://accounts.google.com` or `accounts.google.com`), audience
+  (exactly the client ID), authorized party (when present), expiry, issue time (60 seconds of clock difference
+  allowed, at most 10 minutes old), nonce and subject are checked. Every call
+  to Google goes through one `requests` session that ignores proxy and certificate settings from the environment,
+  keeps the certificate check on, follows no redirect and gives up after 10 seconds. The page after sign-in is
+  only `/studies` or an address under `/studies/`; anything else goes to My studies. The CSP is unchanged
+  (`form-action 'self'`): the Google start is a link, not a form.
+- **The library choice.** No new package was added: the flow is written with `requests`, which the project
+  already requires, so there is no extra library to keep up to date. The trade-off: the signature of the ID token
+  is not checked, which OpenID Connect allows because the token never passes through the browser (it comes
+  straight from Google's token endpoint over a verified HTTPS connection).
+- **One provider.** Only Google is known (`/studies/sso/<provider>` answers 404 for any other name, also for
+  `Google` with a capital letter). Another provider needs its own check before it can be added: Microsoft, for
+  example, does not promise a confirmed e-mail claim.
+- **Sign-out.** "Signing out here does not sign you out of Google." The Google account stays signed in to Google in
+  that browser.
+
+Invitation commands (what they print; a refusal exits with status 1 and changes nothing):
+
+```
+python manage_studies.py invite carol@example.org
+  Invited carol@example.org: the first Google sign-in with this verified address creates an account.
+python manage_studies.py invite carol@example.org --user carol
+  Invited carol@example.org: the first sign-in with this verified address is linked to the existing account carol.
+python manage_studies.py uninvite carol@example.org
+  The invitation of carol@example.org was withdrawn.
+python manage_studies.py list-invites
+  carol@example.org  invited 2026-12-07  not used yet
+  (or "used DATE by account NAME"; "(linked to the existing account NAME)" for --user; then
+  "Also invited by SSO_INVITED_EMAILS: N address(es)." and the addresses; "No invitations." when there are none)
+```
+
+Refusals: "Not an e-mail address: TEXT."; "ADDRESS is already invited; nothing changed."; "ADDRESS was already used
+to sign in (account NAME); nothing changed."; for `--user` "No user named NAME." or "NAME is deactivated;
+reactivate the account first."; `uninvite` of an address without an invitation "ADDRESS has no invitation made by
+this command."; `uninvite` of a used invitation "The invitation of ADDRESS was already used (account NAME). To stop
+that account signing in, run deactivate-user NAME." When the address is also listed in `SSO_INVITED_EMAILS`,
+`uninvite` adds " It is also listed in SSO_INVITED_EMAILS on this server; remove it there." (the command line may
+name the setting; pages and logs never do).
+
+### Sessions
+
+- **Sign-in starts a new session.** Password and Google sign-in clear the whole cookie session first, so nothing
+  set before sign-in (including the form token) carries over.
+- **Signing out ends every sign-in of that account, on every browser.** Each account has a counter that is part of
+  its sign-in cookie. Sign-out, `set-password`, `deactivate-user` and `reactivate-user` raise it, so every older
+  copy of the cookie stops working at once. A command that changes nothing ("… nothing changed") leaves it alone.
+  Signing in again in another browser keeps the other sessions open.
+- **People signed in before this change sign in once more**: their cookie has no counter, which counts as signed
+  out (never an error).
+- **A copied cookie works until sign-out, deactivation or a new password, for up to 31 days.** A person who closes
+  the browser without signing out leaves any copy of the cookie valid until then (Flask's default signature age
+  of 31 days). There is no setting for a shorter lifetime.
+- **After restoring a backup, change `SECRET_KEY`.** A restore brings back the counters of the time of the backup,
+  so a cookie that was ended after the backup could work again; a new `SECRET_KEY` ends every earlier sign-in.
+
+### The wait after failed password sign-ins
+
+- Per submitted user name (known and unknown names alike): the first 3 failures cost nothing; after that, the next
+  attempt with that name is checked only after 2 seconds, then 4, 8, … doubling up to 300 seconds. An attempt
+  inside the wait gets HTTP 429 and "Too many failed sign-ins with this user name. Wait N seconds, then try again."
+  ("Wait 1 second" for one second); it is neither checked nor counted. A successful sign-in clears the name's
+  record.
+- A record is forgotten 15 minutes after its last failure, and at most 10,000 names are kept (the oldest is
+  dropped). No account is ever locked, and the server never sleeps.
+- Each attempt is counted before its password is checked, in one locked step, so attempts sent at the same moment
+  cannot all be checked before the wait starts (an attempt that ends in a server error therefore also counts).
+- Every checked attempt computes exactly one scrypt hash: an unknown name is checked against a fixed dummy hash and
+  a deactivated account's real hash is checked too, so the time taken does not tell them apart.
+- These numbers are defaults built as designed; the owner can change them later. The record lives in the memory of
+  one server process: a restart forgets it, and with several worker processes each keeps its own.
+- Google sign-in is not affected by the wait.
+- `PASSWORD_SIGN_IN=off` hides the password form and makes `POST /studies/login` answer 404; the page then says
+  "Sign-in with a password is switched off on this server." With Google sign-in also off, that sentence is all the
+  page offers: nobody can sign in. Keep password sign-in on unless Google sign-in is configured.
+
+### Known limits of the sign-in change
+
+- Not tried against Google itself; not configured on the hosted site; PostgreSQL not run.
+- A pending Google sign-in lives only in the browser's signed session cookie. Taking it out of the session makes it
+  single-use for that cookie, but a copy of the cookie made before the callback still holds it; against the real
+  Google, one-time use rests on Google's single-use code, which is bound to the PKCE verifier. A server-side record
+  of used sign-ins was not built (it would be a design addition, and under several worker processes it would hold
+  per process only).
+- The development server (`python app.py`) writes every request line to its console, including the callback's
+  `state` and `code`. The application's own log holds neither value. Do not share that console output; the code is
+  single-use and short-lived.
+- The return from Google relies on the browser sending the `SameSite=Lax` session cookie on a top-level return
+  from another site. This was seen in one local headless-Chrome walk from a stand-in page on `localhost` back to
+  `127.0.0.1`; Google's real domain and an https host were not tried.
+- There is no deletion of accounts (deactivate instead), no self-registration and no password reset in the web
+  pages.
+
+### The owner's steps to register with Google
+
+These are the owner's own steps; nobody else sets these values. From Google's documentation as read on 2026-12-06
+(developers.google.com/identity/protocols/oauth2/web-server, developers.google.com/identity/openid-connect/openid-connect,
+support.google.com/cloud/answer/15549945); NOT CHECKED marks what could not be confirmed.
+
+1. In the Google Cloud console create (or pick) a project for the class prototype.
+2. Google Auth Platform -> Branding: app name, support e-mail; no logo (a logo can bring brand verification;
+   whether verification applies otherwise is NOT CHECKED, the console says). Audience: **External**, status
+   **Testing**. With only the `openid` and e-mail scopes, test users need not be listed; the unverified-app cap is
+   100 new users.
+3. Clients -> Create client -> **Web application**. Authorized redirect URIs, exactly (scheme, case and trailing
+   `/` must match):
+   - `http://127.0.0.1:5000/studies/sso/google/callback` (local; Google exempts localhost addresses from the https
+     rule and from the no-IP rule; whether the console accepts this exact form is NOT CHECKED, if not use the next
+     one and open the site at `http://localhost:5000`)
+   - `http://localhost:5000/studies/sso/google/callback`
+   - `https://pathogen-clustering-2.onrender.com/studies/sso/google/callback` (hosted; does nothing until saved
+     studies and these settings are configured there, which has not been decided). The console may ask for the
+     authorized domain on the Branding page (NOT CHECKED for `onrender.com` addresses).
+   No JavaScript origins are needed.
+4. Copy the client ID. The secret is shown once: keep it in a password manager. **Never paste the secret into the
+   chat, a file in the repository, or an issue.**
+5. Locally, in the shell that starts the app (not in a tracked file): `SSO_GOOGLE_CLIENT_ID`,
+   `SSO_GOOGLE_CLIENT_SECRET`, `SSO_REDIRECT_BASE=http://127.0.0.1:5000`, and either `SSO_INVITED_EMAILS=<your
+   address>` or `python manage_studies.py invite <your address>`. Open the site at the same host as
+   `SSO_REDIRECT_BASE`.
+6. On a host, later and only with approval: the same names in the host's environment settings.
 
 ## Command line (`python manage_studies.py --help`)
 
 `--database-url` and `--artifact-dir` come **before** the command. Commands: `migrate`, `create-user`,
-`set-password`, `deactivate-user`, `reactivate-user`, `create-study`, `add-member`, `import-batch`, `inputs`,
-`analyze`, `backup`, `restore`, `verify`, `retention-report`.
+`set-password`, `deactivate-user`, `reactivate-user`, `invite`, `uninvite`, `list-invites`, `create-study`,
+`add-member`, `import-batch`, `inputs`, `analyze`, `backup`, `restore`, `verify`, `retention-report`.
 
 ```
 python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-06 --snapshot 2026-12-06 \
@@ -613,6 +834,8 @@ or "synchronized".
 - **Restore.** `python manage_studies.py --database-url sqlite:///clean/studies.db --artifact-dir clean/files
   restore backup.zip` restores into an **empty** location only, re-checks every file's checksum, applies newer
   migrations, and reconciles row counts with the manifest. A backup made at schema 0001 restores and upgrades.
+  After a restore, change `SECRET_KEY`: the restored session counters are those of the time of the backup, so a
+  sign-in cookie that was ended after the backup could work again; a new key ends every earlier sign-in.
 - **Verify (SQLite only).** `python manage_studies.py verify` checks the rows and every referenced file's checksum
   (including correction decisions) and names a damaged or missing file. It never creates a database.
 - **PostgreSQL.** `backup`, `restore`, and `verify` refuse a non-SQLite URL with a message. Back up the database
@@ -633,8 +856,9 @@ data enter a study only through the batch form and `manage_studies.py import-bat
 
 1. **Database.** Set `STUDY_DATABASE_URL`. Only SQLite was tested; a SQLite file must lie on a persistent disk
    (for example `sqlite:////var/data/studies.db`, four slashes for an absolute path). PostgreSQL
-   (`postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`) is untested; a provider URL starting `postgres://` is
-   not rewritten to the installed psycopg 3 driver.
+   (`postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`) is untested; since December 7, 2026 a provider URL
+   starting `postgresql://` or `postgres://` is rewritten to the installed psycopg 3 driver (tested only by
+   building an engine, with no PostgreSQL server).
 2. **Artifact folder.** Set `STUDY_ARTIFACT_DIR` to a folder on a persistent disk that the server's user can write
    (the Docker image runs as a non-root user). The only artifact backend is a local folder (`LocalArtifactStore`);
    object storage is not supported or tested. A service's own disk without a mounted persistent disk loses the
@@ -646,7 +870,8 @@ data enter a study only through the batch form and `manage_studies.py import-bat
    over https), `STUDY_RETENTION_DAYS` (a whole number from 1 to 36,500; another value is ignored with a logged
    warning),
    `APP_VERSION` (otherwise the host's `RENDER_GIT_COMMIT` is recorded), and `STUDIES_ENABLED=false` to keep saved
-   studies off. See "Configuration" above.
+   studies off. Google sign-in (`SSO_*`, with an https `SSO_REDIRECT_BASE`) and `PASSWORD_SIGN_IN` are optional
+   too; they were never set on a host (see "Sign-in"). See "Configuration" above.
 5. **Database migration.** With the same environment (or `--database-url` and `--artifact-dir` before the
    command): `python manage_studies.py migrate`. The server and every `manage_studies.py` command also bring the
    database to the newest schema when they open it; running `migrate` first checks that the URL works.
@@ -655,9 +880,12 @@ data enter a study only through the batch form and `manage_studies.py import-bat
    `python manage_studies.py create-study "Study name" --owner NAME [--synthetic]`. Owners add members on the
    History page or with `python manage_studies.py add-member STUDY_ID NAME owner|uploader|viewer` (the same
    command changes an existing member's role; it never demotes the last active owner). There is no
-   self-registration and no password reset in the web pages.
+   self-registration and no password reset in the web pages (only an address the administrator invited can make
+   an account, at its first Google sign-in, where Google sign-in is configured).
 7. **Accounts later** (same shell access): `python manage_studies.py set-password NAME` asks for a new password
-   (at least 10 characters) with a hidden prompt; `python manage_studies.py deactivate-user NAME` stops the
+   (at least 10 characters) with a hidden prompt and ends every open sign-in of NAME;
+   `python manage_studies.py invite ADDRESS` lets an invited person make an account at their first Google sign-in
+   (only where Google sign-in is configured); `python manage_studies.py deactivate-user NAME` stops the
    account from signing in (an open session ends at its next request; nothing is deleted; refused while NAME is
    the only active owner of a study that is not archived); `python manage_studies.py reactivate-user NAME` lets
    it sign in again. Each command that cannot do its work (unknown user or study, short password, existing name)
@@ -681,8 +909,8 @@ two sessions importing into one study at the same time. Nothing was merged into 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
   findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
   damaged before the commit), the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`), the tests of the simplified
-  overview block of 2026-12-06, and the tests of the visitor-upload change of 2026-12-07:
-  `Ran 1481 tests … OK (skipped=1)` (2026-12-07). Study tests: `tests/test_studies.py`,
+  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, and the tests of the sign-in change of 2026-12-07:
+  `Ran 1611 tests … OK (skipped=1)` (2026-12-07). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two
@@ -711,6 +939,19 @@ two sessions importing into one study at the same time. Nothing was merged into 
   iVar table split by its sample column, including a specimen column under another header; the reason of each
   file retired by a reference correction that keeps one reference, on the History page, the retained report page,
   and in the run's inputs list).
+- **Sign-in change (December 7, 2026; see "Sign-in").** The whole suite was run after this change (the count
+  above). Before that, the checker who confirmed the last repair ran, on this computer, with the real
+  MAFFT and with Google simulated by a fake provider object (no network): `tests.test_sso` with
+  `tests.test_sign_in_security`, "Ran 127 tests in 113.650s", "OK"; every module that signs in to saved studies
+  (`tests.test_study_integration`, `test_studies`, `test_study_corrections`, `test_study_retention`,
+  `test_specimen_relabel`, `test_generality`, `test_results_layout`), "Ran 342 tests in 1237.752s", "OK"; and the
+  upload, review and results page modules, "Ran 278 tests in 287.898s", "OK". The same checker changed the
+  repaired checks one at a time in a scratch copy and saw each change caught by its test (11 of 11); the final
+  checker before it did the same for the first repair and for the design's security checklist. The final checker
+  also walked the routes with the Flask test client (each refusal showed its sentence; the fifth wrong password
+  showed the wait) and once in headless Chrome against local servers on 127.0.0.1, with a stand-in Google page on
+  `localhost` (the invited address signed in and reached My studies; the wait page; no page scrolls sideways at
+  1440 or 360 px; captures in `docs/surveillance_evidence/`).
 - **Browser.** Headless Chrome on one Windows computer only, saved and served pages at widths 320 to 2560 px: no
   page-level horizontal scrolling on the one-off, study, register-only, settings, batch preview, and filtered
   pages. After the fifth fix round, on the finished tree: 200% browser zoom at 768, 1280, 1440, and 1920 px, 400%
@@ -753,3 +994,10 @@ two sessions importing into one study at the same time. Nothing was merged into 
 - A register batch with headings and no rows is recorded as "rejected" with "Nothing was imported."
 - A mapped `.xlsx` register in a study batch was not tested.
 - One representative genome per specimen. Account management is command-line only.
+- Sign-in (December 7, 2026): not tried against Google itself; not configured on the hosted site; PostgreSQL not
+  run; the failure record of the wait rule is in the memory of one worker process and a restart forgets it; no
+  deletion of accounts; a copied cookie works for up to 31 days unless the account signs out, is deactivated or
+  gets a new password; a pending Google sign-in can be replayed from a cookie copied before the callback (Google's
+  single-use code is the remaining guard); the development server prints the callback's `state` and `code`;
+  password sign-in off with Google sign-in off leaves no way to sign in; after a restore `SECRET_KEY` must be
+  changed by hand. See "Known limits of the sign-in change".

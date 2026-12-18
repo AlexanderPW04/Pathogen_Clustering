@@ -88,7 +88,7 @@ name was checked; whether their content states it was not checked.
 | Partial correction of a whole-file unit (VCF, workbook, wide or count layouts, annotation) | Not supported | Such a file cannot be filtered by record; replace the file instead. |
 | A typing classifier or genome-QC re-check | Not supported | Outcomes are imported as the laboratory reported them, with their rule. |
 | Deletion in the web pages or command line | Not supported | Removing data is an administrator decision after a backup; `retention-report` lists what a decision would concern and deletes nothing. |
-| Self-registration, password reset in the web pages, login rate limiting | Not supported | Accounts are created, given a new password (`set-password`), deactivated, and reactivated with the command line. `create-study --owner`, `import-batch --user`, and `analyze --user` refuse a deactivated account. |
+| Self-registration, password reset in the web pages | Not supported | Accounts are created, given a new password (`set-password`), deactivated, and reactivated with the command line. `create-study --owner`, `import-batch --user`, and `analyze --user` refuse a deactivated account. Since December 7, 2026 (a later change on this branch after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it): an e-mail address invited by the administrator (`manage_studies.py invite`, or the `SSO_INVITED_EMAILS` setting) can make an account at its first Google sign-in, where the owner has configured Google sign-in; the address becomes the user name and is visible to the members of its studies. Off by default; tested on this computer with a simulated Google only, never against Google itself, and not configured on the hosted site. Failed password sign-ins now make the next attempt with that user name wait (3 free failures, then 2 s doubling to 300 s; a default the owner can change), and signing out ends that account's sign-in in every browser. Details: `docs/PERSISTENT_STUDIES.md`, "Sign-in". |
 | A byte-order mark in CSV files | Not changed | Every CSV of the application shares one writer; changing its encoding is outside this work. Some spreadsheet programs need their UTF-8 import option. |
 | Synthetic notice below the results title on one-off example runs | Left as it is | Moving it needs a nested section (which the page-structure tests do not allow) and a second copy for pages without a dashboard. The notice stands above the title. |
 
@@ -221,8 +221,8 @@ name was checked; whether their content states it was not checked.
 ## What was verified, and how
 
 - Automated tests through the real routes with non-demo file names and a fake MAFFT. Whole suite on the final code,
-  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, the label-spelling tests of 2026-12-04, the tests of the simplified overview block of 2026-12-06, and the tests of the visitor-upload change of 2026-12-07:
-  `Ran 1481 tests … OK (skipped=1)` (2026-12-07). `tests/test_generality.py`
+  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, the label-spelling tests of 2026-12-04, the tests of the simplified overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, and the tests of the sign-in change of 2026-12-07:
+  `Ran 1611 tests … OK (skipped=1)` (2026-12-07). `tests/test_generality.py`
   holds the cross-route checks (second cohort through both routes with page, CSV, PDF, workbook, and JSON
   agreeing; renamed and reordered inputs; an added specimen changing the numbers; retained register-only,
   pooled-only, and combined cases; access matrix; archived-study refusals on the web and the command line;
@@ -269,6 +269,18 @@ name was checked; whether their content states it was not checked.
   the hosted site: the sleep sentence repeats Render's documentation and the wake-up time was not measured; the
   example button's run time there was not measured. Details and test names: `INTEGRATION_IMPLEMENTATION_LOG.md`,
   "Visitor uploads: a register alone gives the overview (December 7, 2026)".
+- Sign-in with Google for invited people and safer sessions (a later change on this branch, made on December 7,
+  2026 after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it). Google sign-in was
+  built and tested on this computer with a simulated Google (locally made tokens and a fake token endpoint); it
+  has not been tried against Google itself, and it is not configured on the hosted site, where saved studies are
+  still switched off. Tested with the Flask test client and a fake provider object (no network), on SQLite:
+  `tests/test_sso.py` and `tests/test_sign_in_security.py` ("Ran 127 tests", OK), every module that signs in to
+  saved studies ("Ran 342 tests", OK) and the upload, review and results page modules ("Ran 278 tests", OK),
+  2026-12-07. One walk in headless Chrome against local servers on 127.0.0.1 with a stand-in Google page on
+  `localhost` at 1440 and 360 px (captures `signin_*.jpg`, `my_studies_*.jpg`, `after_fake_google_1440.jpg` in
+  `docs/surveillance_evidence/`). The whole suite was run after this change (the count above). Not checked: Google itself,
+  the hosted site, PostgreSQL, several worker processes. Details and test names: `INTEGRATION_IMPLEMENTATION_LOG.md`,
+  "Sign-in with Google for invited people, safer sessions (December 7, 2026)".
 - Headless Chrome only, earlier rounds: widths 320, 360, 640, 768, 1280, 1440, 1920, and 2560 px without
   page-level horizontal scrolling on the main page cases.
 - Headless Chrome only, after the fifth fix round, on the finished tree (measured with scripts, not by eye alone):

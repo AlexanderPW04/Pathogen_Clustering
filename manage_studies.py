@@ -7,9 +7,13 @@ instance/artifacts. --database-url and --artifact-dir come BEFORE the command. E
   python manage_studies.py create-user alice            (asks for the password; never pass it on the command line)
   python manage_studies.py create-study "Arizona 2026" --owner alice [--synthetic]
   python manage_studies.py add-member 1 bob viewer   (adds bob, or changes bob's role, like the History page form)
-  python manage_studies.py set-password bob             (asks for the new password)
+  python manage_studies.py set-password bob             (asks for the new password; ends bob's open sign-ins)
   python manage_studies.py deactivate-user bob          (the account can no longer sign in; nothing is deleted)
   python manage_studies.py reactivate-user bob
+  python manage_studies.py invite carol@example.org [--user carol]   (the first Google sign-in with this verified
+                                                        address makes an account, or is linked to account carol)
+  python manage_studies.py uninvite carol@example.org   (withdraws an invitation that was not used yet)
+  python manage_studies.py list-invites
   python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-06 --snapshot 2026-12-06 \\
       register.csv [sequences.fasta metadata.csv ...] [--mode snapshot] [--role reference=ref.fasta]
   python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key fix-7 --snapshot 2026-12-08 \\
@@ -41,12 +45,13 @@ from sqlalchemy import func, select
 
 from studies import auth
 from studies.backup import backup, existing_database, restore, verify
-from studies.config import LARGEST_ID, settings
+from studies.config import LARGEST_ID, settings, sso_settings
 from studies.db import Database, migrate
 from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS
 from studies.ingest import SCIENTIFIC_ROLES, import_batch
 from studies.inputs import study_state
-from studies.models import SCIENTIFIC_MODES, Artifact, ImportBatch, Membership, Study, User
+from studies.models import SCIENTIFIC_MODES, Artifact, ImportBatch, Invitation, Membership, Study, User
+from studies.sso import normalize_email
 from studies.state import latest_revision, revision_by_number
 from studies.storage import LocalArtifactStore
 
@@ -164,6 +169,12 @@ def main(argv=None):
     for name in ("set-password", "deactivate-user", "reactivate-user"):
         command = commands.add_parser(name)
         command.add_argument("username")
+    command = commands.add_parser("invite")
+    command.add_argument("email")
+    command.add_argument("--user", help="link the first Google sign-in with this address to this existing account")
+    command = commands.add_parser("uninvite")
+    command.add_argument("email")
+    commands.add_parser("list-invites")
     command = commands.add_parser("create-study")
     command.add_argument("name")
     command.add_argument("--owner", required=True)
@@ -232,6 +243,10 @@ def main(argv=None):
         db, _ = open_database(args)
         with db.session() as session:
             print(account_command(session, args.command, existing_user(session, args.username)))
+    elif args.command in ("invite", "uninvite", "list-invites"):
+        db, _ = open_database(args)
+        with db.session() as session:
+            print(invitation_command(session, args))
     elif args.command == "create-study":
         db, _ = open_database(args)
         with db.session() as session:
@@ -311,16 +326,21 @@ def main(argv=None):
 
 
 def account_command(session, command, user):
-    """set-password, deactivate-user, reactivate-user: change one account; returns the sentence to print."""
+    """set-password, deactivate-user, reactivate-user: change one account; returns the sentence to print.
+
+    Each change also raises the account's session counter (design B5), so every open sign-in of it ends, including
+    copies of its cookie; a command that changes nothing ("already ...; nothing changed") leaves it alone."""
 
     name = user.username
     if command == "set-password":
         user.password_hash = new_password(name)
-        return f"The password of {name} was changed."
+        auth.end_every_sign_in(session, user.id)
+        return f"The password of {name} was changed; every open sign-in of {name} has ended."
     if command == "reactivate-user":
         if user.active:
             return f"{name} is already active; nothing changed."
         user.active = True
+        auth.end_every_sign_in(session, user.id)
         return f"{name} is active again and can sign in."
     if not user.active:
         return f"{name} is already deactivated; nothing changed."
@@ -331,7 +351,67 @@ def account_command(session, command, user):
     if alone:
         sys.exit(f"{name} is the only active owner of study {', '.join(alone)}. {ONLY_OWNER}")
     user.active = False
+    auth.end_every_sign_in(session, user.id)
     return f"{name} is deactivated: the account can no longer sign in, and an open session ends at its next request."
+
+
+def invitation_command(session, args):
+    """invite, uninvite, list-invites (design B6); returns the text to print, or exits with one sentence.
+
+    An invitation opens only the FIRST Google sign-in with that verified address. Afterwards the account is managed
+    like any other: withdrawing or removing the address does not end it (deactivate-user does).
+    """
+
+    if args.command == "list-invites":
+        return "\n".join(invitation_lines(session))
+    email = normalize_email(args.email)
+    if email is None:
+        sys.exit(f"Not an e-mail address: {args.email}.")
+    row = session.scalars(select(Invitation).where(Invitation.email == email)).first()
+    if args.command == "invite":
+        linked = active_user_id(session, args.user) if args.user else None
+        if row is not None and row.used_at is not None:
+            sys.exit(f"{email} was already used to sign in (account {username_of(session, row.used_by_id)}); "
+                     "nothing changed.")
+        if row is not None:
+            sys.exit(f"{email} is already invited; nothing changed.")
+        session.add(Invitation(email=email, user_id=linked))
+        if linked is None:
+            return f"Invited {email}: the first Google sign-in with this verified address creates an account."
+        return (f"Invited {email}: the first sign-in with this verified address is linked to the existing account "
+                f"{username_of(session, linked)}.")
+    # uninvite: the command line may name the setting (pages and logs never do).
+    also = (" It is also listed in SSO_INVITED_EMAILS on this server; remove it there."
+            if email in sso_settings()["invited_emails"] else "")
+    if row is None:
+        sys.exit(f"{email} has no invitation made by this command.{also}")
+    if row.used_at is not None:
+        name = username_of(session, row.used_by_id)
+        sys.exit(f"The invitation of {email} was already used (account {name}). To stop that account signing in, "
+                 f"run deactivate-user {name}.{also}")
+    session.delete(row)
+    return f"The invitation of {email} was withdrawn.{also}"
+
+
+def username_of(session, user_id):
+    user = session.get(User, user_id) if user_id is not None else None
+    return user.username if user is not None else "unknown"
+
+
+def invitation_lines(session):
+    """list-invites: one line per invitation row, then the addresses of the SSO_INVITED_EMAILS setting."""
+
+    lines = []
+    for row in session.scalars(select(Invitation).order_by(Invitation.email)):
+        used = (f"used {row.used_at:%Y-%m-%d} by account {username_of(session, row.used_by_id)}"
+                if row.used_at is not None else "not used yet")
+        linked = f"  (linked to the existing account {username_of(session, row.user_id)})" if row.user_id else ""
+        lines.append(f"{row.email}  invited {row.created_at:%Y-%m-%d}  {used}{linked}")
+    listed = sorted(sso_settings()["invited_emails"])
+    if listed:
+        lines.append(f"Also invited by SSO_INVITED_EMAILS: {len(listed)} address(es).")
+        lines += [f"  {email}" for email in listed]
+    return lines or ["No invitations."]
 
 
 def retention_report(session, now=None):

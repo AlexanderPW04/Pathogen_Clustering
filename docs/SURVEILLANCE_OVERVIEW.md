@@ -295,7 +295,8 @@ section. Now:
   with "Your files are still on the server", and the files are kept). A saved study's run is never shown as
   overview only.
 Reason: the owner's request of December 6, 2026 for "a working example where people can upload and test things
-and have a actual dashboard that works"; rule V-A1 is the coordinator's reading of it. Tested locally on one
+and have a actual dashboard that works"; rule V-A1 is the coordinator's reading of it, which the owner
+confirmed on December 7, 2026. Tested locally on one
 computer with the Flask test client and simulated files; tests named `test_v_a1_…` in
 `tests/test_register_mapping.py`, `tests/test_mode_upload.py` and `tests/test_study_integration.py`.
 

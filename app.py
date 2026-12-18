@@ -54,7 +54,7 @@ from genomics.surveillance_register import (ALIASES, FIELD_GUIDE, NOT_USED, REQU
 import study_views
 from flask_login import current_user
 from studies import auth
-from studies.config import running_on_render
+from studies.config import LARGEST_ID, running_on_render
 from studies.models import User as StudyUser
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
@@ -2818,10 +2818,19 @@ auth.login_manager.init_app(app)
 
 @auth.login_manager.user_loader
 def load_user(user_id):
+    """The signed-in account, or None (signed out) unless the cookie's "<id>:<counter>" matches the account's
+    current counter (design B5): after sign-out, deactivation or a new password every older cookie is refused."""
+
     if not study_views.enabled()[0]:
         return None
+    account = auth.account_in_cookie(user_id)
+    if account is None or not 0 < account[0] <= LARGEST_ID:
+        return None
     with study_views.database().session() as session:
-        return session.get(StudyUser, int(user_id))
+        user = session.get(StudyUser, account[0])
+        if user is None or user.session_version != account[1]:
+            return None
+        return user
 
 
 @app.context_processor

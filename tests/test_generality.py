@@ -1250,7 +1250,8 @@ class AccessRobustness3Test(WebCase):
         with patch("manage_studies.getpass.getpass", return_value="tiny"):
             self.assertEqual(self.refused("set-password", "viewer"), "Use a password of at least 10 characters.")
         with patch("manage_studies.getpass.getpass", return_value="a-new-long-passphrase"):
-            self.assertEqual(self.main("set-password", "viewer"), (0, "The password of viewer was changed.\n"))
+            self.assertEqual(self.main("set-password", "viewer"),
+                             (0, "The password of viewer was changed; every open sign-in of viewer has ended.\n"))
         self.assertFalse(self.signs_in("viewer"))
         self.assertTrue(self.signs_in("viewer", "a-new-long-passphrase"))
         # Once another member is owner, the first owner may be deactivated (an archived study does not count).

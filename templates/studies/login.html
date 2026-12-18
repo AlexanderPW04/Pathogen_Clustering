@@ -3,13 +3,25 @@
 {% block content %}
 <section class="narrow">
   <h2>Sign in</h2>
+  {% if google_link %}
+  <p class="help">Saved studies keep specimens, import batches, and reports between visits, so they need an account. Accounts are created by the server administrator, or at the first Google sign-in of an invited address. One-off analyses and the synthetic examples need no account.</p>
+  {% else %}
   <p class="help">Saved studies keep specimens, import batches, and reports between visits, so they need an account. Accounts are created by the server administrator. One-off analyses and the synthetic examples need no account.</p>
+  {% endif %}
   {% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
-  <form method="post">
+  {% if google_link %}
+  <p><a class="button-link" href="{{ google_link }}">Sign in with Google (invited addresses only)</a></p>
+  <p class="help">Signing out here does not sign you out of Google.</p>
+  {% endif %}
+  {% if password_sign_in %}
+  <form method="post" action="{{ url_for('studies.login', next=request.args.get('next') or None) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <label>User name <input type="text" name="username" autocomplete="username" required></label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button type="submit">Sign in</button>
   </form>
+  {% else %}
+  <p>Sign-in with a password is switched off on this server.</p>
+  {% endif %}
 </section>
 {% endblock %}

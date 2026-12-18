@@ -16,16 +16,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from alembic import command
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
 
 import app as web
+import manage_studies
 import study_views
 from studies import auth
 from studies.backup import backup, restore
-from studies.db import Database, alembic_config, migrate
+from studies.db import Database, alembic_config, engine_address, migrate
 from studies.ingest import commit_batch, import_batch, stage_batch
 from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Report, Specimen,
                             SpecimenVersion, Study, User)
@@ -42,8 +43,20 @@ PASSWORD = "correct horse battery"
 INTEGRATED = ROOT / "examples" / "integrated"
 
 
+SIGN_IN_SETTINGS = ("SSO_GOOGLE_CLIENT_ID", "SSO_GOOGLE_CLIENT_SECRET", "SSO_REDIRECT_BASE", "SSO_INVITED_EMAILS",
+                    "PASSWORD_SIGN_IN")
+
+
 class StudyCase(unittest.TestCase):
     def setUp(self):
+        # The developer's shell never changes a test: sign-in settings are absent unless a test sets them itself
+        # (patch.dict restores the environment afterwards), and no failed sign-in of an earlier test is remembered.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        for name in SIGN_IN_SETTINGS:
+            os.environ.pop(name, None)
+        auth.clear_all_failures()
         self.folder = Path(tempfile.mkdtemp())
         self.url = f"sqlite:///{(self.folder / 'studies.db').as_posix()}"
         study_views.configure(self.url, self.folder / "artifacts")
@@ -91,6 +104,9 @@ class StudyCase(unittest.TestCase):
         token = re.search(r'name="_csrf" value="([^"]+)"', page).group(1)
         response = client.post("/studies/login", data={"username": name, "password": PASSWORD, "_csrf": token})
         self.assertEqual(response.status_code, 302, response.get_data(as_text=True)[:300])
+        # Sign-in renews the session (design B4): read the new CSRF token from My studies' "Create a study" form.
+        page = client.get("/studies/").get_data(as_text=True)
+        token = re.search(r'name="_csrf" value="([^"]+)"', page).group(1)
         return client, token
 
 
@@ -282,6 +298,37 @@ class RetentionTest(StudyCase):
     def test_migrations_run_cleanly_and_match_the_models(self):
         migrate(self.url)  # a second run changes nothing
         command.check(alembic_config(self.url))
+
+
+class DatabaseAddressTest(unittest.TestCase):
+    """Design B1 and B2: the SQLite folder is made by migrate; a provider's PostgreSQL address uses psycopg."""
+
+    def test_migrate_creates_a_missing_sqlite_folder(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = folder / "a" / "b" / "studies.db"
+        url = f"sqlite:///{path.as_posix()}"
+        with patch("sys.stdout", new_callable=io.StringIO) as printed:
+            self.assertEqual(manage_studies.main(["--database-url", url, "migrate"]), 0)
+        self.assertEqual(printed.getvalue().strip(), "The database schema is up to date.")
+        self.assertTrue(path.is_file())
+        command.check(alembic_config(url))
+
+    def test_a_provider_postgres_address_uses_psycopg(self):
+        expected = "postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME"
+        for given in ("postgresql://USER:PASSWORD@HOST:5432/DBNAME", "postgres://USER:PASSWORD@HOST:5432/DBNAME",
+                      expected):
+            self.assertEqual(engine_address(given), expected, given)
+            engine = create_engine(engine_address(given))  # no connection is made until the engine is used
+            self.assertEqual(engine.dialect.driver, "psycopg")
+            engine.dispose()
+        self.assertEqual(alembic_config("postgres://USER:PASSWORD@HOST/DBNAME").get_main_option("sqlalchemy.url"),
+                         "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME")
+
+    def test_sqlite_and_explicit_psycopg_addresses_are_unchanged(self):
+        for given in ("sqlite:///instance/studies.db", "sqlite:////var/data/studies.db", "sqlite://",
+                      "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME", "postgresql+psycopg2://USER@HOST/DBNAME"):
+            self.assertEqual(engine_address(given), given)
 
 
 class AccessTest(StudyCase):

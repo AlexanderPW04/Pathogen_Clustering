@@ -8,14 +8,16 @@ membership of the study; anonymous one-off analyses and the public synthetic exa
 
 import io
 import json
+import logging
 import pickle
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic
+from urllib.parse import urlsplit
 
 import pandas as pd
-from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, session as cookie, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy import func, or_, select
 from werkzeug.datastructures import FileStorage
@@ -27,10 +29,10 @@ from genomics.label_spelling import matching
 from genomics.surveillance_overview import (TABLE_NAME, analyzed_ids, export_summary, overview_charts,
                                             resolve_context, split_context)
 from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS, NOT_USED
-from studies import auth, study_settings
+from studies import auth, sso, study_settings
 from studies.assembly import NO_INPUTS, NO_INPUTS_NEXT_STEP, assemble, key_choices
 from studies.config import (ANALYSIS_MAX_BYTES, ANALYSIS_MAX_FILES, BATCH_MAX_FILES, LARGEST_ID, code_version,
-                            settings)
+                            password_sign_in, settings, sso_settings)
 from studies.db import Database
 from studies.ingest import (SCIENTIFIC_ROLES, ImportRefused, commit_batch, discard_batch, not_stored_text,
                             relabel_pairs, restage_batch, shortened, stage_batch)
@@ -46,6 +48,7 @@ from studies.state import (earlier_ids, freshness, freshness_text, interrupt_sta
 from studies.storage import ArtifactMissing, LocalArtifactStore
 
 blueprint = Blueprint("studies", __name__, url_prefix="/studies")
+LOGGER = logging.getLogger(__name__)
 STATE = {"db": None, "store": None, "settings": None}
 SNAPSHOT_KEYS = ["dashboard", "analysis_complete", "summary", "clusters", "related_pair_count", "candidates",
                  "input_names", "input_notes", "interactive_figures", "downloads", "skipped_downloads", "download_id",
@@ -128,26 +131,149 @@ def can_view_study(study_id):
 # Sign-in
 # ---------------------------------------------------------------------------------------------
 
+def safe_next(target):
+    """Where to go after sign-in: `target` only when it is exactly /studies or starts with /studies/ and holds no
+    backslash, space or control character; anything else (another site, //host, /studies.evil) goes to My studies."""
+
+    inside = target == "/studies" or target.startswith("/studies/")
+    if not inside or any(character == "\\" or character.isspace() or not character.isprintable()
+                         for character in target):
+        return url_for("studies.index")
+    return target
+
+
+def sign_in(user):
+    """Start a signed-in session: the whole cookie session is cleared first, so the CSRF value and every other
+    key are new after sign-in (design B4: nothing set before sign-in carries over)."""
+
+    cookie.clear()
+    login_user(user)
+
+
+def google_link():
+    """The address of the "Sign in with Google" link, or None when Google sign-in is off (ruling (c))."""
+
+    if not sso_settings()["google"]:
+        return None
+    return url_for("studies.sso_start", provider="google", next=request.args.get("next") or None)
+
+
+def login_page(error=None, status=200):
+    return render_template("studies/login.html", error=error, password_sign_in=password_sign_in(),
+                           google_link=google_link()), status
+
+
 @blueprint.route("/login", methods=["GET", "POST"])
-@auth.csrf_protected
 def login():
-    error = None
-    if request.method == "POST":
-        with database().session() as session:
-            user = auth.find_user(session, request.form.get("username", ""))
-            if auth.password_matches(user, request.form.get("password", "")):
-                login_user(user)
-                target = request.args.get("next", "")
-                return redirect(target if target.startswith("/studies") else url_for("studies.index"))
-        error = "Unknown user name or wrong password."
-    return render_template("studies/login.html", error=error)
+    if request.method == "GET":
+        return login_page()
+    if not password_sign_in():
+        abort(404)  # PASSWORD_SIGN_IN=off: the password form does not exist on this server (critique S2)
+    auth.check_csrf()
+    name = request.form.get("username", "")
+    wait = auth.start_attempt(name, auth.clock())  # counts this attempt as a failure until it succeeds
+    if wait:
+        return login_page(auth.wait_message(wait), 429)  # inside the wait the attempt is not checked at all
+    with database().session() as session:
+        user = auth.find_user(session, name)
+        if auth.password_matches(user, request.form.get("password", "")):
+            auth.clear_failures(name)
+            sign_in(user)
+            return redirect(safe_next(request.args.get("next", "")))
+    return login_page("Unknown user name or wrong password.")
 
 
 @blueprint.route("/logout", methods=["POST"])
 @auth.csrf_protected
 def logout():
+    """Sign out: the account's counter goes up first (design B5), so every copy of this sign-in cookie, in this
+    browser or any other, stops working too."""
+
+    if getattr(current_user, "is_authenticated", False):
+        user_id = current_user.id
+        with database().session() as session:
+            auth.end_every_sign_in(session, user_id)
     logout_user()
     return redirect(url_for("index"))
+
+
+# ---------------------------------------------------------------------------------------------
+# Sign-in with Google for invited people (design B8b; the checks themselves are in studies/sso.py)
+# ---------------------------------------------------------------------------------------------
+
+LINK_EXPIRED = "This sign-in link expired or did not start on this page. Go back to the sign-in page and try again."
+GOOGLE_CANCELLED = "Sign-in with Google was cancelled or refused. Nothing was changed."
+GOOGLE_UNCONFIRMED = "Google could not confirm the sign-in just now. Try again in a minute."
+GOOGLE_UNCHECKED = "Google's answer could not be checked, so you were not signed in."
+GOOGLE_UNREACHABLE = "Google sign-in cannot be reached just now. Try again in a minute."
+WRONG_ADDRESS = "Open this site at its public address, then sign in with Google again."
+
+
+def google_settings_or_404(provider):
+    """The settings, or 404 for any provider but Google and when Google sign-in is off (rulings (b) and (c))."""
+
+    found = sso_settings()
+    if provider != "google" or not found["google"]:
+        abort(404)
+    return found
+
+
+@blueprint.route("/sso/<provider>")
+def sso_start(provider):
+    """The Google link (a GET link, no form): keep a pending sign-in in this browser's session and send the
+    browser to Google. No CSRF token: it changes nothing but the visitor's own pending sign-in."""
+
+    google = google_settings_or_404(provider)
+    next_page = safe_next(request.args.get("next", ""))
+    base = google["redirect_base"]
+    if request.host.lower() != urlsplit(base).netloc:
+        # The session cookie must live on the host Google returns to. Ruling (i): move there at most once, so a
+        # proxy that hands this server another host name cannot make an endless redirect.
+        if request.args.get("moved"):
+            return login_page(WRONG_ADDRESS, 400)
+        return redirect(base + url_for("studies.sso_start", provider=provider, next=next_page, moved=1))
+    try:
+        document = sso.discovery()
+    except sso.GoogleUnavailable as problem:
+        LOGGER.warning("Google sign-in could not start: the %s check failed.", problem.args[0])
+        return login_page(GOOGLE_UNREACHABLE, 502)
+    pending = sso.new_pending(provider, next_page)
+    cookie["sso"] = pending
+    return redirect(sso.authorization_address(document, google, pending))
+
+
+@blueprint.route("/sso/<provider>/callback")
+def sso_callback(provider):
+    """Google sends the browser back here. The checks come in ruling (h)'s order. Google's error_description, the
+    code, the state, the token and the e-mail address are never shown or logged."""
+
+    google = google_settings_or_404(provider)
+    pending = cookie.pop("sso", None)  # (1) a pending sign-in is used once, whatever happens next
+    if not sso.pending_ok(pending, provider, request.args.get("state", ""), sso.seconds_now()):  # (2)
+        return login_page(LINK_EXPIRED, 400)
+    if "error" in request.args:  # (3) cancelled at Google, or Google refused
+        return login_page(GOOGLE_CANCELLED, 400)
+    code = request.args.get("code", "")
+    if not code:  # (4)
+        return login_page(LINK_EXPIRED, 400)
+    try:
+        claims = sso.exchange_code(sso.discovery(), google, code, pending["verifier"], pending["nonce"])
+    except sso.GoogleUnavailable as problem:
+        LOGGER.warning("Google sign-in stopped: the %s check failed.", problem.args[0])
+        return login_page(GOOGLE_UNCONFIRMED, 502)
+    except sso.AnswerRefused as problem:
+        LOGGER.warning("Google sign-in refused: the %s check of the ID token failed.", problem.args[0])
+        return login_page(GOOGLE_UNCHECKED, 400)
+    decision = sso.sign_in_with_google(database(), sso.GOOGLE_ISSUER, claims["sub"], claims.get("email"),
+                                       claims.get("email_verified"), google["invited_emails"])
+    if decision.action == "refuse":
+        return login_page(decision.message, 403)
+    with database().session() as session:
+        user = session.get(User, decision.user_id)
+        if user is None or not user.active:  # changed by the administrator in the meantime
+            return login_page(sso.SWITCHED_OFF, 403)
+        sign_in(user)  # a new session, as after a password sign-in (B4)
+    return redirect(safe_next(pending["next"]))
 
 
 # ---------------------------------------------------------------------------------------------

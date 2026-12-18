@@ -46,10 +46,19 @@ class User(UserMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    # Raised at sign-out, deactivation, reactivation and a new password (design B5): the sign-in cookie holds the
+    # number it was made with, so every older copy of the cookie stops working. Rows older than migration 0003
+    # read 0 (server default).
+    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     @property
     def is_active(self):
         return bool(self.active)
+
+    def get_id(self):
+        """What Flask-Login keeps in the sign-in cookie: "<id>:<session_version>" (read back by app.load_user)."""
+
+        return f"{self.id}:{stored(self.session_version, 0)}"
 
 
 class Study(Base):
@@ -82,6 +91,35 @@ class Membership(Base):
     role: Mapped[str] = mapped_column(String(20))
     study = relationship("Study", back_populates="memberships")
     user = relationship("User")
+
+
+class ExternalIdentity(Base):
+    """A Google sign-in linked to an account (migration 0004). A person is found only by (issuer, subject), never
+    by e-mail address; the e-mail is kept as last seen, for the administrator only."""
+
+    __tablename__ = "external_identities"
+    __table_args__ = (UniqueConstraint("issuer", "subject", name="uq_external_identity"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    issuer: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    last_sign_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Invitation(Base):
+    """An invited e-mail address (manage_studies.py invite; migration 0004). It opens only the first Google sign-in
+    with that verified address; user_id is set only by `invite --user` (the administrator's explicit link to an
+    existing account); used_at and used_by_id record the sign-in that used it."""
+
+    __tablename__ = "invitations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)  # normalized (studies.sso.normalize_email)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class ImportBatch(Base):

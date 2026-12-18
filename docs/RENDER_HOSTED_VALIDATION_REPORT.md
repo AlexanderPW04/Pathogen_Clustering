@@ -60,6 +60,14 @@ The site's behaviour agrees (hosted, verified):
 | From the Dockerfile | `MAX_OBSERVATION_CELLS=700000`, `MAX_WORKSHEET_CELLS=1500000`, 1 gunicorn worker × 4 threads, `--timeout 180`, non-root user |
 | Flask session secret | **Not needed**: the app sets no cookies and has no `SECRET_KEY` setting |
 
+**Note (2026-12-07).** The row above describes commit `5a20fb0` only. Later code on the branch
+`feat/surveillance-continuity` reads `SECRET_KEY` (since commit `108a410`), and with saved studies
+switched on the app sets a sign-in cookie (Flask's signed session cookie, `HttpOnly`, `SameSite=Lax`).
+The sign-in change of December 7, 2026 (a later change on that branch, made after commit `add09ce`;
+the hosted staging site runs `add09ce` and does not have it) also keeps a pending Google sign-in and a
+per-account counter in that cookie. Saved studies stay switched off on the hosted staging site, and
+Google sign-in is not configured there. Details: `docs/PERSISTENT_STUDIES.md`, "Sign-in".
+
 ## 3. Docker build outcome
 
 **Hosted. The build succeeded.** Render build log, 2026-11-16 06:03 UTC, supplied by the user:

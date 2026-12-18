@@ -463,8 +463,8 @@ works." Design, critique, rulings and build records:
 
 The two validation rule changes below are the coordinator's reading of the
 owner's request (the owner did not word the rules); they were reported to the
-owner. Each is named in a code comment where it is applied and in its test
-names.
+owner, who confirmed on December 7, 2026 that both stay as built. Each is
+named in a code comment where it is applied and in its test names.
 
 Rule V-A1, a register alone in the one-off upload
 (`genomics/input_inspection.py` `register_alone_review`, `review_dataset`;
@@ -654,6 +654,248 @@ December 6, 2026); widths
 other than 1440 and 360 px; separate broken copies for three of the repaired
 test findings (their tests run in the batches above); the pixels of the images
 inside the PDFs.
+
+### Sign-in with Google for invited people, safer sessions (December 7, 2026)
+
+A later change on this branch, made on December 7, 2026 after commit `add09ce`;
+the hosted staging site runs `add09ce` and does not have it (saved studies stay
+switched off there). It builds on the visitor-upload change above.
+Owner's request of December 6, 2026 (verbatim): "We also need to integrate
+accounts and sso and the use of memory retention peraccount session so it can
+persist". The owner's answers: sign-in "Google account"; who may sign in "Only
+people I invite"; hosting "Build and test locally first". Design, critique,
+rulings and build records: `.claude/specs/accounts/` (`design_B_signin.md`,
+`critique_B_signin.md`, `RULINGS.md`, `DECISIONS.md`,
+`build_B/RULINGS_BUILD.md`, `build_B/progress.md`,
+`build_B/repair_progress.md`, `build_B/verify_*.md`). How it works for users and
+administrators: `docs/PERSISTENT_STUDIES.md` ("Sign-in").
+
+Google sign-in was built and tested on this computer with a simulated Google
+(locally made tokens and a fake token endpoint); it has not been tried against
+Google itself, and it is not configured on the hosted site, where saved studies
+are still switched off. The ID token is checked as OpenID Connect allows for a
+token received directly from Google over a verified HTTPS connection: its
+signature is not checked. Only SQLite was used; PostgreSQL has still not been
+run.
+
+What was built, step by step (tests in brackets):
+- B1: `manage_studies.py migrate` creates a missing SQLite folder; `verify`,
+  `backup` and `retention-report` still refuse a missing database and create
+  nothing (`tests/test_studies.py`
+  `DatabaseAddressTest.test_migrate_creates_a_missing_sqlite_folder`;
+  `tests/test_study_retention.py`
+  `StorageAndSignInTest.test_checking_or_backing_up_a_missing_database_creates_nothing`,
+  extended).
+- B2: a `postgresql://` or `postgres://` address is rewritten to
+  `postgresql+psycopg://` before SQLAlchemy and Alembic see it
+  (`studies/db.py` `engine_address`;
+  `DatabaseAddressTest.test_a_provider_postgres_address_uses_psycopg`, which
+  only builds an engine; no PostgreSQL server was contacted).
+- B3: every checked password attempt computes one scrypt hash (a fixed dummy
+  hash for an unknown name), and the wait after failed attempts: 3 free
+  failures per user name, then 2 s doubling to 300 s, HTTP 429 inside the wait,
+  a record forgotten 15 minutes after its last failure, at most 10,000 names,
+  never a lock, the server never sleeps (`studies/auth.py`). The attempt is
+  counted before the hash in one locked step (`start_attempt`).
+  `PASSWORD_SIGN_IN=off` hides the password form and makes
+  `POST /studies/login` answer 404 (`studies/config.py` `password_sign_in`).
+  Tests (`tests/test_sign_in_security.py`): `PasswordSignInTest` (nine tests,
+  including `test_every_checked_attempt_hashes_once`,
+  `test_the_fourth_failure_starts_a_wait_and_a_success_clears_it`,
+  `test_the_wait_doubles_and_stops_at_300_seconds`,
+  `test_records_are_forgotten_after_15_minutes_and_capped`,
+  `test_parallel_attempts_are_counted_before_the_password_is_checked`,
+  `test_the_wait_is_checked_and_the_attempt_counted_under_one_lock`,
+  `test_the_sign_in_form_is_refused_without_its_csrf_token`),
+  `FailureRecordResetTest` (two tests; critique M1: `auth.clear_all_failures()`
+  is called in `StudyCase.setUp`), `PasswordSwitchTest` (two tests).
+- B4: sign-in clears the whole cookie session before signing in
+  (`study_views.sign_in`), and the page after sign-in is only `/studies` or an
+  address under `/studies/` (`safe_next`). Tests: `SessionRenewalTest` (three
+  tests).
+- B5: a per-account counter (`users.session_version`, migration
+  `0003_session_version`) is part of the sign-in cookie ("<id>:<counter>").
+  Sign-out, `set-password`, `deactivate-user` and `reactivate-user` raise it, so
+  every older copy of the cookie is signed out; a cookie from before the upgrade
+  or a damaged one means signed out, never a 500. Signing out therefore ends
+  that account's sign-in in every browser. Tests: `SessionCounterTest` (seven
+  tests, including `test_a_copied_cookie_stops_working_after_sign_out`,
+  `test_a_cookie_from_before_the_upgrade_is_signed_out`,
+  `test_signing_in_elsewhere_keeps_other_sessions`).
+- B6: migration `0004_external_identities` (tables `external_identities` and
+  `invitations`; working downgrade; every user, study and membership row
+  kept), `studies/sso.py` `normalize_email`, the `SSO_INVITED_EMAILS` setting,
+  and the commands `invite`, `uninvite`, `list-invites`. Tests
+  (`tests/test_sso.py`): `NormalizeEmailTest`, `InvitedEmailsSettingTest`,
+  `InvitationCommandTest` (ten tests), `MemberFormTest`
+  (`test_unknown_user_name_and_unknown_role_get_one_neutral_sentence`; ruling
+  (l): the form already gave one sentence, so only the test was added),
+  `IdentityMigrationTest` (two tests).
+- B7: `sso.decide` (a pure function: the design's nine rules, the first match
+  wins; never a merge by e-mail address), `look_up`, `apply_decision` and
+  `sign_in_with_google` (one transaction; two sign-ins at the same moment never
+  give a 500). Tests: `DecisionTest` (thirteen tests, one per rule plus
+  `test_email_verified_false_or_missing_is_refused`,
+  `test_the_same_email_from_another_issuer_is_not_merged`,
+  `test_a_password_account_with_that_name_is_never_merged`,
+  `test_no_refusal_names_an_account_or_an_address`), `ApplyDecisionTest`
+  (thirteen tests, including `test_the_new_account_cannot_sign_in_by_password`,
+  `test_two_new_accounts_never_share_a_password_hash` and three race tests).
+- B8a: pure checks with no Flask and no network: `discovery_ok`,
+  `pkce_challenge` (matches the RFC 7636 example), `claims_from_id_token` (never
+  raises on a malformed token), `check_claims` (iss, aud, azp, exp, iat, nonce,
+  sub). Tests: `DiscoveryAndPkceTest`, `ClaimCheckTest`.
+- B8b: the settings `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET`,
+  `SSO_REDIRECT_BASE` (`studies/config.py` `sso_settings`, `redirect_base`), the
+  calls to Google through one `requests` session (`trust_env = False`, the
+  certificate check on, `allow_redirects=False`, 10 s), the routes
+  `GET /studies/sso/<provider>` and its callback (`study_views.py`), and the
+  sign-in page (`templates/studies/login.html`: the link "Sign in with Google
+  (invited addresses only)" and "Signing out here does not sign you out of
+  Google." only when Google sign-in is on). Five blank settings with one comment
+  each in `studies.example.env`. Tests: `ProviderSettingsTest` (four tests),
+  `PendingSignInTest`, `RouteTest` (thirty-eight tests, among them
+  `test_invited_address_signs_in_and_reaches_my_studies`,
+  `test_start_on_another_host_goes_to_the_configured_host_at_most_once`,
+  `test_a_state_used_once_cannot_be_replayed`,
+  `test_an_id_token_in_the_callback_address_is_ignored`,
+  `test_every_call_to_google_refuses_redirects_and_keeps_tls_checks`,
+  `test_password_sign_in_off_and_google_sign_in_still_works`,
+  `test_sign_out_after_google_sign_in_ends_copied_cookies`,
+  `test_an_account_switched_off_after_the_decision_is_refused`,
+  `test_saved_studies_off_means_google_sign_in_is_off`). Every test with Google
+  sign-in on replaces the module's HTTP session with a fake provider object;
+  test values are `test-client-id`, `test-client-secret` and addresses at
+  `example.org`.
+- B9: these documents.
+
+Existing tests changed, each for a stated reason: `tests/test_studies.py`
+`StudyCase.login` reads the form token again after sign-in (the session is new;
+ruling (o)); `StudyCase.setUp` calls `auth.clear_all_failures()` and removes
+the sign-in settings from the environment (no assertion changed);
+`tests/test_generality.py` `test_g10_deactivate_reactivate_and_set_password`
+expects set-password's new sentence "The password of viewer was changed; every
+open sign-in of viewer has ended."; `tests/test_study_retention.py`
+`MigrationTest.test_a_populated_database_of_the_first_schema_upgrades_and_the_study_still_opens`
+and `StorageAndSignInTest.test_the_pages_name_no_server_variables_and_the_disabled_state_is_plain`
+were extended, nothing removed.
+
+Rulings that changed the design (`build_B/RULINGS_BUILD.md`):
+- No new package (ruling R3 of `DECISIONS.md` changed): the code flow is
+  written with `requests`; the ID token is taken only from the token endpoint's
+  answer and its signature is not checked (OpenID Connect Core 1.0, 3.1.3.7,
+  item 6). The trade-off in two sentences is in `docs/PERSISTENT_STUDIES.md`.
+- One provider, Google; no "second provider by settings". Another provider
+  needs its own check (Microsoft does not promise a confirmed e-mail claim).
+- No setting name and no secret on any page or in any log line (so the two
+  warnings about `SSO_INVITED_EMAILS` and `SSO_REDIRECT_BASE` name neither).
+- An uninvited address and an address Google has not confirmed get the same
+  sentence: "This Google account cannot be used to sign in here. Only invited
+  people whose e-mail address Google has confirmed can sign in. Ask the server
+  administrator."
+- The callback checks the pending sign-in, provider, state and age before
+  Google's `error` and the code; the start moves the browser to the configured
+  host at most once; a 502 with a plain sentence when Google's discovery
+  document cannot be read.
+- Signing out ends every sign-in of that account, on every browser (accepted
+  consequence of the per-account counter).
+- The wait numbers are built as designed and are a default the owner can
+  change; a copied cookie lasting up to 31 days is documented only (no new
+  lifetime setting).
+
+Builders' choices that are stricter than the design (recorded in
+`build_B/progress.md`): `safe_next` also refuses spaces and non-printable
+characters; an `aud` list must be exactly `[client_id]`; `exp` and `iat` must
+be finite numbers; a user name differing only in upper and lower case counts as
+taken; `SSO_REDIRECT_BASE` also refuses `?`, `#`, `@`, `[`, `]`, a backslash,
+`%`, port 0, an empty port and a host ending in `.`, and drops a written
+default port; an unknown `PASSWORD_SIGN_IN` word keeps password sign-in on
+with one warning; "Wait 1 second" in the singular. Two sentences the design did
+not give: "Google sign-in cannot be reached just now. Try again in a minute."
+(502 at the start) and "Open this site at its public address, then sign in with
+Google again." (400 on a second wrong host).
+
+What did not change: studies, roles, `membership_or_404`, the 404/403 rules,
+CSRF on every POST, the 10 MB limit, escaping, the CSP (`form-action 'self'`;
+the Google start is a link, not a form), nonce scripts, one-off analyses, the
+examples, every number and validation rule of the analyses, the upload and
+results pages, `templates/_surveillance_overview.html` and
+`templates/_styles.html`. No self-registration and no password reset in the web
+pages. `requirements.txt` is unchanged.
+
+Verified (RAN unless stated; every run through `.claude/specs/run_tests.sh`
+with the real MAFFT and Google simulated, no network):
+- The builders wrote the tests first; the builders of B7, B8a and B8b and both
+  repair rounds recorded the new tests failing before the code existed
+  (`build_B/progress.md`, `build_B/repair_progress.md`; not re-run here).
+- The final checker (`build_B/verify_final.md`): `tests.test_sso` with
+  `tests.test_sign_in_security`, "Ran 124 tests in 92.370s", "OK"; the modules
+  that sign in to saved studies (`tests.test_study_integration`,
+  `test_studies`, `test_study_corrections`, `test_study_retention`,
+  `test_specimen_relabel`, `test_generality`, `test_results_layout`), "Ran 342
+  tests in 1271.101s", "OK"; the upload, review and results page modules
+  (`tests.test_overview_scope`, `test_register_mapping`, `test_mode_upload`,
+  `test_usability_pass`, `test_professional_ui`, `test_homepage_sprint4_ui`,
+  `test_surveillance_overview`, `test_label_spelling`), "Ran 278 tests in
+  287.768s", "OK". Deliberately broken copies of each repaired check and of the
+  design's security checklist were caught by the tests, except two recorded in
+  that file (a second line of defence that changes nothing visible, and one
+  form of the lock that the second repair then pinned). A walk with the Flask
+  test client of every refusal sentence and the wait, and one walk in headless
+  Chrome against local servers on 127.0.0.1 with a stand-in Google page on
+  `localhost` (the `SameSite=Lax` cookie came back on the return and the invited
+  address reached My studies); captures in
+  `docs/surveillance_evidence/screenshots/` (`signin_*`, `my_studies_*`,
+  `after_fake_google_1440.jpg`). The sample exports made again equal
+  `docs/surveillance_evidence/sample_exports/` apart from the run time.
+- The confirmation of the second repair (`build_B/verify_confirm.md`):
+  `tests.test_sso` with `tests.test_sign_in_security`, "Ran 127 tests in
+  113.650s", "OK"; the saved-study modules above, "Ran 342 tests in
+  1237.752s", "OK"; the page modules above, "Ran 278 tests in 287.898s", "OK";
+  11 of 11 broken copies caught. `git diff --check` clean; each file kept its
+  line endings.
+- The documents step (B9), on the same code: `tests.test_sso` with
+  `tests.test_sign_in_security`, "Ran 127 tests in 91.528s", "OK".
+- The coordinator's review after the build (December 7, 2026) corrected two
+  leftovers the last check had found: `studies/config.py` `redirect_base` now
+  refuses a port written with leading zeros (`http://localhost:05000`) and a
+  host with a letter outside ASCII (three cases added to the bad list of
+  `test_the_redirect_base_must_be_https_or_a_local_http_address_with_a_port`),
+  and the invisible zero-width space in the `next=` cases of
+  `tests/test_sign_in_security.py` is now written as the escape `\u200b`.
+  `tests.test_sso` with `tests.test_sign_in_security` afterwards: "Ran 127
+  tests in 104.408s", "OK".
+- The whole suite after this change and the coordinator's two corrections, run
+  by the coordinator on this computer with the real MAFFT (December 7, 2026):
+  "Ran 1611 tests in 2608.103s", "OK (skipped=1)".
+
+Not checked: Google itself (no request to Google was made); the hosted site;
+PostgreSQL; gunicorn with several workers; a real browser's cookie on Google's
+real domain or on an https host; screen readers.
+
+Open (written down as open, not done):
+- A pending Google sign-in lives only in the browser's signed session cookie: a
+  copy of the cookie made before the callback still holds it. Against the real
+  Google, one-time use rests on Google's single-use code bound to PKCE. A
+  server-side record of used sign-ins would be a design addition (per process
+  only under several workers): the coordinator's decision.
+- The development server (`python app.py`) prints the callback's `state` and
+  `code` in its request log; the application's own log holds neither.
+- With Google sign-in off and `PASSWORD_SIGN_IN=off` the sign-in page offers no
+  way to sign in ("Sign-in with a password is switched off on this server.").
+- Restoring a backup brings back the session counters of the time of the backup,
+  so a cookie ended after the backup could work again. Adding 1 after a restore
+  would not close this (the counter is compared for equality); a sound fix is a
+  design choice for the coordinator. Until then the documents say: after a
+  restore, change `SECRET_KEY`.
+- The wait numbers, signing out on every browser and the 31-day copied cookie
+  are defaults for the owner to confirm.
+
+Known limits: PostgreSQL not run; not tried against Google itself; not
+configured on the hosted site; the failure record of the wait rule is in the
+memory of one worker process and a restart forgets it; no deletion of accounts
+(deactivate instead); a copied cookie works until sign-out, deactivation or a
+new password, for up to 31 days.
 
 ## Remaining limitations
 
