@@ -1,5 +1,5 @@
 // The contrast gate (rulings F4, F21): the colour pairs the design relies on (DESIGN.md 2.2 and the tokens added
-// in increments 1b to 1d), read from tokens.css as it is written. Used only by contrast.test.ts; no page loads it.
+// in increments 1b to 4), read from tokens.css as it is written. Used only by contrast.test.ts; no page loads it.
 
 /** Token name -> value as written, e.g. { '--ink': '#1b2430' }. */
 export type Tokens = Record<string, string>
@@ -19,7 +19,7 @@ export function readTokens(css: string): { light: Tokens; dark: Tokens } {
 type Rgb = [number, number, number]
 
 /** The colour in a token value: "#rrggbb", or "rgba(r, g, b, a)" laid over `behind`. A shadow such as
- *  "0 0 0 3px rgba(13, 107, 117, 0.35)" gives its colour. */
+ *  "0 4px 16px rgba(18, 41, 63, 0.16)" gives its colour. */
 export function colourOf(value: string, behind: Rgb = [255, 255, 255]): Rgb {
   const hex = /#([0-9a-f]{6})\b/i.exec(value)
   if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) as Rgb
@@ -40,16 +40,17 @@ export function contrast(a: Rgb, b: Rgb): number {
 }
 
 const TEXT = 4.5  // text against its background
-const EDGE = 3  // the edge of a control, the focus ring, a meter bar: against what is next to it
+const EDGE = 3  // the edge of a control, the focus outline, a meter bar: against what is next to it
 
 /** [foreground token, background token, least ratio]. */
 export const PAIRS: Array<[string, string, number]> = [
   // primary and muted text on every surface it is written on
   ['--ink', '--page', TEXT], ['--ink', '--surface', TEXT], ['--ink', '--surface-alt', TEXT],
-  ['--ink', '--surface-sunken', TEXT], ['--ink', '--row-hover', TEXT], ['--ink', '--surface-blocked', TEXT],
+  ['--ink', '--surface-sunken', TEXT], ['--ink', '--row-hover', TEXT],
   ['--ink', '--accent-soft', TEXT], ['--ink', '--good-bg', TEXT], ['--ink', '--warn-bg', TEXT], ['--ink', '--error-bg', TEXT],
   ['--ink-muted', '--page', TEXT], ['--ink-muted', '--surface', TEXT], ['--ink-muted', '--surface-alt', TEXT],
-  ['--ink-muted', '--surface-sunken', TEXT], ['--ink-muted', '--row-hover', TEXT], ['--ink-muted', '--surface-blocked', TEXT],
+  ['--ink-muted', '--surface-sunken', TEXT], ['--ink-muted', '--row-hover', TEXT],
+  ['--ink-muted', '--disabled-fill', TEXT],  // a disabled button
   ['--heading', '--surface', TEXT], ['--heading', '--surface-alt', TEXT], ['--heading', '--accent-soft', TEXT],
   // links, the primary button, the chosen mode, the current step
   ['--accent', '--page', TEXT], ['--accent', '--surface', TEXT], ['--accent', '--surface-alt', TEXT], ['--accent', '--accent-soft', TEXT],
@@ -63,35 +64,42 @@ export const PAIRS: Array<[string, string, number]> = [
   ['--ink-muted', '--neutral-bg', TEXT],
   ['--good-ink', '--surface', TEXT], ['--warn-ink', '--surface', TEXT], ['--warn-ink', '--surface-alt', TEXT],
   ['--error-ink', '--surface', TEXT], ['--error-ink', '--surface-alt', TEXT],
-  // edges of controls and notices, and the focus ring
+  // edges of controls and notices
   ['--control-border', '--surface', EDGE], ['--control-border', '--surface-alt', EDGE], ['--control-border', '--page', EDGE],
-  ['--neutral-border', '--surface', EDGE],
-  ['--warn-border', '--surface', EDGE], ['--warn-border', '--surface-alt', EDGE], ['--error-border', '--surface', EDGE],
-  ['--focus', '--page', EDGE], ['--focus', '--surface', EDGE], ['--focus', '--surface-alt', EDGE], ['--focus', '--accent-soft', EDGE],
+  ['--control-border', '--row-hover', EDGE],
+  // the header's two buttons stand on --surface (above); the dialog's close button and its Appearance segments
+  // on the dialog's --surface-raised (ruling F23 item 4)
+  ['--control-border', '--surface-raised', EDGE],
+  ['--neutral-border', '--surface', EDGE], ['--neutral-border', '--surface-raised', EDGE],
+  ['--warn-border', '--surface', EDGE], ['--warn-border', '--surface-alt', EDGE], ['--warn-border', '--page', EDGE],
+  ['--error-border', '--surface', EDGE],
+  // the focus outline, on everything a focused element stands on. Two cases use another colour: the chosen
+  // mode of the mode switch (--on-accent on --accent, listed above) and, in dark, whatever stands on a white
+  // chart area (--figure-ink on --figure-surface, listed above).
+  ['--focus-color', '--page', EDGE], ['--focus-color', '--surface', EDGE], ['--focus-color', '--surface-alt', EDGE],
+  ['--focus-color', '--surface-sunken', EDGE], ['--focus-color', '--row-hover', EDGE], ['--focus-color', '--surface-raised', EDGE],
+  ['--focus-color', '--accent-soft', EDGE], ['--focus-color', '--good-bg', EDGE], ['--focus-color', '--warn-bg', EDGE],
+  ['--focus-color', '--error-bg', EDGE], ['--focus-color', '--neutral-bg', EDGE],
   // the evidence score meter: each band against the meter's track (ruling F17 item 2)
   ['--accent', '--surface-sunken', EDGE], ['--score-moderate', '--surface-sunken', EDGE],
   ['--score-low', '--surface-sunken', EDGE], ['--error-border', '--surface-sunken', EDGE],
   // the menu of the header control (increment 1d): its text, its muted sentence, and its check mark and focus
   // outline, on the raised surface. The button itself uses pairs listed above (its edge is --ink-muted).
   ['--ink', '--surface-raised', TEXT], ['--ink-muted', '--surface-raised', TEXT], ['--accent', '--surface-raised', TEXT],
+  // the Settings dialog (increment 3), which stands on the raised surface too. New here: its title and group
+  // headings. Everything else it shows is a pair listed above: setting names (--ink), sentences and the word
+  // "Planned" (--ink-muted) with its dashed edge (--neutral-border), the edges of its close button and of the segments
+  // (--ink-muted against --surface inside and --surface-raised outside), their text (--heading on --surface and
+  // on --surface-alt when pointed at), the chosen segment (--on-accent on --accent, and --accent against
+  // --surface-raised around it) and the focus outline (--focus-color).
+  ['--heading', '--surface-raised', TEXT],
 ]
 
-/** Pairs below their ratio in LIGHT today, with the ratio measured. Each is fixed in increment 4, the first step
- *  that may change how light mode looks (ruling F21). The test fails when a pair outside this list fails, and
- *  when a pair on it passes or measures differently, so the list cannot go stale. Dark has no such list. */
-export const KNOWN_LIGHT_FAILURES: Record<string, number> = {
-  '--control-border on --surface': 1.74,
-  '--control-border on --surface-alt': 1.59,
-  '--control-border on --page': 1.61,
-  '--neutral-border on --surface': 1.74,
-  '--warn-border on --surface': 1.71,
-  '--warn-border on --surface-alt': 1.56,
-  '--focus on --page': 1.7,
-  '--focus on --surface': 1.72,
-  '--focus on --surface-alt': 1.69,
-  '--focus on --accent-soft': 1.67,
-  '--score-low on --surface-sunken': 2.19,
-}
+/** Pairs below their ratio in LIGHT, with the ratio measured. Empty since increment 4, which fixed the eleven
+ *  that were listed (ruling F21): control, neutral and warning edges, the focus indicator, the "low" band of the
+ *  score meter. The test fails when a pair outside this list fails, and when a pair on it passes or measures
+ *  differently, so a pair can be put here only with its reason. Dark has no such list. */
+export const KNOWN_LIGHT_FAILURES: Record<string, number> = {}
 
 /** Every pair below its ratio in one set: { "--a on --b": ratio rounded to two places }. */
 export function failingPairs(tokens: Tokens): Record<string, number> {

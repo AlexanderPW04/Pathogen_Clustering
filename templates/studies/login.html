@@ -1,9 +1,10 @@
 {% extends "studies/_layout.html" %}
 {% block title %}Sign in{% endblock %}
 {# The sign-in page loads no application script and has no header control: it only follows the appearance
-   chosen on another page. #}
+   chosen on another page. header_kind tells the shared header (templates/_header.html) to leave the place of
+   the control out; it is set outside every block, so the layout sees it. #}
+{% set header_kind = 'sign_in' %}
 {% block app_bundle %}{% endblock %}
-{% block shell_mount %}{% endblock %}
 {% block content %}
 <section class="narrow">
   <h2>Sign in</h2>

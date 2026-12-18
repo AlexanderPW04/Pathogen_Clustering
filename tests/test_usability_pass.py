@@ -167,7 +167,11 @@ class UploadPageSafetyTest(unittest.TestCase):
     def test_the_upload_page_is_not_longer_than_before_group_a(self):
         # Ruling (g): visible words of GET / (Auto-detect; a closed disclosure counts as its title only; hidden
         # elements, scripts and <noscript> do not count) were 218 on the tree before group A (2026-12-07).
-        self.assertLessEqual(upload_page_words(), 218)
+        # Frontend increment 2 (2026-12-09; RULINGS F16 R4): the three ceilings of this class are each exactly
+        # 3 higher than before (218, 198, 221). The three words are the skip link "Skip to content", the first
+        # link of every page; the frontend overhaul adds no other word to this page. Measured before and after:
+        # 206, 198, 221 and 209, 201, 224.
+        self.assertLessEqual(upload_page_words(), 218 + 3)
 
     def test_on_render_the_upload_page_is_not_longer_than_before_group_a(self):
         # Repair review M-1: on Render the sleep sentence (ruling e) is shown, so it is measured there too. Measured
@@ -177,9 +181,9 @@ class UploadPageSafetyTest(unittest.TestCase):
         # before (198 and 221). It carries the 15-word sleep sentence and keeps the help "Select all files at
         # once.", which the repair had cut to pay for that sentence.
         with patch("study_views.enabled", return_value=(False, "not set up on this host")):
-            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 198)
+            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 198 + 3)  # + "Skip to content"
         with patch("study_views.enabled", return_value=(True, None)):
-            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 221)
+            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 221 + 3)  # + "Skip to content"
 
     def test_the_file_box_says_to_select_all_files_at_once(self):
         # A second choice in a browser's file box replaces the first, so the page says to choose them together.

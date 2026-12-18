@@ -108,12 +108,18 @@ describe('the appearance store', () => {
       vi.spyOn(XMLHttpRequest.prototype, 'open')]
     const fetched = vi.fn()
     vi.stubGlobal('fetch', fetched)
+    // A choice makes no element either: an <img>, <script>, <link> or <iframe> whose address carried the choice
+    // would be a request under another name. A list of forbidden words cannot name every such way; "nothing is
+    // made at all" can. (The proof in a real browser is the request log of checks/appearance_control.mjs.)
+    const made = [vi.spyOn(document, 'createElement'), vi.spyOn(document, 'createElementNS')]
+    const image = vi.fn()
+    vi.stubGlobal('Image', image)
     const stop = subscribe(() => {})
     setPreference('light')
     setPreference('system')
     showSavedPreferenceIfNoneShown()
     stop()
-    for (const spy of [...spies, system.setting.addEventListener, fetched]) expect(spy).not.toHaveBeenCalled()
+    for (const spy of [...spies, ...made, image, system.setting.addEventListener, fetched]) expect(spy).not.toHaveBeenCalled()
     expect(written.mock.calls).toEqual([[STORAGE_KEY, 'light'], [STORAGE_KEY, 'system']])
     vi.unstubAllGlobals()
   })

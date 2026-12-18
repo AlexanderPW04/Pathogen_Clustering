@@ -1,6 +1,7 @@
-/* Design tokens (CSS variables). The light set: first the values of the former templates/_styles.html (its lines
-   5-36), unchanged; then the tokens added in increments 1b to 1d, each with the value its rules had before. The
-   dark set follows it. tests/test_frontend_tokens.py records the light set value by value. */
+/* Design tokens (CSS variables). The light set: first the names of the former templates/_styles.html (its lines
+   5-36); then the tokens added in increments 1b to 3; then the type scale of increment 4. The dark set follows it.
+   Increment 4 ("type and shape") is the first step that changed how light pages look: a line that says
+   "increment 4" gives the value before it. tests/test_frontend_tokens.py records the light set value by value. */
   :root {
     --page: #f4f6f8;
     --surface: #ffffff;
@@ -20,42 +21,55 @@
     --good-bg: #e5f3eb;
     --warn-ink: #7a4f00;
     --warn-bg: #fff5dc;
-    --warn-border: #e3c372;
+    --warn-border: #b08318;                          /* increment 4: was #e3c372 (1.7:1 on white); now 3:1 or more on every surface it borders */
     --error-bg: #fdeceb;
     --error-border: #c94a46;
     --error-ink: #8a1f1c;
     --neutral-bg: #edf0f3;
     --sprint4: #0d6b75;
-    --radius: 10px;
-    --radius-small: 6px;
-    --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);
-    --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);
+    --radius: 8px;                                   /* increment 4: was 10px */
+    --radius-small: 4px;                             /* increment 4: was 6px */
+    --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);  /* no rule uses it since increment 4 (sections keep their 1px border); removed in the cleanup increment */
+    --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);     /* no rule uses it since increment 4 (see --focus-color); removed in the cleanup increment */
     --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
-    --measure: 70ch;  /* reading width of prose: about 75 characters a line in this typeface */
-    /* Increment 1b: colours that were written into the page rules, now tokens with the very same light value, so
-       the dark set can change them in one place. "Increment 4" marks a token whose light value the design changes
-       later, when looks may change (ruling F21); until then it keeps today's colour. */
+    --measure: 63ch;  /* reading width of prose. "ch" is the width of the digit 0, which is wide in IBM Plex Sans (9.6px at the usual text size), so 63ch is 605px: the line length the pages had in the system font before increment 4 (70ch, 604px; ruling F23 item 6) */
+    /* Increment 1b: colours that were written into the page rules, now tokens, so the dark set can change them in
+       one place. */
     --on-accent: #ffffff;                            /* text on an accent fill */
     --accent-soft-border: #b8dbde;                   /* border of an accent-soft box */
-    --disabled-fill: #a7b3be;                        /* disabled button; increment 4 */
-    --on-disabled: #ffffff;                          /* text on --disabled-fill; increment 4 */
-    --row-hover: #fafcfd;                            /* table row under the pointer; increment 4 */
-    --surface-blocked: #fbfbfc;                      /* a proposal that cannot be applied; increment 4 */
-    --score-moderate: #3f8f99;                       /* evidence score bands; increment 4 (ruling F17 item 2) */
-    --score-low: #93a4b3;                            /* evidence score bands; increment 4 (ruling F17 item 2) */
+    --disabled-fill: #e9eef3;                        /* disabled button, with --border-strong and --ink-muted; increment 4: was #a7b3be with white text */
+    --row-hover: #f6f9fb;                            /* table row under the pointer; increment 4: was #fafcfd */
+    --score-moderate: #2c7e88;                       /* evidence score meter, "moderate"; increment 4: was #3f8f99 */
+    --score-low: #758594;                            /* evidence score meter, "low"; increment 4: was #93a4b3 (2.2:1 on the meter's track). The three bands now step from dark to light, each 3:1 or more on the track (ruling F17 item 2) */
     --figure-surface: #ffffff;                       /* behind figures and charts: white in both themes (F4) */
     --figure-veil: rgba(255, 255, 255, 0.94);        /* a message laid over a chart area */
     --inverse-bg: #12293f;                           /* busy banner, current step of the publication review */
     --inverse-ink: #ffffff;                          /* text and spinner on --inverse-bg */
     --inverse-track: rgba(255, 255, 255, 0.35);      /* the spinner's ring on --inverse-bg */
-    --shadow-1: 0 -2px 12px rgba(18, 41, 63, 0.08);  /* sticky action bar; increment 4 */
-    --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.25);      /* busy banner; increment 4 */
-    /* Increment 1c: three more names, each with the value its rules had before, so the dark set can differ. */
-    --control-border: #b9c6d2;                       /* edge of inputs, selects, file boxes, secondary buttons (was --border-strong); increment 4 */
-    --neutral-border: #b9c6d2;                       /* dashed edge of "experimental" (was --border-strong); increment 4 */
+    --shadow-1: 0 1px 2px rgba(18, 41, 63, 0.08);    /* a bar that sticks to the top (the results page's section bar); increment 4: the design's value */
+    --shadow-2: 0 4px 16px rgba(18, 41, 63, 0.16);   /* what floats above the page: menus, the dialog, the busy banner; increment 4: was 0 6px 24px in black at 25% */
+    --shadow-up: 0 -2px 12px rgba(18, 41, 63, 0.08); /* the action bar sticks to the bottom of the window, so its shadow rises above it (the value --shadow-1 had before increment 4) */
+    /* Increment 1c: three more names, so the dark set can differ. */
+    --control-border: #7b8a99;                       /* edge of inputs, selects, file boxes, secondary buttons; increment 4: was #b9c6d2 (1.7:1) */
+    --neutral-border: #7b8a99;                       /* dashed edge of "experimental" and "Planned"; increment 4: was #b9c6d2 */
     --figure-ink: #1b2430;                           /* text laid over --figure-surface: dark in both themes (F4) */
     /* Increment 1d: the first thing drawn above the page (the menu of the header control). */
-    --surface-raised: #ffffff;                       /* menus (later: dialogs): the surface colour in light, one step lighter in dark */
+    --surface-raised: #ffffff;                       /* menus and dialogs: the surface colour in light, one step lighter in dark */
+    /* Increment 3: the dimmed layer between the page and an open dialog (the design's values, DESIGN.md 2.2). */
+    --overlay-scrim: rgba(15, 22, 29, 0.45);
+    /* Increment 4: keyboard focus is a 2px outline in this colour (before: a pale 3px ring, 1.7:1 on white). */
+    --focus-color: #0d6b75;
+    /* Increment 4: type. The two families name the fonts of fonts.css first and then fonts every system has, so a
+       page whose font files do not arrive still reads well. Sizes are in rem (they follow the reader's text
+       size); every size the page rules set is one of these seven, except an identifier in <code>, which is 0.88
+       of the text it stands in (14.08px in body text, 12.32px in a table), and a subscript, which keeps the
+       browser's own "smaller". --line-* is the line height that goes with a size where a rule sets one
+       (headings, numbers, tables, small labels); other text keeps the body's 1.5. */
+    --font-sans: "IBM Plex Sans", "IBM Plex Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-num: 1.75rem;
+    --line-xs: 1rem; --line-sm: 1.25rem; --line-md: 1.5rem; --line-xl: 1.75rem; --line-2xl: 2rem; --line-num: 2.25rem;
+    --space-7: 3rem;                                 /* the next step after --space-6, for the page increments */
   }
 
 /* The dark set (increment 1c). The init script (src/theme-init.ts) puts data-theme on <html> before the first
@@ -64,14 +78,14 @@
    and with JavaScript off there is no data-theme, so the page is light. There is no second copy of these values
    for the system setting: the script reads that setting and sets the attribute.
    Not repeated here because the light value is right in dark too: --figure-surface, --figure-veil and --figure-ink
-   (figures and chart areas stay a white surface with dark text, rulings F4), the sizes (--radius, --space-*,
-   --measure), and --sprint4 (no rule uses it). */
+   (figures and chart areas stay a white surface with dark text, rulings F4), the sizes and the type (--radius,
+   --space-*, --measure, --font-*, --text-*, --line-*), and --sprint4 (no rule uses it). */
 @media screen {
   :root[data-theme="dark"] {
     color-scheme: dark;  /* native controls, scroll bars and the browser's own form colours */
     --page: #0f161d;
     --surface: #16202a;
-    --surface-alt: #1a2530;
+    --surface-alt: #1c2834;                          /* increment 4: was the design's #1a2530, only 1.06:1 on the surface; now 1.10:1, the step light has (ruling F22) */
     --surface-sunken: #0b1117;
     --border: #2a3846;
     --border-strong: #3e5062;
@@ -93,22 +107,23 @@
     --error-ink: #f4a19c;
     --neutral-bg: #222e3a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);  /* chosen in 1c: the light shape, darker than the page */
-    --focus: 0 0 0 3px #7fd4db;                      /* the design's dark focus colour in today's ring shape (F21) */
+    --focus: 0 0 0 3px #7fd4db;                      /* unused, as in light */
     --on-accent: #0b1117;
     --accent-soft-border: #2a6a71;                   /* chosen in 1c */
-    --disabled-fill: #2a3846;                        /* chosen in 1c */
-    --on-disabled: #a7b4c2;                          /* chosen in 1c */
+    --disabled-fill: #1c2834;                        /* increment 4: the dark --surface-alt, as the design asks (was #2a3846) */
     --row-hover: #1b2631;
-    --surface-blocked: #1a2530;                      /* the design's --surface-alt */
     --score-moderate: #2f8f98;                       /* chosen in 1c: three bands, each 3:1 or more on the track (F17 item 2) */
     --score-low: #5f7284;                            /* chosen in 1c */
     --inverse-bg: #e6ecf2;
     --inverse-ink: #0f161d;
     --inverse-track: rgba(15, 22, 29, 0.3);          /* chosen in 1c */
-    --shadow-1: 0 -2px 12px rgba(0, 0, 0, 0.5);       /* the design's dark shadow colour in today's shape: the bar it is for sticks to the bottom, so the shadow must rise above it */
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
     --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.6), 0 0 0 1px #3e5062;
+    --shadow-up: 0 -2px 12px rgba(0, 0, 0, 0.5);     /* the light shape in the dark shadow colour */
     --control-border: #7d90a3;
     --neutral-border: #6f8293;
     --surface-raised: #1d2935;
+    --overlay-scrim: rgba(0, 0, 0, 0.6);
+    --focus-color: #7fd4db;
   }
 }

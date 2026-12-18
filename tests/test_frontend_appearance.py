@@ -1,6 +1,8 @@
 """Light, dark and system appearance: the init script and the dark token set (increment 1c of
 .claude/specs/frontend/DESIGN.md; rulings F5, F6, F16 R3 and F21 of RULINGS.md), and the application script with
-the empty place in the header where it draws the Appearance control (increment 1d).
+the empty place in the header where it draws the Appearance control (increment 1d). Since increment 2 that place
+is written by the shared header, templates/_header.html, as an item of the header's row, and the script tag
+carries "async" (rulings F22); where the place stands in each header is tested in tests/test_frontend_header.py.
 
 Every page that includes templates/_styles.html loads /static/app/theme-init.js first in <head>. The script reads
 one browser-storage key and the system's light/dark setting and writes data-theme on <html> before the page is
@@ -33,11 +35,18 @@ BUILT_SCRIPT = ROOT / "static" / "app" / "theme-init.js"
 EXAMPLES = ROOT / "examples" / "integrated"
 INIT_SRC = "/static/app/theme-init.js"
 APP_SRC = "/static/app/app.js"
-APP_TAG = """<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='app/app.js') }}"></script>"""
-MOUNT = '<div class="shell-mount no-print" data-island="shell-controls"></div>'  # empty: the script fills it
+APP_TAG = ("""<script nonce="{{ csp_nonce }}" type="module" async """
+           """src="{{ url_for('static', filename='app/app.js') }}"></script>""")
+# The place of the header controls: empty (the script fills it). Its one data attribute tells the script whether
+# saved studies are switched on (increment 3; tests/test_frontend_settings.py); they are on in these tests.
+MOUNT = '<div class="shell-mount no-print" data-island="shell-controls" data-studies-enabled="yes"></div>'
+MOUNT_IN_THE_TEMPLATE = MOUNT.replace("yes", "{{ 'yes' if studies_enabled else 'no' }}")
 DARK = '[data-theme="dark"]'  # the one way the stylesheets write it, always as :root[data-theme="dark"]
 # Any other way of writing a selector for the dark theme ([data-theme=dark], [data-theme='dark'], ~=, ...).
 ANY_DARK = re.compile(r"""\[\s*data-theme\s*[~|^$*]?=\s*["']?dark""")
+# ":not(" with a data-theme selector inside its brackets (one more pair of brackets may stand in between); the
+# attribute data-theme-preference, which the same script sets, counts too.
+NOT_A_THEME = re.compile(r":not\((?:[^()]|\([^()]*\))*?\[\s*data-theme")
 # Colour tokens the dark set does not repeat, and why the light value is right in dark too.
 SAME_IN_DARK = {
     "--figure-surface": "figures and chart areas stay a white surface in dark (rulings F4)",
@@ -147,18 +156,19 @@ class InitScriptOnEveryPageTest(StudyCase):
                          [f'<script nonce="{nonce}" src="{INIT_SRC}"></script>'])  # external, so no inline script
         self.assertEqual(page.count("<script"), 1)
         self.assertNotIn("/static/app/app.js", page)
-        # Increment 1d: no application script, so no place for the header control either.
+        # Increment 1d: no application script, so no place for the header control either. (Increment 2: the
+        # sign-in page has the shared header, which leaves the place out for it.)
         for word in ("app.js", "shell-mount", "data-island", "Appearance"):
             self.assertNotIn(word, page)
 
 
 class HeaderControlOnEveryPageTest(StudyCase):
     """Increment 1d: every page that includes _styles.html, except the sign-in page, loads the application script
-    once and has one empty element at the end of its header, which the script fills with the Appearance control."""
+    once and has one empty element in its header, which the script fills with the Appearance control."""
 
     pages = InitScriptOnEveryPageTest.pages  # the same six pages
 
-    def test_the_application_script_is_in_head_once_as_a_module_with_the_nonce_first(self):
+    def test_the_application_script_is_in_head_once_as_an_async_module_with_the_nonce_first(self):
         for name, response in self.pages().items():
             if name == "sign-in":
                 continue
@@ -167,25 +177,31 @@ class HeaderControlOnEveryPageTest(StudyCase):
                 nonce = response.headers["Content-Security-Policy"].split("'nonce-")[1].split("'")[0]
                 scripts = [tag for tag in head_tags(page) if tag[0] == "script"]
                 loading = [tag for tag in scripts if ("src", APP_SRC) in tag[1]]
-                # Once, in <head>, nonce first; a module runs after the page is read, so it cannot delay the paint.
-                self.assertEqual(loading, [("script", [("nonce", nonce), ("type", "module"), ("src", APP_SRC)], True)])
+                # Once, in <head>, nonce first, a module, from this application. "async" (rulings F22): the
+                # browser does not wait for it before it says the page has been read, so a slow app.js holds
+                # back neither the paint nor the page's other scripts (the charts).
+                self.assertEqual(loading, [("script", [("nonce", nonce), ("type", "module"), ("async", None),
+                                                       ("src", APP_SRC)], True)])
                 self.assertEqual(page.count(APP_SRC), 1)
-                self.assertEqual(page.count(f'<script nonce="{nonce}" type="module" src="{APP_SRC}"></script>'), 1)
+                self.assertEqual(page.count(f'<script nonce="{nonce}" type="module" async src="{APP_SRC}"></script>'), 1)
                 self.assertGreater(scripts.index(loading[0]), 0)  # the init script stays the first script
+                # Only the application script is async: the init script must run before the first paint.
+                self.assertEqual([tag for tag in scripts if ("async", None) in tag[1]], loading)
 
-    def test_the_place_for_the_control_is_one_empty_element_at_the_end_of_the_header(self):
+    def test_the_place_for_the_control_is_one_empty_element_in_the_header(self):
         for name, response in self.pages().items():
             if name == "sign-in":
                 continue
             with self.subTest(page=name):
                 page = response.get_data(as_text=True)
                 self.assertEqual(page.count("data-island="), 1)
-                self.assertEqual(page.count("shell-mount"), 1)
+                self.assertEqual(page.count('class="shell-mount'), 1)
                 self.assertEqual(page.count(MOUNT), 1)  # written whole, so nothing stands inside it
-                # The last thing inside the header's inner block, and the page has one header.
+                # Inside the page's one header. (Since increment 2 it is an item of the header's row and no
+                # longer the last thing of the header on every page: tests/test_frontend_header.py.)
                 self.assertEqual(page.count("<header"), 1)
-                self.assertRegex(page, re.escape(MOUNT) + r"\s*</div>\s*</header>")
                 self.assertLess(page.index("<header"), page.index(MOUNT))
+                self.assertLess(page.index(MOUNT), page.index("</header>"))
                 # The server writes no label for it: without JavaScript there is no control (and the page is light).
                 self.assertNotIn("Appearance:", page)
 
@@ -200,12 +216,14 @@ class HeaderControlOnEveryPageTest(StudyCase):
             text = template.read_text(encoding="utf-8")
             if template.name != "_app_scripts.html":
                 self.assertNotIn("app/app.js", text, template.name)  # no second way to load it
-            self.assertEqual(text.count("data-island="), 1 if template.name in ("index.html", "_layout.html") else 0,
-                             template.name)
-        # The sign-in template empties both blocks of the layout.
+            # The place of the control is written once, by the shared header.
+            self.assertEqual(text.count("data-island="), 1 if template.name == "_header.html" else 0, template.name)
+        # The sign-in template empties the layout's script block and asks the shared header for no place.
         login = (TEMPLATES / "studies" / "login.html").read_text(encoding="utf-8")
         self.assertIn("{% block app_bundle %}{% endblock %}", login)
-        self.assertIn("{% block shell_mount %}{% endblock %}", login)
+        self.assertIn("{% set header_kind = 'sign_in' %}", login)
+        header = (TEMPLATES / "_header.html").read_text(encoding="utf-8")
+        self.assertIn("{% if header_kind != 'sign_in' %}" + MOUNT_IN_THE_TEMPLATE + "{% endif %}", header)
 
 
 class BuiltApplicationScriptTest(unittest.TestCase):
@@ -222,6 +240,15 @@ class BuiltApplicationScriptTest(unittest.TestCase):
             with self.subTest(file=script.name):
                 self.assertNotIn("eval(", text)
                 self.assertNotIn("new Function(", text)
+                # The build writes "new Function(x)" as "Function(x)" (the same call), so the word "new" is not
+                # what to look for: no call of Function itself, with or without "new". A name that only ends in
+                # the word (isFunction(...)) or a property (x.Function(...)) is not that call.
+                self.assertIsNone(re.search(r"(?<![\w$.])Function\s*\(", text))
+        # And no source asks for it (tests left out: they run the built init script from its text on purpose).
+        for source in sorted((ROOT / "frontend" / "src").rglob("*.ts*")):
+            if ".test." not in source.name:
+                with self.subTest(source=source.name):
+                    self.assertIsNone(re.search(r"(?<![\w$.])(?:eval|Function)\s*\(", source.read_text(encoding="utf-8")))
 
     def test_the_built_script_stores_the_one_key_and_loads_nothing_from_another_host(self):
         text = (ROOT / "static" / "app" / "app.js").read_text(encoding="utf-8")
@@ -277,6 +304,22 @@ class DarkSetIsForScreensOnlyTest(unittest.TestCase):
         for selector in (":root[data-theme] .a", '[data-theme="light"]', ".dark", "[data-theme-preference=dark]"):
             self.assertIsNone(ANY_DARK.search(selector), selector)
 
+    def test_no_stylesheet_selects_a_page_by_the_theme_it_does_not_have(self):
+        # ':root:not([data-theme="light"]) .x' is true on a page without JavaScript (it has no data-theme at all)
+        # and on paper, so such a rule would change the page that must stay the light one, and the checks above
+        # would not see it: its selector never says "dark" (hole C2 of build_2/verify_confirm.md). No stylesheet
+        # writes ":not(" in front of a data-theme selector.
+        for name, css in self.sources().items():
+            with self.subTest(file=name):
+                self.assertIsNone(NOT_A_THEME.search(css))
+        for selector in (':root:not([data-theme="light"]) .a', ":not([data-theme]) .a", "html:not( [ data-theme=dark ] )",
+                         ':root:not(.x, [data-theme="light"])', ":not(:is(.a, .b)[data-theme])",
+                         ':root:not([data-theme-preference="dark"]) .a'):
+            self.assertIsNotNone(NOT_A_THEME.search(selector), selector)
+        for selector in (':root[data-theme="dark"] .a:not(.b)', ":root[data-theme] li:not([aria-current])",
+                         ".steps li:not([aria-current]) .step-label-long"):
+            self.assertIsNone(NOT_A_THEME.search(selector), selector)
+
     def test_the_dark_variant_of_utilities_is_for_screens_only_and_follows_the_attribute(self):
         # Increment 1d (DESIGN 3.3): were a component ever to use a dark: utility, it would follow data-theme
         # like the tokens, on screens only. Tailwind's own default would ask the system setting instead.
@@ -289,15 +332,60 @@ class DarkSetIsForScreensOnlyTest(unittest.TestCase):
         self.assertEqual(used, [])
 
     def test_the_header_control_rules_change_nothing_on_paper_or_without_javascript(self):
-        # shell.css: the rules that make room for the control are for screens and need data-theme on <html>, which
-        # only the init script sets. On paper, and with JavaScript off, the header is laid out as before.
+        # shell.css. Until increment 2 the control stood in a corner of the header, in room that rules for
+        # screens with data-theme made for it. Since increment 2 it is an item of the header's own row (rulings
+        # F22). Ruling F23 item 2: with JavaScript on (the init script has set data-theme) the empty place keeps
+        # the box the drawn controls will have, so nothing moves when they arrive; without JavaScript, and on
+        # paper, the place has no box and nothing is kept free, as before. (Rewritten in the F23 follow-up: the
+        # old version refused any data-theme rule and any size here; the meaning "paper and a page without
+        # JavaScript are as before" is kept.)
         shell = self.sources()["shell.css"]
-        for found in re.finditer(r"\.header-inner", shell):
-            with self.subTest(at=shell[found.start() - 20:found.start() + 60]):
-                self.assertEqual(blocks_around(shell, found.start())[0].split(" and ")[0], "@media screen")
-                self.assertEqual(shell[found.start() - 18:found.start()], ":root[data-theme] ")
-        self.assertIn(".shell-mount:empty { display: none; }", shell)
+        self.assertIn(".shell-mount:empty { display: none; }", shell)  # no JavaScript: no box
+        for gone in (":has(", "padding-top"):
+            self.assertNotIn(gone, shell)  # no reserved row above the header, no rule asking whether the place exists
+        self.assertIsNone(NOT_A_THEME.search(shell))
+        # Every rule that keeps room asks for data-theme, and stands in a screen block (so never on paper).
+        mount_rules = re.findall(r"([^{}]*\.shell-mount(?::empty)?) \{([^}]*)\}", shell)
+        self.assertEqual([" ".join(selector.split()) for selector, _ in mount_rules],
+                         [".shell-mount:empty", ".shell-mount", ":root[data-theme] .shell-mount",
+                          ":root[data-theme] .shell-mount:empty"])
+        for selector, declarations in mount_rules:
+            if "data-theme" not in selector:
+                for kept_free in ("height", "width", "padding", "inset", "top", "right", "display: block"):
+                    self.assertNotIn(kept_free, declarations, selector)
+            else:
+                at = shell.index(selector.strip() + " {")
+                self.assertEqual(blocks_around(shell, at), ["@media screen"], selector)
+        reserved = dict(mount_rules)
+        self.assertEqual(" ".join(reserved[next(s for s in reserved if s.strip() == ":root[data-theme] .shell-mount")].split()),
+                         "flex: none; min-height: 2.2rem; width: 15.25rem;")
+        self.assertEqual(" ".join(reserved[next(s for s in reserved if s.strip() == ":root[data-theme] .shell-mount:empty")].split()),
+                         "display: block;")
+        self.assertNotIn(".header-inner", shell)  # the header's own rules (components.css) are not touched here
         self.assertIsNone(ANY_DARK.search(shell))  # no colour of its own per theme: tokens only
+
+    def test_the_kept_room_is_the_size_of_the_drawn_controls(self):
+        # Ruling F23 item 2: the empty place and the two drawn buttons are one box. The buttons have fixed widths
+        # in rem (AppearanceMenu.tsx, SettingsDialog.tsx), the gap between them is ShellControls.tsx's 0.5rem,
+        # and their height is the page's small secondary button (components.css button.small, 2.2rem). Chrome
+        # measures the same with IBM Plex and with the fallback face (frontend/checks/header.mjs, group A).
+        source = ROOT / "frontend" / "src"
+        appearance = (source / "shell" / "AppearanceMenu.tsx").read_text(encoding="utf-8")
+        settings = (source / "shell" / "SettingsDialog.tsx").read_text(encoding="utf-8")
+        controls = (source / "shell" / "ShellControls.tsx").read_text(encoding="utf-8")
+        button = (source / "components" / "ui" / "button.tsx").read_text(encoding="utf-8")
+        widths = [float(re.search(r'<Button size="header" className="tw:w-\[([\d.]+)rem\]">' + word, text).group(1))
+                  for word, text in (("Appearance: ", appearance), ("Settings<", settings))]
+        self.assertEqual(widths, [10, 4.75])
+        self.assertIn('className="tw:flex tw:flex-wrap tw:justify-end tw:gap-2"', controls)  # gap-2 is 0.5rem
+        self.assertIn("header: 'tw:min-h-[2.2rem] ", button)
+        self.assertIn("button.small, a.button-link { font-size: var(--text-sm); min-height: 2.2rem;",
+                      self.sources()["components.css"])
+        self.assertIn(f"width: {sum(widths) + 0.5:g}rem;", self.sources()["shell.css"])
+        # The built stylesheet holds the same rules.
+        built = (ROOT / "static" / "app" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(":root[data-theme] .shell-mount {", built)
+        self.assertIn(":root[data-theme] .shell-mount:empty {", built)
 
     def test_the_block_check_reads_nesting(self):
         css = "@media screen { :root[x] { a: b; } } @media print { .p { c: d; } .q { e: f; } }"
@@ -338,19 +426,28 @@ class DarkSetIsForScreensOnlyTest(unittest.TestCase):
     def test_what_lies_on_a_white_chart_area_keeps_the_dark_ink_in_dark(self):
         # Chart areas stay white in dark (SAME_IN_DARK). Text laid over one keeps the dark ink, and a button laid
         # over one ("Clear filters" of an empty chart) gets the dark ink as its edge: its fill, the dark theme's
-        # lighter accent, is only 2.3:1 on white.
+        # lighter accent, is only 2.3:1 on white. The focus outline of anything on it is the dark ink too
+        # (increment 4, confirmation C5 of ruling F22): the dark theme's pale focus colour is 1.7:1 on white.
         rules = " ".join(self.sources()["components.css"].split())
         self.assertIn(":root" + DARK + " .ichart-plot { color: var(--figure-ink); }", rules)
         self.assertIn(":root" + DARK + " .ichart-plot button { border-color: var(--figure-ink); }", rules)
+        self.assertIn(":root" + DARK + " .ichart-plot :focus-visible { outline-color: var(--figure-ink); }", rules)
 
-    def test_the_shadow_of_the_sticky_bar_has_the_same_shape_in_dark_as_in_light(self):
-        # The action bar sticks to the bottom of the window, so its shadow rises above it. Dark changes the
-        # colour of that shadow only; a shadow that pointed down would fall where nothing shows it.
+    def test_the_shadows_of_the_sticky_bars_have_the_same_shape_in_dark_as_in_light(self):
+        # The action bar sticks to the bottom of the window, so its shadow (--shadow-up) rises above it; a shadow
+        # that pointed down would fall where nothing shows it. The results page's section bar sticks to the top,
+        # so its shadow (--shadow-1) falls below it. Dark changes the colour of each only.
         tokens = (STYLES / "tokens.css").read_text(encoding="utf-8")
-        light = token_block(tokens, r":root")["--shadow-1"]
-        dark = token_block(tokens, re.escape(":root" + DARK))["--shadow-1"]
-        self.assertEqual(dark.split("rgb")[0].split(), light.split("rgb")[0].split())  # offsets, blur
-        self.assertNotEqual(dark, light)  # the colour is the dark one
+        rules = " ".join(self.sources()["components.css"].split())
+        for name, selector, rises in (("--shadow-up", ".action-bar {", True), ("--shadow-1", "nav.sections {", False)):
+            with self.subTest(token=name):
+                light = token_block(tokens, r":root")[name]
+                dark = token_block(tokens, re.escape(":root" + DARK))[name]
+                self.assertEqual(dark.split("rgb")[0].split(), light.split("rgb")[0].split())  # offsets, blur
+                self.assertNotEqual(dark, light)  # the colour is the dark one
+                self.assertEqual(light.split()[1].startswith("-"), rises)
+                rule = re.search(r"\} " + re.escape(selector) + r"([^}]*)\}", rules).group(1)  # the rule of its own
+                self.assertIn(f"box-shadow: var({name});", rule)
 
 
 class BuiltInitScriptTest(unittest.TestCase):

@@ -9,13 +9,16 @@ const buttonLooks = cva(
   'tw:inline-flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-sm tw:border tw:border-solid tw:font-semibold tw:whitespace-nowrap',
   {
     variants: {
-      // One look and one size so far; an island that needs another adds a line here.
+      // One look and two sizes so far; an island that needs another adds a line here.
       variant: {
-        // like the page's secondary buttons, with an edge that reaches 3:1 in light as well
-        secondary: 'tw:border-ink-muted tw:bg-surface tw:text-heading tw:hover:border-accent tw:hover:bg-surface-alt tw:hover:text-accent-strong tw:data-[state=open]:bg-surface-alt',
+        // like the page's secondary buttons, with their edge (--control-border, 3:1 or more in light and dark)
+        secondary: 'tw:border-control-border tw:bg-surface tw:text-heading tw:hover:border-accent tw:hover:bg-surface-alt tw:hover:text-accent-strong tw:data-[state=open]:bg-surface-alt',
       },
       size: {
         small: 'tw:min-h-7 tw:px-3 tw:py-0 tw:text-sm',
+        // the header's two buttons: the height of the page's own small secondary button ("Sign out ..."),
+        // components.css button.small, so a header never shows two button sizes side by side
+        header: 'tw:min-h-[2.2rem] tw:px-2.5 tw:py-0 tw:text-sm',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'small' },

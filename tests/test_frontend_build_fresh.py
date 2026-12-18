@@ -13,8 +13,8 @@ built app.css (Tailwind only writes the classes it finds), and arbitrary values 
 variant ("tw:dark:...") are refused (design rulings F16 R1; dark mode comes from the tokens, not from utilities).
 
 StylesheetSourceTest checks the stylesheet moved out of templates/_styles.html (increment 1a) and the rules of the
-header control added after it (shell.css, increment 1d), and stylesheet_source() gives other tests the CSS text
-to pin.
+shared header and its control added after it (shell.css, increments 1d and 2), and stylesheet_source() gives other
+tests the CSS text to pin.
 """
 
 import hashlib
@@ -91,8 +91,9 @@ def read_manifest(manifest=MANIFEST):
 def stylesheet_source():
     """The site's stylesheet as written: tokens.css, components.css, then app.css (which ends with the one unlayered
     rule). Tests that pin CSS text read this, not the built static/app/app.css; the tests below tie the built
-    file to this source. Line endings are read as "\\n". shell.css (the header control, increment 1d) is not part
-    of it: it holds no page rule, and the tests below tie it to the built file on its own."""
+    file to this source. Line endings are read as "\\n". shell.css (the shared header and its control,
+    increments 1d and 2) is not part of it: the tests of its rules read that file themselves, and the tests below
+    tie it to the built file on its own."""
     names = ("tokens.css", "components.css", "app.css")
     return "\n".join((STYLES / name).read_text(encoding="utf-8") for name in names)
 
@@ -228,8 +229,8 @@ class StylesheetSourceTest(unittest.TestCase):
         rules = re.sub(r"/\*.*?\*/", "", (STYLES / "components.css").read_text(encoding="utf-8"), flags=re.S)
         for class_name in sorted(set(re.findall(r"\.[A-Za-z][\w-]*", rules))):
             self.assertIn(class_name, built[components:], class_name)
-        # The rules of the header control (increment 1d) follow the page rules in the same layer, so they win
-        # over a page rule of the same weight.
+        # The rules of the shared header and its control (increments 1d and 2) follow the page rules in the same
+        # layer, so they win over a page rule of the same weight.
         shell = re.sub(r"/\*.*?\*/", "", (STYLES / "shell.css").read_text(encoding="utf-8"), flags=re.S)
         for class_name in sorted(set(re.findall(r"\.[A-Za-z][\w-]*", shell))):
             self.assertIn(class_name, built[components:], class_name)

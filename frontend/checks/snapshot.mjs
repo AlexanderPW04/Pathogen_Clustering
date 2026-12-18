@@ -6,7 +6,9 @@
 //   hover, focus, focus-visible and active forced on every interactive element at once). Writes one JSON file per
 //   page, mode and width (the full computed style of <html>, <body> and every element in it, that of its
 //   ::before, ::after, ::marker and ::placeholder, its box and position to 1/100 px, keyed by its DOM path) plus
-//   the console errors, CSP violations and failed requests seen while loading it, and index.json.
+//   the console errors, CSP violations and failed requests seen while loading it, and index.json. Each file also
+//   holds scrollWidth and clientWidth of the document; index.json lists their difference as "sideways" (above 0:
+//   the page scrolls sideways at that width).
 //     --widths 1440,1100,900,899,640,360   other window widths (the header control changes place at 900 px, the
 //                                          page rules at 640 px); "forced" uses the first one
 //   Compare only snapshots made by the same version of this file: <html> and the 1/100 px boxes were added in
@@ -58,7 +60,9 @@ const SNAP = `(() => { const props = [...getComputedStyle(document.body)];
       if (ps === '::placeholder' && !/^(INPUT|TEXTAREA)$/.test(el.tagName)) continue;
       v[ps] = style(pcs) }
     out[el === document.documentElement ? 'html' : path(el)] = v }
-  return { height: document.documentElement.scrollHeight, count: Object.keys(out).length, props, styles, els: out } })()`
+  /* scrollWidth above clientWidth means the page scrolls sideways (width: what the window shows) */
+  const root = document.documentElement;
+  return { height: root.scrollHeight, scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, count: Object.keys(out).length, props, styles, els: out } })()`
 // Collected before any page script runs; init scripts are not subject to the page's CSP and add no element.
 const CSP_COLLECTOR = `window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push({ directive: e.violatedDirective, blocked: e.blockedURI, line: e.lineNumber }))`
 
@@ -118,7 +122,7 @@ try {
       const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
       writeFileSync(path.join(outDir, file + '.json'), JSON.stringify({ page: name, mode, width, scheme: SCHEME, stored: STORED, theme, ...snap, charts, csp, consoleErrors, failed }))
       if (SHOTS && mode === 'js') await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70 })
-      summary[file] = { elements: snap.count, height: snap.height, theme, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
+      summary[file] = { elements: snap.count, height: snap.height, sideways: snap.scrollWidth - snap.clientWidth, theme, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
       console.log(file, JSON.stringify(summary[file]))
       await context.close()
     }

@@ -5,10 +5,13 @@ later light fix) changes one place. A few colours are literals on purpose (rulin
 purpose"): they mirror colours Python draws with, or they are the print block's black on white. They are listed
 in KEPT_LITERALS below, so a literal added later fails here until someone decides it belongs there.
 
-Two more things are held here (repair of build step 1, part 2). LIGHT_VALUES records the light set value by value:
-light mode does not change before increment 4 (ruling F21), so a light value can only change on purpose, in
-tokens.css and here together. And only tokens.css may give a token a value: a token set again in another
+Two more things are held here (repair of build step 1, part 2). LIGHT_VALUES records the light set value by value,
+so a light value can only change on purpose, in tokens.css and here together: light mode did not change before
+increment 4 (ruling F21), and that increment's changes are marked below. And only tokens.css may give a token a
+value: a token set again in another
 stylesheet would go around the literal check and around the contrast gate, which both read tokens.css.
+Inside tokens.css only two blocks may do so, the light ":root" and the dark set (build step 2): the checks read
+the first ":root" block, so a second one would go unseen.
 Standard library only; no Node needed.
 """
 
@@ -34,9 +37,12 @@ KEPT_LITERALS = [
     (".result-section { border-top: 1px solid #888;", "#888", "print: grey rule between sections on paper"),
 ]
 
-# The light set of tokens.css, in the order written. The first 35 are the values the pages had before the overhaul
-# (the former templates/_styles.html); the others were added in increments 1b to 1d, each with the literal it
-# replaced, so light pages compute as before. Increment 4 is the first step that may change one (ruling F21).
+# The light set of tokens.css, in the order written. The first 35 are the names the pages had before the overhaul
+# (the former templates/_styles.html); the next were added in increments 1b to 3, each with the literal it
+# replaced. Increment 4 ("type and shape") is the first step that changed light values, on purpose (ruling F21):
+# each line it changed says "was". It also took out two tokens (--on-disabled #ffffff: a disabled button now has
+# --ink-muted text; --surface-blocked #fbfbfc: a blocked proposal now stands on --surface-alt) and added
+# --shadow-up, --focus-color, the type scale and --space-7.
 LIGHT_VALUES = {
     "--page": "#f4f6f8",
     "--surface": "#ffffff",
@@ -56,14 +62,14 @@ LIGHT_VALUES = {
     "--good-bg": "#e5f3eb",
     "--warn-ink": "#7a4f00",
     "--warn-bg": "#fff5dc",
-    "--warn-border": "#e3c372",
+    "--warn-border": "#b08318",  # was #e3c372 (1.7:1 on white)
     "--error-bg": "#fdeceb",
     "--error-border": "#c94a46",
     "--error-ink": "#8a1f1c",
     "--neutral-bg": "#edf0f3",
     "--sprint4": "#0d6b75",
-    "--radius": "10px",
-    "--radius-small": "6px",
+    "--radius": "8px",  # was 10px
+    "--radius-small": "4px",  # was 6px
     "--shadow": "0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05)",
     "--focus": "0 0 0 3px rgba(13, 107, 117, 0.35)",
     "--space-1": "0.25rem",
@@ -72,29 +78,48 @@ LIGHT_VALUES = {
     "--space-4": "1rem",
     "--space-5": "1.5rem",
     "--space-6": "2rem",
-    "--measure": "70ch",
+    "--measure": "63ch",  # ruling F23 item 6: was 70ch; 63ch in IBM Plex is the line length 70ch gave in the system font
     # increment 1b: the literal each one replaced
     "--on-accent": "#ffffff",
     "--accent-soft-border": "#b8dbde",
-    "--disabled-fill": "#a7b3be",
-    "--on-disabled": "#ffffff",
-    "--row-hover": "#fafcfd",
-    "--surface-blocked": "#fbfbfc",
-    "--score-moderate": "#3f8f99",
-    "--score-low": "#93a4b3",
+    "--disabled-fill": "#e9eef3",  # was #a7b3be
+    "--row-hover": "#f6f9fb",  # was #fafcfd
+    "--score-moderate": "#2c7e88",  # was #3f8f99
+    "--score-low": "#758594",  # was #93a4b3 (2.2:1 on the meter's track)
     "--figure-surface": "#ffffff",
     "--figure-veil": "rgba(255, 255, 255, 0.94)",
     "--inverse-bg": "#12293f",
     "--inverse-ink": "#ffffff",
     "--inverse-track": "rgba(255, 255, 255, 0.35)",
-    "--shadow-1": "0 -2px 12px rgba(18, 41, 63, 0.08)",
-    "--shadow-2": "0 6px 24px rgba(0, 0, 0, 0.25)",
-    # increment 1c: the value of --border-strong and of --ink, which their rules used before
-    "--control-border": "#b9c6d2",
-    "--neutral-border": "#b9c6d2",
+    "--shadow-1": "0 1px 2px rgba(18, 41, 63, 0.08)",  # was 0 -2px 12px rgba(18, 41, 63, 0.08), now --shadow-up
+    "--shadow-2": "0 4px 16px rgba(18, 41, 63, 0.16)",  # was 0 6px 24px rgba(0, 0, 0, 0.25)
+    "--shadow-up": "0 -2px 12px rgba(18, 41, 63, 0.08)",  # new name; the value --shadow-1 had
+    # increment 1c: three more names, so the dark set can differ
+    "--control-border": "#7b8a99",  # was #b9c6d2 (1.7:1 on white)
+    "--neutral-border": "#7b8a99",  # was #b9c6d2
     "--figure-ink": "#1b2430",
     # increment 1d: the menu's fill, the surface colour
     "--surface-raised": "#ffffff",
+    # build step 2, increment 3: the dimmed layer behind the open Settings dialog (no page had one before)
+    "--overlay-scrim": "rgba(15, 22, 29, 0.45)",
+    # increment 4: the focus outline's colour (the pale ring of --focus is no longer used), then type
+    "--focus-color": "#0d6b75",
+    "--font-sans": '"IBM Plex Sans", "IBM Plex Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    "--font-mono": '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    "--text-xs": "0.75rem",
+    "--text-sm": "0.875rem",
+    "--text-md": "1rem",
+    "--text-lg": "1.125rem",
+    "--text-xl": "1.25rem",
+    "--text-2xl": "1.5rem",
+    "--text-num": "1.75rem",
+    "--line-xs": "1rem",
+    "--line-sm": "1.25rem",
+    "--line-md": "1.5rem",
+    "--line-xl": "1.75rem",
+    "--line-2xl": "2rem",
+    "--line-num": "2.25rem",
+    "--space-7": "3rem",
 }
 
 # The one place where a stylesheet other than tokens.css gives a token a value: (file, its line, why).
@@ -215,11 +240,30 @@ class ColoursComeFromTokens(unittest.TestCase):
         self.assertEqual(sorted(n for n in set(names) if names.count(n) > 1), [])
 
     def test_the_light_set_is_the_recorded_one(self):
-        # Ruling F21: light mode does not change before increment 4. The browser comparison of whole pages
+        # A light value changes only on purpose (ruling F21). The browser comparison of whole pages
         # (frontend/checks/snapshot.mjs) is run by hand; this holds the values in every test run.
         self.assertEqual(light_set(), list(LIGHT_VALUES.items()),
-                         "A light value changed, or a token was added, removed or moved. If that is meant "
-                         "(increment 4 or later), change LIGHT_VALUES with it and list the change in the report.")
+                         "A light value changed, or a token was added, removed or moved. If that is meant, "
+                         "change LIGHT_VALUES with it and list the change in the report.")
+
+    def test_tokens_css_sets_tokens_in_two_blocks_only(self):
+        # light_set() above and the contrast gate (frontend/src/styles/contrast.ts) read the FIRST ":root" block.
+        # A second one further down, for example ":root { --surface-alt: #f1f5f9; }" after the dark set, would
+        # change a light value on every page while both went on reading the old one (hole C1 of
+        # .claude/specs/frontend/build_2/verify_confirm.md). So tokens.css gives tokens a value in exactly two
+        # blocks, the light ":root" and the dark set, each written once.
+        tokens = without_comments((STYLES / "tokens.css").read_text(encoding="utf-8"))
+        definition = re.compile(r"(?<![\w-])--[\w-]+\s*:")
+        # Innermost blocks only: "selector { declarations }" with no block inside.
+        setting = [" ".join(selector.split()) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", tokens)
+                   if definition.search(body)]
+        self.assertEqual(setting, [":root", ':root[data-theme="dark"]'],
+                         "Give the token its value in the light set or in the dark set, not in a further block.")
+        # And no definition stands anywhere else in the file (or twice in the dark set).
+        dark = re.search(r':root\[data-theme="dark"\]\s*\{([^}]*)\}', tokens).group(1)
+        dark_names = re.findall(r"(--[\w-]+)\s*:", dark)
+        self.assertEqual(sorted(name for name in set(dark_names) if dark_names.count(name) > 1), [])
+        self.assertEqual(len(definition.findall(tokens)), len(light_set()) + len(dark_names))
 
     def test_only_tokens_css_gives_a_token_a_value(self):
         # A token set again elsewhere (for example a dimmer dark --ink-muted at the end of components.css) would

@@ -1,0 +1,66 @@
+{# The one header of the site. index.html (the one-off workflow and a saved study's results) and
+   studies/_layout.html (the saved-study pages and the sign-in page) include it right after <body>.
+   The including template sets header_kind:
+     one_off   upload, review, publication review, results: the progress steps
+     study     a saved study's results page: the study links
+     studies   the saved-study pages: the study links
+     sign_in   the sign-in page: as "studies", but with no place for the header control (it loads no app.js)
+   It uses only what the pages already have: step, wide, studies_enabled, current_user, csrf_token, request.
+   Rules: frontend/src/styles/components.css ("Header and progress") and shell.css (skip link, row, control).
+
+   The place of the header controls is one empty element; app.js draws the Appearance control and the Settings
+   button into it. With JavaScript on, the empty place already keeps the box of the drawn controls (so nothing
+   moves when they arrive); with JavaScript off and on paper it has no box. It is written where the controls
+   are seen, so the Tab key reaches things in the order they are seen: beside the brand on the upload and review pages (their
+   header is a column, and the brand is its first line), and as the last item on the results page and on the
+   saved-study pages (their header is one row that wraps).
+   data-studies-enabled tells app.js the one thing it cannot know: whether saved studies are switched on
+   ("yes" or "no", from studies_enabled, which every page has). The Settings dialog shows one sentence about a
+   saved study's Nextstrain link only then. #}
+{% set control_place %}{% if header_kind != 'sign_in' %}<div class="shell-mount no-print" data-island="shell-controls" data-studies-enabled="{{ 'yes' if studies_enabled else 'no' }}"></div>{% endif %}{% endset %}
+{% set column = header_kind == 'one_off' and not wide %}
+<a class="skip-link no-print" href="#main">Skip to content</a>
+<header class="page app-header">
+  <div class="header-inner{% if wide %} wide{% endif %}{% if header_kind != 'one_off' %} study-bar{% endif %}">
+    {% if column %}<div class="header-top">{% endif %}
+    <div class="brand">
+      {# width and height: the size of the mark if the stylesheet does not arrive (the stylesheet sets the same). #}
+      <svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M10 6c0 7 12 7 12 13s-12 6-12 7M22 6c0 7-12 7-12 13s12 6 12 7M11.5 10h9M11.5 22h9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <div>
+        <h1>Integrated Genomic Surveillance</h1>
+        {% if header_kind in ('studies', 'sign_in') %}
+        <p class="lead">Saved surveillance studies: retained specimens, import batches, and reports.</p>
+        {% else %}
+        <p class="lead">Analyze pathogen sequences, genetic variation, and sequencing evidence to support public health surveillance.</p>
+        {% endif %}
+      </div>
+    </div>
+    {% if column %}{{ control_place }}</div>{% endif %}
+    {% if header_kind == 'one_off' %}
+    {# Four stages; the optional publication review belongs to Review. step: 1 upload, 2 review, 4 publication review, 3 results. #}
+    {% set stage = {1: 1, 2: 2, 4: 2, 3: 4}.get(step, 1) %}
+    <ol class="steps progress" aria-label="Progress">
+      {% for number, label in [(1, 'Upload'), (2, 'Review'), (3, 'Analyze'), (4, 'Results')] %}
+        <li class="{{ 'done' if number < stage else '' }}" {% if number == stage %}aria-current="step"{% endif %}><span class="step-number">{{ number }}</span> {{ label }}{% if number == 2 and step == 4 %}<span class="step-sub"> · sample information</span>{% endif %}</li>
+      {% endfor %}
+    </ol>
+    {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
+    {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} <a href="#examples">See an example dashboard</a>.{% endif %}</p>{% endif %}
+    {% else %}
+    {# A saved study is not a step of the one-off workflow: it gets the links of the study pages. #}
+    <nav class="study-nav no-print" aria-label="Studies">
+      {% if header_kind == 'study' %}
+      <a href="{{ url_for('studies.index') }}">My saved studies</a>
+      <a href="{{ url_for('index') }}">New one-off analysis</a>
+      {% else %}
+      <a href="{{ url_for('index') }}">New one-off analysis</a>
+      {% if current_user.is_authenticated %}
+        <a href="{{ url_for('studies.index') }}"{% if request.endpoint == 'studies.index' %} aria-current="page"{% endif %}>My studies</a>
+      {% endif %}
+      {% endif %}
+      {% if current_user.is_authenticated %}<form method="post" action="{{ url_for('studies.logout') }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Sign out {{ current_user.username }}</button></form>{% endif %}
+    </nav>
+    {% endif %}
+    {% if not column %}{{ control_place }}{% endif %}
+  </div>
+</header>

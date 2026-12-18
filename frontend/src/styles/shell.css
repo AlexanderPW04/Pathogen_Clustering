@@ -1,30 +1,65 @@
-/* The header control (increment 1d). The server writes one empty <div class="shell-mount no-print"> at the end of
-   .header-inner, and app.js draws the Appearance control into it. Without JavaScript the div stays empty and
-   hidden and the header is exactly as before: the rules that touch the header itself need data-theme on <html>,
-   which only the site's own script sets. Print hides the control through "no-print" (components.css). */
+/* The shared header (templates/_header.html): the skip link, the row that holds the header control, and the
+   control itself. The rules of the brand, the progress steps and the study links are page rules
+   (components.css, "Header and progress"); they are unchanged. */
 
-/* Pinned to the header's top right corner; its right edge follows the header's own side padding. */
-.shell-mount { padding-right: inherit; position: absolute; right: 0; top: 0; }
-.shell-mount:empty { display: none; }  /* nothing drawn yet, or no JavaScript: no box at all */
+/* Skip link: the first thing in <body>. Out of sight until the keyboard reaches it, then a small label in the
+   top left corner. It is taken out of the page's flow, so it moves nothing. Print leaves it out ("no-print"). */
+.skip-link { background: var(--surface-raised); border: 1px solid var(--ink-muted); border-radius: var(--radius-small); color: var(--accent-strong); font-weight: 600; left: var(--space-2); padding: var(--space-2) var(--space-3); position: absolute; top: var(--space-2); z-index: 30; }
+.skip-link:not(:focus) { clip-path: inset(50%); height: 1px; overflow: hidden; padding: 0; white-space: nowrap; width: 1px; }
+/* The skip link jumps to <main>, which can take the focus for that (tabindex="-1"). The jump itself shows where
+   the keyboard is, so the whole content gets no focus outline. */
+main:focus-visible { outline: none; }
 
+/* The header control is an item of the header's own row and goes to a further line when the row is too narrow,
+   as the study links do among themselves. On the results page and the saved-study pages the header is such a
+   row already (.header-inner.wide, .study-bar) and the control is its last item. On the upload and review
+   pages the header is a column, so its first line, the brand, becomes the row. */
+.header-top { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.header-top > .brand { flex: 1 1 20rem; min-width: 0; }  /* alone in the row it has the full width, as before */
+
+/* The header controls. The server writes one empty <div class="shell-mount no-print"> where they are seen, and
+   app.js draws the Appearance button and the Settings button into it. Without JavaScript the place has no box
+   at all, so such a page shows no gap. With JavaScript (the init script has set data-theme on <html> before the
+   first paint) the place keeps from the first paint the box the drawn controls will have, so nothing in the
+   header moves when they arrive (ruling F23 item 2). Its size is the buttons' own: 10rem and 4.75rem wide
+   (AppearanceMenu.tsx, SettingsDialog.tsx) with the 0.5rem gap between them, and 2.2rem high, the page's small
+   secondary button.
+   If app.js never arrives, the empty box stays (accepted by F23). Print shows no box ("no-print"). */
+.shell-mount:empty { display: none; }
+.shell-mount { margin-left: auto; }  /* at the right end of its line, also when it stands on a line of its own */
 @media screen {
-  /* "The corner" is the header's, not the window's. Only a header that has the mount is touched at all, so the
-     sign-in page (no mount) computes exactly as before. */
-  :root[data-theme] .header-inner:has(> .shell-mount) { position: relative; }
-  /* Where that corner is taken (the progress steps of the wide results header, the links of the saved-study
-     headers), the header gets one row of room above its content and the control sits there. The room is there
-     from the first paint, so nothing jumps when the control appears a moment later. */
-  :root[data-theme] .header-inner:is(.wide, .study-bar):has(> .shell-mount) { padding-top: 2.25rem; }
+  :root[data-theme] .shell-mount { flex: none; min-height: 2.2rem; width: 15.25rem; }
+  :root[data-theme] .shell-mount:empty { display: block; }
 }
-@media screen and (max-width: 899.98px) {
-  /* Narrow windows: the same row on every header, because the title needs the whole width. */
-  :root[data-theme] .header-inner:has(> .shell-mount) { padding-top: 2.25rem; }
-}
+
+/* The page a study link leads to is the one being shown (the template writes aria-current="page"). */
+.study-nav a[aria-current="page"] { text-decoration-thickness: 2px; }
 
 /* The open menu (dropdown-menu.tsx). --shadow-2 holds several shadows, which a utility class cannot name. */
 .shell-menu { box-shadow: var(--shadow-2); }
 
-/* Keyboard focus on the control and in its menu. The page's own ring (--focus) is too faint in light until
-   increment 4 fixes it for every element; here the outline the design plans for all of them is drawn already. */
-.shell-mount :focus-visible, .shell-menu :focus-visible { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell-menu :focus-visible { outline-offset: -2px; }  /* inside the row, so the menu's edge does not cut it */
+/* The Settings dialog (components/ui/dialog.tsx). It is drawn inside the control's place, after its button,
+   and laid over the whole window: a dimmed layer, then the box in the middle ("inset: 0" with "margin: auto"
+   centres a box that has a width and a height of its own). The box is a column: the title row stays at its
+   top, and the part under it scrolls when the box is taller than the window. That part is a Tab stop of its
+   own (ruling F23 item 5), so the arrow, Page, Home and End keys scroll it when it has the focus; its focus
+   outline is drawn inside it, where the box's edge does not cut it. Nothing is animated. Print leaves the dialog
+   out together with the control's place ("no-print"). */
+.shell-scrim { background: var(--overlay-scrim); inset: 0; position: fixed; z-index: 50; }
+.shell-dialog { background: var(--surface-raised); border: 1px solid var(--ink-muted); border-radius: var(--radius); box-shadow: var(--shadow-2); color: var(--ink); display: flex; flex-direction: column; height: fit-content; inset: 0; margin: auto; max-height: 85vh; overflow: hidden; position: fixed; text-align: left; width: min(40rem, calc(100vw - 32px)); z-index: 50; }
+.shell-dialog-head { background: var(--surface-raised); border-bottom: 1px solid var(--border); flex: none; }
+.shell-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.shell-dialog-body:focus-visible { outline-offset: -2px; }
+.shell-dialog-group + .shell-dialog-group { border-top: 1px solid var(--border); }
+/* On a narrow window the dialog is a sheet that fills the window, and the three Appearance segments of a very
+   narrow one stand under each other. */
+@media screen and (max-width: 640px) {
+  .shell-dialog { border: 0; border-radius: 0; box-shadow: none; height: auto; max-height: none; width: auto; }
+}
+@media screen and (max-width: 420px) {
+  .shell-segments { flex-direction: column; }
+}
+
+/* Keyboard focus: the skip link, the controls and their dialog use the page's outline (components.css). Only
+   its place differs in the menu: inside the row, so the menu's edge does not cut it. */
+.shell-menu :focus-visible { outline-offset: -2px; }

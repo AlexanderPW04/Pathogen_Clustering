@@ -3,46 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Integrated Genomic Surveillance</title>
+  {# The title names the saved study or the step (2 review, 4 publication review, 3 results). The upload page
+     keeps the site's name alone: its title counts as words of that page, which has a ceiling
+     (tests/test_usability_pass.py). #}
+  <title>{% if study %}{{ study.name }} · {% elif step == 2 %}Review · {% elif step == 4 %}Publication review · {% elif step == 3 %}Results · {% elif system_status %}System status · {% endif %}Integrated Genomic Surveillance</title>
   {% if refresh_url %}<meta http-equiv="refresh" content="3;url={{ refresh_url }}">{% endif %}
   {% include "_styles.html" %}
   {% include "_app_scripts.html" %}
 </head>
 {# The results workspace is wider than the upload and review forms: plots, tables and panels use the room,
-   while paragraphs keep their own reading width (see "Results workspace" in _styles.html). #}
+   while paragraphs keep their own reading width (see "Results workspace" in frontend/src/styles/components.css). #}
 {% set wide = step == 3 and (dashboard or study or analysis_complete) %}
 <body{% if wide %} class="results-page"{% endif %}>
-  <header class="page app-header">
-    <div class="header-inner{% if wide %} wide{% endif %}{% if study %} study-bar{% endif %}">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M10 6c0 7 12 7 12 13s-12 6-12 7M22 6c0 7-12 7-12 13s12 6 12 7M11.5 10h9M11.5 22h9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <div>
-          <h1>Integrated Genomic Surveillance</h1>
-          <p class="lead">Analyze pathogen sequences, genetic variation, and sequencing evidence to support public health surveillance.</p>
-        </div>
-      </div>
-      {% if study %}
-      {# A saved study is not a step of the one-off workflow: it gets the navigation of the study pages. #}
-      <nav class="study-nav no-print" aria-label="Studies">
-        <a href="{{ url_for('studies.index') }}">My saved studies</a>
-        <a href="{{ url_for('index') }}">New one-off analysis</a>
-        {% if current_user.is_authenticated %}<form method="post" action="{{ url_for('studies.logout') }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Sign out {{ current_user.username }}</button></form>{% endif %}
-      </nav>
-      {% else %}
-      {# Four stages; the optional publication review belongs to Review. step: 1 upload, 2 review, 4 publication review, 3 results. #}
-      {% set stage = {1: 1, 2: 2, 4: 2, 3: 4}.get(step, 1) %}
-      <ol class="steps progress" aria-label="Progress">
-        {% for number, label in [(1, 'Upload'), (2, 'Review'), (3, 'Analyze'), (4, 'Results')] %}
-          <li class="{{ 'done' if number < stage else '' }}" {% if number == stage %}aria-current="step"{% endif %}><span class="step-number">{{ number }}</span> {{ label }}{% if number == 2 and step == 4 %}<span class="step-sub"> · sample information</span>{% endif %}</li>
-        {% endfor %}
-      </ol>
-      {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
-      {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} <a href="#examples">See an example dashboard</a>.{% endif %}</p>{% endif %}
-      {% endif %}
-      <div class="shell-mount no-print" data-island="shell-controls"></div>
-    </div>
-  </header>
-  <main{% if wide %} class="wide"{% endif %}>
+  {# The shared header: skip link, brand, progress steps or study links, the place of the header control. #}
+  {% set header_kind = 'study' if study else 'one_off' %}
+  {% include "_header.html" %}
+  <main id="main"{% if wide %} class="wide"{% endif %} tabindex="-1">
     {% from "_plain_text.html" import plain_setup %}
 
     {% if step >= 2 and not study %}{% include "_toolbar.html" %}{% endif %}
@@ -1214,6 +1190,7 @@
         // After the browser has collected this form's data, mark every button as unavailable.
         window.setTimeout(function () {
           document.querySelectorAll("button, input[type=submit]").forEach(function (item) {
+            if (item.closest(".shell-mount")) { return; }  // the header control submits nothing: it stays usable
             item.classList.add("is-busy");
             item.setAttribute("aria-disabled", "true");
           });

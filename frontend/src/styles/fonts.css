@@ -1,0 +1,90 @@
+/* IBM Plex Sans and IBM Plex Mono as files of this application: no page asks another host for a font.
+   The woff2 files come from the two @fontsource packages (development packages, see frontend/README.md). The
+   build copies each file named here to static/app/assets/ under a name that carries a hash of its content, and
+   writes that address into the built stylesheet.
+   Only what the pages use: Sans in regular (400) and semibold (600), Mono in regular (identifiers in <code>).
+   Each comes in two files, basic Latin ("latin") and the further accented Latin letters ("latin-ext", for place
+   and person names of Central European and other languages); "unicode-range" (the packages' own ranges) lets the
+   browser fetch a file only when the page shows one of its characters. There is no italic file: the browser
+   slants the regular one.
+   "swap": text is shown at once in the next font of --font-sans / --font-mono (tokens.css) and redrawn when the
+   file arrives; if it never arrives the page stays in that font. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* The face shown until the IBM Plex Sans files arrive (ruling F23 item 7). Without it that face is the system
+   font, whose letters are narrower, so on a slow first visit a header's sentence could take one line less and the
+   header grew by a line when Plex arrived (measured: 21 px on my studies and study settings at 1440 px, on the
+   upload page and a saved study at 900 px). This face is Arial, a font of the visitor's own system ("local", no
+   file and no address), drawn at about the width of Plex: Plex Sans is 100.6% as wide as Arial in regular and
+   96.8% as wide as Arial Bold in semibold (measured in Chrome over the header and the start of a page). The
+   regular face is drawn a little wider (101.2%), because at 100.6% the lead sentence of a saved study's header
+   still took one line less at 900 px; at 101.2% no header measured changes its height when Plex arrives. The line
+   metrics are those of Plex Sans (ascent 1025, descent 275 per 1000), so a line is as high in both faces.
+   Where Arial is not installed, the next font of --font-sans is used, as before. */
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Arial");
+  size-adjust: 101.2%;
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  font-style: normal;
+  font-weight: 600;
+  src: local("Arial Bold");
+  size-adjust: 96.8%;
+  ascent-override: 102.5%;
+  descent-override: 27.5%;
+  line-gap-override: 0%;
+}

@@ -11,10 +11,15 @@
 //   C. Looks. The states the utility classes rely on apply as Tailwind wrote them (hover, the open button, the
 //      highlighted and the chosen row), the page's own button rule is overridden in every property it sets, the
 //      focus outline, no animation, and the contrast of the control's colours, in light and in dark.
-//   D. Placement. Widths 1440, 1100, 900, 899, 640 and 360, light and dark, longest label: the control overlaps
-//      nothing in the header, stays inside the header and the window, adds no sideways scrolling, and its open
-//      menu is inside the window. One picture each.
-//   E. Without the application script (blocked): the page is themed and has no control. Without the init
+//   D. Placement. Widths 1440, 1100, 900, 899, 640 and 360, light and dark, longest label: the control and the
+//      Settings button beside it (measured together, as one box) overlap nothing in the header, stay inside the
+//      header and the window, stand on one line, add no sideways scrolling, and the open menu is inside the
+//      window. They are an item of the header's row (increment 2): neither their place nor the header is
+//      positioned, and the header keeps no padding free above its content. One picture each.
+//      (The Settings button and its dialog themselves: checks/settings_dialog.mjs.)
+//      (The header's height with and without the control, and the Tab order, are measured by checks/header.mjs.)
+//   E. Without the application script (blocked): the page is themed and has no control (its empty place keeps
+//      its box, ruling F23 item 2). Without the init
 //      script: the application script applies the saved choice itself. With the application script but no mount
 //      element in the page: nothing is drawn and nothing fails.
 //   F. JavaScript off: no control, light.   G. Print: no control, and no room kept for it.
@@ -35,7 +40,8 @@ const PAGE_COLOUR = { light: 'rgb(244, 246, 248)', dark: 'rgb(15, 22, 29)' }  //
 const PAGES = ['upload', 'review_combined', 'results_combined', 'study_overview_only', 'studies_list']
 const SIGN_IN = 'login_password'
 const WIDTHS = [1440, 1100, 900, 899, 640, 360]
-const BUTTON = '.shell-mount button'
+const BUTTON = '.shell-mount button'  // the first button of the place: the Appearance control
+const BUTTONS = 2  // the place holds two buttons since the Settings dialog (increment 3): Appearance, then Settings
 
 mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch({ executablePath: CHROME, headless: true })
@@ -144,8 +150,8 @@ try {
     const menu = await page.evaluate(MENU)
     check('A mouse', `${name}: the menu holds Light, Dark, System (System marked) and "Saved in this browser."`,
       menu !== null && same(menu.rows, ['Light', 'Dark', 'System']) && same(menu.checked, ['false', 'false', 'true']) && menu.note === 'Saved in this browser.', menu)
-    check('A mouse', `${name}: every button of the control is type="button"; no form, field or link in it`,
-      menu !== null && menu.buttons.length === 1 && menu.buttons.every((t) => t === 'button') && menu.forms === 0, menu)
+    check('A mouse', `${name}: both buttons of the header's place (Appearance, Settings) are type="button"; no form, field or link in it or in the menu`,
+      menu !== null && menu.buttons.length === BUTTONS && menu.buttons.every((t) => t === 'button') && menu.forms === 0, menu)
     await page.screenshot({ path: path.join(outDir, `A_${name}__menu_open_light.jpg`), type: 'jpeg', quality: 60 })
     await item(page, 'Dark').click()
     const dark = await page.evaluate(STATE)
@@ -267,7 +273,7 @@ try {
     const NAMES = ['backgroundColor', 'borderTopColor', 'borderTopStyle', 'borderTopWidth', 'borderTopLeftRadius', 'color', 'cursor', 'fontWeight', 'fontSize', 'minHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'display', 'whiteSpace', 'transitionDuration', 'animationName']
     const buttonLook = () => page.evaluate(([s, names]) => { const b = document.querySelector(s), L = window.__look
       return { ...L.style(b, names), behind: L.behind(b.parentElement), type: b.getAttribute('type'), state: b.getAttribute('data-state'), height: Math.round(b.getBoundingClientRect().height),
-        tokens: Object.fromEntries(['--surface', '--surface-alt', '--surface-raised', '--ink', '--ink-muted', '--heading', '--accent', '--accent-strong', '--accent-soft', '--on-accent'].map((t) => [t, L.token(t)])),
+        tokens: Object.fromEntries(['--surface', '--surface-alt', '--surface-raised', '--ink', '--ink-muted', '--heading', '--accent', '--accent-strong', '--accent-soft', '--on-accent', '--focus-color', '--control-border'].map((t) => [t, L.token(t)])), width: Math.round(b.getBoundingClientRect().width * 100) / 100,
         radius: getComputedStyle(document.documentElement).getPropertyValue('--radius-small').trim() } }, [BUTTON, NAMES])
     const label = `${name}, ${theme}`
     await page.mouse.move(5, 600)
@@ -275,10 +281,12 @@ try {
     const T = atRest.tokens
     // The page's own rule is: button { background: accent; border: 1px solid accent; border-radius; color: on-accent;
     // cursor: pointer; font-weight: 600; min-height: 2.5rem; padding: 0.5rem 1rem }. Each is set again by a utility.
-    check('C looks', `${label}: at rest the button is the quiet kind (surface fill, muted edge, heading text), 28 px high, and none of the page's own button rule shows through`,
-      atRest.backgroundColor === T['--surface'] && atRest.borderTopColor === T['--ink-muted'] && atRest.color === T['--heading'] && atRest.borderTopStyle === 'solid' && atRest.borderTopWidth === '1px' &&
-      atRest.borderTopLeftRadius === atRest.radius && atRest.cursor === 'pointer' && atRest.fontWeight === '600' && atRest.fontSize === '14px' && atRest.minHeight === '28px' && atRest.height === 28 &&
-      atRest.paddingTop === '0px' && atRest.paddingBottom === '0px' && atRest.paddingLeft === '12px' && atRest.paddingRight === '12px' && atRest.whiteSpace === 'nowrap' && atRest.type === 'button' &&
+    // Ruling F23 item 4: the edge of every secondary control (--control-border) and the height of the page's small
+    // secondary button (2.2rem, 35.2 px); item 2: one width, 10rem, for all three words.
+    check('C looks', `${label}: at rest the button is the quiet kind (surface fill, the secondary controls' edge, heading text), 35.2 px high and 160 px wide, and none of the page's own button rule shows through`,
+      atRest.backgroundColor === T['--surface'] && atRest.borderTopColor === T['--control-border'] && atRest.color === T['--heading'] && atRest.borderTopStyle === 'solid' && atRest.borderTopWidth === '1px' &&
+      atRest.borderTopLeftRadius === atRest.radius && atRest.cursor === 'pointer' && atRest.fontWeight === '600' && atRest.fontSize === '14px' && atRest.minHeight === '35.2px' && atRest.height === 35 && atRest.width === 160 &&
+      atRest.paddingTop === '0px' && atRest.paddingBottom === '0px' && atRest.paddingLeft === '10px' && atRest.paddingRight === '10px' && atRest.whiteSpace === 'nowrap' && atRest.type === 'button' &&
       atRest.backgroundColor !== T['--accent'] && atRest.color !== T['--on-accent'], atRest)
     check('C looks', `${label}: nothing on the control is animated (transition ${atRest.transitionDuration}, animation ${atRest.animationName})`, atRest.transitionDuration === '0s' && atRest.animationName === 'none', atRest)
     await page.hover(BUTTON)
@@ -288,7 +296,7 @@ try {
     await page.click(BUTTON)
     await page.mouse.move(5, 600)
     const opened = await buttonLook()
-    check('C looks', `${label}: the open button keeps the alternate fill (data-state="open")`, opened.state === 'open' && opened.backgroundColor === T['--surface-alt'] && opened.borderTopColor === T['--ink-muted'], opened)
+    check('C looks', `${label}: the open button keeps the alternate fill (data-state="open")`, opened.state === 'open' && opened.backgroundColor === T['--surface-alt'] && opened.borderTopColor === T['--control-border'], opened)
     const menuLook = () => page.evaluate(() => { const L = window.__look, menu = document.querySelector('[role="menu"]'), rows = [...menu.querySelectorAll('[role="menuitemradio"]')]
       const note = menu.querySelector('p'), tick = menu.querySelector('svg'), wrapper = menu.parentElement
       const names = ['backgroundColor', 'color', 'fontWeight', 'fontSize', 'transitionDuration', 'animationName', 'outlineStyle']
@@ -311,11 +319,11 @@ try {
     const header = await page.evaluate(() => window.__look.behind(document.querySelector('.shell-mount')))
     const pairs = await page.evaluate(([T, header, page]) => { const r = window.__look.ratio
       return { 'button text on its fill': [r(T['--heading'], T['--surface']), 4.5], 'button text on its hover fill': [r(T['--accent-strong'], T['--surface-alt']), 4.5],
-        'button edge against the header': [r(T['--ink-muted'], header), 3], 'button hover edge against the header': [r(T['--accent'], header), 3],
+        'button edge against the header': [r(T['--control-border'], header), 3], 'button hover edge against the header': [r(T['--accent'], header), 3],
         'menu text on the menu': [r(T['--ink'], T['--surface-raised']), 4.5], 'the sentence on the menu': [r(T['--ink-muted'], T['--surface-raised']), 4.5],
         'text on the highlighted row': [r(T['--ink'], T['--accent-soft']), 4.5], 'check mark on the menu': [r(T['--accent'], T['--surface-raised']), 3], 'check mark on the highlighted row': [r(T['--accent'], T['--accent-soft']), 3],
         'menu edge against the header': [r(T['--ink-muted'], header), 3], 'menu edge against the page': [r(T['--ink-muted'], page), 3], 'menu edge against the menu': [r(T['--ink-muted'], T['--surface-raised']), 3],
-        'focus outline against the header': [r(T['--accent'], header), 3], 'focus outline against the menu': [r(T['--accent'], T['--surface-raised']), 3], 'focus outline against the highlighted row': [r(T['--accent'], T['--accent-soft']), 3] } },
+        'focus outline against the header': [r(T['--focus-color'], header), 3], 'focus outline against the menu': [r(T['--focus-color'], T['--surface-raised']), 3], 'focus outline against the highlighted row': [r(T['--focus-color'], T['--accent-soft']), 3] } },
     [T, header, PAGE_COLOUR[theme]])
     const low = Object.entries(pairs).filter(([, [ratio, least]]) => ratio < least)
     check('C looks', `${label}: every colour pair of the control passes (lowest ${Math.min(...Object.values(pairs).map(([ratio]) => ratio))}:1; header ${header})`, low.length === 0, { low, pairs })
@@ -342,7 +350,9 @@ try {
     await visit(page, name)
     const place = await page.evaluate((s) => { const header = document.querySelector('header'), inner = header.querySelector('.header-inner'), mount = header.querySelector('.shell-mount'), button = document.querySelector(s)
       const box = (r) => [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v * 10) / 10)
-      const c = button.getBoundingClientRect(), others = []
+      // The Appearance button and the Settings button together: the smallest box around both.
+      const boxes = [...mount.querySelectorAll('button')].map((b) => b.getBoundingClientRect()), others = []
+      const c = { left: Math.min(...boxes.map((r) => r.left)), top: Math.min(...boxes.map((r) => r.top)), right: Math.max(...boxes.map((r) => r.right)), bottom: Math.max(...boxes.map((r) => r.bottom)) }
       const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT)
       for (let node; (node = walker.nextNode());) { if (mount.contains(node) || !node.textContent.trim()) continue
         const range = document.createRange(); range.selectNodeContents(node)
@@ -352,7 +362,8 @@ try {
       const distance = (r) => Math.max(r.left - c.right, c.left - r.right, r.top - c.bottom, c.top - r.bottom)  // below 0: the boxes overlap
       const nearest = others.reduce((best, [what, r]) => (best === null || distance(r) < best[1] ? [what, Math.round(distance(r) * 10) / 10, box(r)] : best), null)
       const h = header.getBoundingClientRect(), root = document.documentElement
-      return { label: button.textContent, control: box(c), header: box(h), inner: box(inner.getBoundingClientRect()), innerClass: inner.className, innerPaddingTop: getComputedStyle(inner).paddingTop,
+      return { label: button.textContent, buttons: boxes.length, oneLine: boxes.every((r) => r.top === boxes[0].top), control: box(c), header: box(h), inner: box(inner.getBoundingClientRect()), innerClass: inner.className, innerPaddingTop: getComputedStyle(inner).paddingTop,
+        innerPosition: getComputedStyle(inner).position, mountPosition: getComputedStyle(mount).position,
         overlaps: others.filter(([, r]) => distance(r) < 0).map(([what, r]) => [what, box(r)]), nearest, parts: others.length,
         insideHeader: c.left >= h.left && c.right <= h.right && c.top >= h.top && c.bottom <= h.bottom, insideWindow: c.left >= 0 && c.right <= root.clientWidth && c.top >= 0,
         scrollWidth: root.scrollWidth, clientWidth: root.clientWidth } }, BUTTON)
@@ -365,9 +376,11 @@ try {
       sideways = place.scrollWidth <= place.scrollWidthWithoutControl
     }
     const where = `${name} ${width} ${theme}`
-    check('D placement', `${where}: "${place.label}" at ${place.control} overlaps nothing of ${place.parts} header parts (nearest: ${place.nearest ? place.nearest[1] + ' px, ' + JSON.stringify(place.nearest[0]) : 'none'}); header padding-top ${place.innerPaddingTop}`,
-      place.label === 'Appearance: System' && place.overlaps.length === 0 && place.parts > 0, place)
+    check('D placement', `${where}: "${place.label}" and Settings, on one line at ${place.control}, overlap nothing of ${place.parts} header parts (nearest: ${place.nearest ? place.nearest[1] + ' px, ' + JSON.stringify(place.nearest[0]) : 'none'}); header padding-top ${place.innerPaddingTop}`,
+      place.label === 'Appearance: System' && place.buttons === BUTTONS && place.oneLine && place.overlaps.length === 0 && place.parts > 0, place)
     check('D placement', `${where}: inside the header and the window; no sideways scrolling added (page ${place.scrollWidth} px wide in a ${place.clientWidth} px window)`, place.insideHeader && place.insideWindow && sideways, place)
+    check('D placement', `${where}: an item of the header's row: the control's place is ${place.mountPosition}, the header ${place.innerPosition} with padding-top ${place.innerPaddingTop}`,
+      place.mountPosition === 'static' && place.innerPosition === 'static' && place.innerPaddingTop === '0px', place)
     await page.click(BUTTON)
     const menu = await page.evaluate(MENU)
     check('D placement', `${where}: the open menu ${menu && menu.box} is inside the window`, menu !== null && menu.box[0] >= 0 && menu.box[1] >= 0 && menu.box[2] <= menu.window[0] && menu.box[3] <= menu.window[1], menu)
@@ -388,8 +401,10 @@ try {
       return { ...${STATE}, mountChildren: mount.childNodes.length, mountDisplay: getComputedStyle(mount).display, forms: document.forms.length, links: document.links.length,
         innerPaddingTop: getComputedStyle(inner).paddingTop, headerHeight: Math.round(document.querySelector('header').getBoundingClientRect().height) } })()`)
     const onlyTheBlockedFile = errors.every((e) => /Failed to load resource|ERR_FAILED/.test(e))
-    check('E a script missing', `${name}: app.js blocked: the page is dark from the init script, has no control (empty hidden mount), ${bare.forms} forms and ${bare.links} links; the only error is the blocked file; header padding-top ${bare.innerPaddingTop}`,
-      bare.theme === 'dark' && bare.background === PAGE_COLOUR.dark && bare.label === null && bare.mountChildren === 0 && bare.mountDisplay === 'none' && onlyTheBlockedFile && run.csp.length === 0, { ...bare, errors })
+    // Ruling F23 item 2: with JavaScript on, the empty place keeps the box of the controls also when app.js never
+    // arrives (an empty box, accepted by F23); checks/header.mjs (group A) measures that it overlaps nothing.
+    check('E a script missing', `${name}: app.js blocked: the page is dark from the init script, has no control (the empty place keeps its box: ${bare.mountDisplay}), ${bare.forms} forms and ${bare.links} links; the only error is the blocked file; header padding-top ${bare.innerPaddingTop}`,
+      bare.theme === 'dark' && bare.background === PAGE_COLOUR.dark && bare.label === null && bare.mountChildren === 0 && bare.mountDisplay === 'block' && onlyTheBlockedFile && run.csp.length === 0, { ...bare, errors })
     await page.screenshot({ path: path.join(outDir, `E_${name}__app_js_blocked.jpg`), type: 'jpeg', quality: 60, clip: { x: 0, y: 0, width: 1440, height: 300 } })
     await context.close()
     const second = await open({ colorScheme: 'light', stored: 'dark' })

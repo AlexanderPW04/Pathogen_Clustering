@@ -1178,6 +1178,138 @@ Known limits and things found (each has a place in a later step; F22):
   light-mode contrast fixes, the restyled pages and the shared chart
   component.
 
+### Frontend overhaul, second build step: one shared header, a Settings dialog, IBM Plex and the light-mode contrast fixes (December 9, 2026)
+
+A later change on this branch, built on December 8 and 9, 2026 after the first
+build step above; not committed, not pushed, not deployed. Presentation files
+only: no Python outside `tests/` and the check tools in `frontend/checks/`,
+and no route, form, field, calculation, threshold, sign-in rule, database
+file, Python package or deployment file was changed. `app.py` (with the
+Content-Security-Policy text), `Dockerfile`, `requirements.txt`,
+`migrations/`, `static/charts/` and `static/vendor/` are byte-identical to a
+copy of the tree taken before this step. This is the first step that changes
+how light mode looks, on purpose and only in the ways listed here. Rulings:
+`.claude/specs/frontend/RULINGS.md` F23 and F24. Build records:
+`.claude/specs/frontend/build_3/` (`progress.md`, four `verify_*.md` notes,
+`verify_confirm.md`, pictures in `pictures/final/`).
+
+What changed:
+- One header. `templates/_header.html` (new) is the header of the upload,
+  review and results pages (`templates/index.html`), of the saved-study pages
+  (`templates/studies/_layout.html`) and of the sign-in page. Its words,
+  links, progress steps and the sign-out form with its form token are the ones
+  the pages had. New: a link "Skip to content" as the first Tab stop of every
+  page, leading to `main#main`; a page title that names the step or page;
+  `aria-current` on the current step and study link; a size on the mark, so a
+  page whose stylesheet fails does not show a screen-filling mark.
+- The header controls. The empty element that `static/app/app.js` draws into
+  now stands in the header's own row, where the controls are seen, so the Tab
+  order is the order seen. With JavaScript on, that place has the size of the
+  drawn controls from the first paint (244 by 35 px), so nothing in the header
+  moves when they arrive. With JavaScript off and in print it has no box. The
+  script tag of `templates/_app_scripts.html` is `async`, so a slow `app.js`
+  no longer holds back the charts. While a form is being sent, the header
+  controls are no longer marked busy.
+- A Settings dialog, opened by a "Settings" button beside "Appearance: ...".
+  Its Appearance group works and shares the one stored choice with the header
+  menu ("Saved in this browser."). Its twelve other rows are labelled
+  "Planned", are shown disabled and do nothing: no request, nothing written to
+  browser storage, no timer, no message, no Save button (tested with spies in
+  the frontend's tests and with a request log in Chrome). The dialog takes the
+  focus, keeps it while open, closes with Escape and returns the focus to its
+  button; its list is a Tab stop named "All settings", so the keyboard can
+  scroll it; on a narrow window it fills the window. The sign-in page has
+  neither `app.js` nor the controls and still has exactly one script.
+- Type. The site uses IBM Plex Sans (regular and semibold) and IBM Plex Mono
+  from six font files of its own in `static/app/assets/` (107 kB together;
+  SIL Open Font License texts in `static/app/licenses/`). Nothing is loaded
+  from another host. Until the files arrive, text is drawn in the visitor's
+  own Arial at Plex's width (a fallback face with no file), so no header
+  changes its height when the fonts arrive. Sizes, line heights, corner radii
+  and shadows are named variables in `frontend/src/styles/tokens.css`, and the
+  page rules use them; sizes stay in rem. Prose keeps the line length it had
+  (`--measure` is 63ch in Plex, 605 px; it was 70ch in the system font,
+  604 px).
+- Light-mode contrast. The edges of fields and secondary buttons, the warning
+  border, the neutral border, the row hover, the arrow color and the three
+  score bands have new light values; keyboard focus is a 2 px outline in one
+  color on every control. The list of known light-mode contrast failures in
+  `frontend/src/styles/contrast.ts` is empty: every listed pair passes in
+  light and in dark. Dark: the tinted blocks inside a card now differ from the
+  card as much as in light (1.10:1).
+- Frontend packages added, for development only (the build copies their font
+  files; exact versions in `frontend/package.json`; Python packages
+  unchanged): `@fontsource/ibm-plex-sans` 5.3.1 and `@fontsource/ibm-plex-mono`
+  5.3.2. The dialog comes from the `radix-ui` package already there.
+  `npm audit` reported 0 vulnerabilities on December 9, 2026. Built sizes:
+  `app.css` 82.3 kB, `app.js` 359 kB, `theme-init.js` 806 bytes.
+- Tests: new `tests/test_frontend_header.py`, `tests/test_frontend_settings.py`
+  and `tests/test_frontend_type.py`. The frontend's own tests are now 90
+  (`cd frontend && npx tsc --noEmit && npx vitest run`; the Python command
+  does not run them).
+- Existing tests changed, meaning kept: the three word ceilings of the upload
+  page in `tests/test_usability_pass.py` are 3 higher, for the words "Skip to
+  content"; pins in `tests/test_results_layout.py` follow the header file, the
+  `id` on `main`, the size variables (still rem) and the line-length value;
+  the recorded light values in `tests/test_frontend_tokens.py` changed on
+  purpose to the new ones; `tests/test_frontend_appearance.py` and
+  `tests/test_frontend_build_fresh.py` follow the new files.
+- Check tools in `frontend/checks/`: new `header.mjs`, `page_facts.mjs`,
+  `settings_dialog.mjs`, `focus_seen.mjs`, `type_everywhere.mjs`,
+  `chart_focus.mjs` and `opened_disclosures.mjs`.
+
+Verified locally (observed on one Windows computer with Chrome 158, by three
+builders, four independent checkers, a repair pass, a follow-up builder and two
+independent confirmations; the coordinator compared every file by hash with
+the tree before the step, read the changes, tried the header, both themes, the
+menu and the dialog in the application's local preview, and ran the whole
+suite):
+- Every visible sentence, form, field, form token, link, heading and table of
+  every rendered page equals the page before the step, apart from the skip
+  link, the titles, the `id` on `main` and the header's own markup.
+- When the header controls arrive late (`app.js` held back): no header part
+  moves and no header changes its height, on 26 pages at six widths in light
+  and dark (312 page views).
+- When the fonts arrive late: no header changes its height (174 page views).
+- Planned rows: every part of the twelve rows clicked, double-clicked and
+  pressed with Space and Enter: 0 requests, storage, cookies, address and
+  timers unchanged.
+- Contrast sweep over the rendered pages at 1440 and 360 px: 0 failures in
+  light and in dark. First paint: 264 checks, 0 failed. 0
+  Content-Security-Policy violations; the policy text is unchanged.
+- A clean `npm ci --ignore-scripts && npm run build` gives `static/app/` byte
+  for byte. The new tests fail when they should (14 of 14 mutations caught by
+  the second confirmation).
+- The whole suite after this change, with the real MAFFT (December 9, 2026):
+  "Ran 1701 tests in 3275.241s", "OK (skipped=1)".
+
+Not checked:
+- Any browser other than Chrome 158; a screen reader (also on the dialog's
+  "All settings" region); touch input; a phone; a real print dialog.
+- The fallback face on a system without Arial.
+- The system status page in the check tools (it is added in the next step).
+- A build on Linux, the Docker image and the hosted site with this change.
+
+Known limits and things found (ruling F24 accepts the first four):
+- On the publication review page at 360 px the page's own scroll ends 22 px
+  lower than before the step when the fonts arrive after the scroll was aimed;
+  the outcome stays in view.
+- Late fonts can still move a paragraph below the header by a line, and a part
+  inside a header whose height stays.
+- Saved-study headers are 21 px higher at 900 px than before the step (brand,
+  links and controls wrap there).
+- If `app.js` never arrives although JavaScript is on, an empty space the size
+  of the two buttons stays in the header.
+- Flask on this computer serves the font files as `application/octet-stream`;
+  Chrome accepts them. A font content type would need one line of Python,
+  which this frontend-only work may not add; it is on the list of backend
+  items for the final report.
+- For later steps: focus outlines cut inside boxes that scroll sideways and the
+  component sizes of the design (page step); chart text and the white chart
+  areas in dark (chart step); print in a 360 px window (finishing step).
+- Not built yet: the restyled pages, the image-figure dialog, the restyled
+  study and legacy pages, and the shared chart component.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

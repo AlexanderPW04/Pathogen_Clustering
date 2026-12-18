@@ -1,6 +1,8 @@
 // The header island, drawn into an empty mount in a jsdom page. jsdom has no layout and no real focus ring, so
 // where the menu appears, how it looks, the Tab order and the colours are checked in Chrome
 // (checks/appearance_control.mjs). Here: what is drawn, what a choice does, and what must never be there.
+// These tests are about the Appearance control, the island's first button; the Settings button beside it and
+// its dialog are tested in SettingsDialog.test.tsx.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +17,7 @@ const html = document.documentElement
 let mount: HTMLElement
 let root: Root
 
-const button = () => mount.querySelector('button') as HTMLButtonElement
+const button = () => mount.querySelector('button') as HTMLButtonElement  // the first one: the Appearance control
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
 const item = (label: string) => items().find((element) => element.textContent === label) as HTMLElement
@@ -49,7 +51,8 @@ afterEach(async () => {
 
 describe('the header island', () => {
   it('draws one button that names the current choice, and follows a change made elsewhere', async () => {
-    expect(mount.querySelectorAll('button')).toHaveLength(1)
+    // Two buttons in the island: this control, then Settings.
+    expect([...mount.querySelectorAll('button')].map((element) => element.textContent)).toEqual(['Appearance: System', 'Settings'])
     expect(button().textContent).toBe('Appearance: System')
     expect(button().getAttribute('aria-haspopup')).toBe('menu')
     expect(button().getAttribute('aria-expanded')).toBe('false')

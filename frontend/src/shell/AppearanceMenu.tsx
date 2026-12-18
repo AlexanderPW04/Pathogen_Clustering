@@ -8,7 +8,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
 
-const LABELS: Record<Preference, string> = { light: 'Light', dark: 'Dark', system: 'System' }  // in menu order
+/** The three choices and their words, in the order shown. The Settings dialog shows the same list. */
+export const APPEARANCE_LABELS: Record<Preference, string> = { light: 'Light', dark: 'Dark', system: 'System' }
 
 export function AppearanceMenu() {
   const preference = usePreference()
@@ -18,11 +19,13 @@ export function AppearanceMenu() {
     // screen reader); a click outside closes the menu.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button>Appearance: {LABELS[preference]}</Button>
+        {/* One width for all three words, so a choice does not change the button's size (shell.css keeps the
+            same room for it before it is drawn). */}
+        <Button size="header" className="tw:w-[10rem]">Appearance: {APPEARANCE_LABELS[preference]}</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-describedby={noteId}>
         <DropdownMenuRadioGroup value={preference} onValueChange={(value) => setPreference(parsePreference(value))}>
-          {Object.entries(LABELS).map(([value, label]) => (
+          {Object.entries(APPEARANCE_LABELS).map(([value, label]) => (
             <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

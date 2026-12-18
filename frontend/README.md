@@ -2,7 +2,8 @@
 
 The website is still the Flask application with its Jinja templates. This folder holds the source of the files
 the templates link from `static/app/` (one stylesheet, `app.css`; the small script `theme-init.js`; and one
-application script, `app.js`, which draws the Appearance control in the header). Node is needed only to *build* them; the server never runs Node, and the Docker image never copies this folder (it copies
+application script, `app.js`, which draws the Appearance control and the Settings button with its dialog in the
+header). Node is needed only to *build* them; the server never runs Node, and the Docker image never copies this folder (it copies
 `static/`, where the built files are).
 
 Status (increment 1a of `.claude/specs/frontend/DESIGN.md` section 8): the rules that used to be the `<style>` block
@@ -31,6 +32,41 @@ button in its header, "Appearance: System" (or Light, or Dark), with a menu of t
 part of a page drawn by React; see "The header control and how an island is built" below. In light, a page differs
 from before only by the control and by the room its header makes for it (listed in that section); with JavaScript
 off and on paper nothing differs.
+
+Increment 2: one shared header, `templates/_header.html`, included by `index.html` and `studies/_layout.html`. It
+starts every page with the link "Skip to content", which leads to `<main id="main">`; it holds the brand, the
+progress steps or the study links with the sign-out form (all as before, word for word), and the empty place of
+the Appearance control, which is now an item of the header's own row (no corner, no reserved row). The sign-in
+page gets the same header without that place. Page titles name the step or page, the study link of the page being
+shown carries `aria-current="page"`, the brand mark has its own `width` and `height`, `app.js` is loaded with
+`async`, and the page's "busy" script leaves the control's button alone. See "The shared header" below.
+
+Increment 3: the Settings button and its dialog. Beside the Appearance control the header now has a second
+button, "Settings". It opens a dialog with one group that works (Appearance: the same three choices, through the
+same store, so a choice made in either place shows in the other at once) and four groups of planned settings,
+each row marked "Planned": text only, with nothing to click, type into or save. The server pages hold no word of
+the dialog; the header's empty element only says whether saved studies are switched on
+(`data-studies-enabled="yes"` or `"no"`). In light with the dialog closed a page differs from increment 2 only by
+the Settings button and the room the header makes for it; with JavaScript off and on paper nothing differs. See
+"The Settings dialog" below.
+
+Increment 4: type and shape. The pages are set in IBM Plex Sans (identifiers and code in IBM Plex Mono), served
+as files of the application from `static/app/assets/`. Sizes, line heights, corners and shadows come from a
+short scale of tokens. The light colours that were too faint are fixed: the edges of fields and of the neutral
+and warning marks, the focus indicator (now an outline, the same on every element), the row under the pointer,
+the arrow between an original and a proposed value, the score bands, and buttons that cannot be pressed. So
+light mode looks different on purpose from this increment on (`LIGHT_VALUES` in `tests/test_frontend_tokens.py`
+records the new set), and the contrast gate excuses no pair any more (`KNOWN_LIGHT_FAILURES` is empty). No
+template, word, form or number changed. See "Type and shape" below.
+
+Follow-up of ruling F23 (after build step 2): with JavaScript on, the place of the header controls has their box
+from the first paint, so nothing in the header moves when `app.js` draws them (with JavaScript off and in print
+it has no box, as before); the Appearance button has one width for its three words; the brand of the saved-study
+headers gives way so that brand, links and controls share one row where they fit; the two header buttons, the
+dialog's close button and the segments have the secondary controls' edge (`--control-border`) and the header
+buttons the height of "Sign out ..."; the part of the Settings dialog that scrolls is a Tab stop named "All
+settings"; `--measure` is `63ch` (the old line length); and a fallback face ("IBM Plex Sans Fallback", Arial at
+Plex's width) keeps headers from changing height when the font files arrive late. No template changed.
 
 ## Build
 
@@ -63,8 +99,8 @@ Supported browsers, for the pages: those with CSS cascade layers (`@layer`): Chr
 15.4 or later. An older browser ignores the layered rules and shows the pages unstyled.
 
 The Appearance control needs more: Tailwind 4's own floor (Chrome/Edge 111, Safari 16.4, Firefox 128). That floor
-also covers the two other things the control uses, the `:has()` selector in `shell.css` and the JavaScript that
-Vite writes for `app.js`. The utility classes of the control are written flat (its hover styles inside
+also covers the JavaScript that Vite writes for `app.js`. (`shell.css` no longer uses the `:has()` selector since
+increment 2; the skip link and the header's row use nothing newer than `clip-path` and flexbox.) The utility classes of the control are written flat (its hover styles inside
 `@media (hover: hover)`, its `data-[...]` variants as attribute selectors), so CSS nesting is not needed today;
 with the optimizer off a later utility could be written nested, which would need Chrome 120, Safari 17.2,
 Firefox 117. A browser between the two floors shows the pages as before, follows the system's setting through
@@ -80,11 +116,15 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
   always: rebuild and keep `static/app/` with the change. The source hash covers the files of `frontend/` and the
   `tw:` classes found in `templates/` (so removing a class from a template also asks for a rebuild); other
   template edits need no rebuild.
+- Since increment 4 the build output includes six font files under `static/app/assets/` (byte for byte the files
+  of the two Fontsource packages; a hash of the content is part of each name) and the fonts' licence texts under
+  `static/app/licenses/` (copied from `public/licenses/`). `build-manifest.txt` lists them all.
 - Tests that pin CSS text read the source (`tokens.css`, `components.css`, `app.css`) through
-  `stylesheet_source()` in `tests/test_frontend_build_fresh.py`, never the built file. `shell.css` (the header
-  control) is not part of that text; the same test file ties it to the built stylesheet on its own.
-- If `static/app/` is missing or does not load, the pages show unstyled (for example the header's brand mark,
-  which has no width or height of its own, fills the screen). Commit `static/app/` with `frontend/`.
+  `stylesheet_source()` in `tests/test_frontend_build_fresh.py`, never the built file. `shell.css` (the shared
+  header and its control) is not part of that text; the same test file ties it to the built stylesheet on its own.
+- If `static/app/` is missing or does not load, the pages show unstyled. (Since increment 2 the header's brand
+  mark carries its own `width="36" height="36"`, so it no longer fills the screen then; the skip link shows as an
+  ordinary first link.) Commit `static/app/` with `frontend/`.
 
 ## Files
 
@@ -96,24 +136,34 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
 | `vite.config.ts` | the main build: entry `src/main.ts`, output `../static/app/`, fixed names `app.js` and `app.css`, later chunks and fonts with a hash in their names, URLs under `/static/app/`; the React plugin for the `.tsx` files; and the settings of the unit tests (`test:`: jsdom, files `src/**/*.test.ts` and `.test.tsx`; `server.fs.allow`: besides this folder the tests may read `../static/app`, because one of them reads the built `theme-init.js`) |
 | `vite.init.config.ts` | the second build: `src/theme-init.ts` as ONE classic script `static/app/theme-init.js` (format IIFE, target es2017, fixed name, no import), written into `static/app/` without emptying it |
 | `build/source-hash.mjs` | runs after the build and writes `static/app/build-manifest.txt`: one hash of the source (with the `tw:` classes of `templates/`), one per built file (line endings CRLF and LF count the same) |
-| `src/main.ts` | entry of `app.js`: brings in the stylesheet, and draws the header control into its mount element when the page has one |
+| `src/main.ts` | entry of `app.js`: brings in the stylesheet, and draws the header controls into their mount element when the page has one. It looks for that element only once the page has been read, because `app.js` is loaded with `async` and can run earlier. It reads the one thing the server tells it, the element's `data-studies-enabled` (only the word `yes` means that saved studies are on) |
+| `src/lib/ready.ts` | `whenPageIsRead`: runs a task at once when the page has been read, otherwise at the browser's `DOMContentLoaded` |
+| `src/main.test.ts` | unit tests of that timing: `app.js` starting while the page is still being read (the place of the control does not exist yet), after it, and on a page without the place; and of what the element says about saved studies (`yes`, `no`, nothing, any other word) |
 | `src/styles/app.css` | entry of `app.css`: the order of the layers (Tailwind theme, tokens, page rules, Tailwind utilities), the `tw:` prefix, the folders Tailwind may scan, the utility colour names mapped onto the site's tokens (`@theme inline`; Tailwind's own palette is switched off), what a `tw:dark:` utility would mean (the `data-theme` attribute, screens only), and at the end the one rule kept outside every layer (`.upload-fields [hidden]`, so the no-JavaScript rule of `_upload.html` still wins) |
-| `src/styles/tokens.css` | design tokens (CSS variables): the light set (`:root`: the values the pages always had, then the tokens added since, each with the value its rules had before) and the dark set (`@media screen { :root[data-theme="dark"] { ... } }`); `--surface-raised` (increment 1d) is the fill of the menu. The only file that gives a token a value |
-| `src/styles/shell.css` | the few rules of the header control that are not utility classes: where the mount sits, the room a header makes for it, the menu's shadow, the focus outline |
-| `src/styles/components.css` | the page rules of the former `_styles.html`, same order (media blocks depend on the order); near the end, before the print rules, the four rules that apply in dark only |
+| `src/styles/fonts.css` | the six `@font-face` rules: IBM Plex Sans 400 and 600 and IBM Plex Mono 400, each as a latin and a latin-ext file, with `font-display: swap` and the package's own `unicode-range`. The files come from the two Fontsource packages; the build copies them to `static/app/assets/` |
+| `src/styles/tokens.css` | design tokens (CSS variables): the light set (`:root`; since increment 4 with the design's values for edges, focus, hover, score bands, corners and shadows, and with the type scale: `--font-sans`, `--font-mono`, `--text-*`, `--line-*`) and the dark set (`@media screen { :root[data-theme="dark"] { ... } }`); `--surface-raised` (increment 1d) is the fill of the menu and of the Settings dialog; `--overlay-scrim` (increment 3) is the dimmed layer behind the dialog. The only file that gives a token a value |
+| `src/styles/shell.css` | the rules of the shared header that are not page rules or utility classes: the skip link, the row that holds the control on the upload and review headers (`.header-top`), the control's place (with JavaScript on, the empty place keeps the box of the drawn controls; with JavaScript off and on paper it has no box), the underline of the current study link, the menu's shadow, the Settings dialog (dimmed layer, box, title row, the lines between groups, the full-window sheet at 640 px and below, the stacked segments at 420 px and below); of focus only two things since increment 4: no outline on `<main>`, and the outline of a menu row drawn inside the row |
+| `src/styles/components.css` | the page rules of the former `_styles.html`, same order (media blocks depend on the order). Since increment 4 every size, weight, line height, corner and shadow in it comes from a token (three sizes do not: the body's 16 px, as before, `code` at 0.88em of its surroundings, and a subscript, which keeps the browser's own "smaller"), and one rule draws the focus outline of every element (a second shows it on a date field while its calendar button has the focus). Near the end, before the print rules, the rules that apply in dark only |
 | `src/appearance/core.ts` | the appearance rules, written once: the storage key, how a saved word is read, how light or dark is decided, what is set on `<html>`, and `initTheme` |
 | `src/theme-init.ts` | entry of `theme-init.js`: calls `initTheme(window)` and nothing else |
 | `src/appearance/core.test.ts` | unit tests of those rules, each run twice: against the source and against the built `static/app/theme-init.js` |
-| `src/styles/contrast.ts`, `contrast.test.ts` | the contrast gate: the colour pairs the design relies on, computed from `tokens.css` (text 4.5:1; control borders, focus ring and score bands 3:1) |
+| `src/styles/contrast.ts`, `contrast.test.ts` | the contrast gate: the colour pairs the design relies on, computed from `tokens.css` (text 4.5:1; control edges, the focus outline on every surface and the score bands 3:1; neighbouring score bands differ by at least 1.2:1). Since increment 4 no pair is excused in light |
 | `src/appearance/store.ts` | what the control calls: `setPreference` (apply and save a choice), `usePreference` (the current choice, for React), `savePreference` (the one place that writes to storage; the one place that reads it is `readPreference` of `core.ts`), and the fallback that runs `initTheme` when `theme-init.js` did not |
-| `src/appearance/store.test.ts` | unit tests of the store: only the one key is written, blocked storage is survived, no listener, request or timer is added; and when `theme-init.js` did not run, the page still follows the system and other tabs |
+| `src/appearance/store.test.ts` | unit tests of the store: only the one key is written, blocked storage is survived, no listener, request or timer is added and no element or image is made (`fetch`, `XMLHttpRequest`, timers, `document.createElement`, `createElementNS` and `Image` are watched); and when `theme-init.js` did not run, the page still follows the system and other tabs. A unit test can only watch the ways of making a request that it names. The real proof that a choice makes no request is the request log of `checks/appearance_control.mjs` (every request Chrome makes is recorded, and none may follow a choice): run that check whenever `store.ts` or the control changes |
 | `src/lib/cn.ts` | joins class names; of two utilities for the same property the later one wins (the shadcn helper; see "Packages" for why it is kept) |
 | `src/components/ui/button.tsx` | the button of React-drawn controls: always `type="button"`, and every property the page's own `button` rule sets is set again by a utility |
 | `src/components/ui/dropdown-menu.tsx` | Radix's dropdown menu (keyboard, focus, Escape, placement) with the site's classes |
-| `src/shell/AppearanceMenu.tsx` | the control: the button "Appearance: ..." and its menu of three choices with the sentence "Saved in this browser." |
-| `src/shell/ShellControls.tsx` | what is drawn into the header's mount element (today the Appearance control alone) |
-| `src/shell/ShellControls.test.tsx` | unit tests of the drawn control in a jsdom page: one button, its name, the menu, a choice by click and by keyboard, no form, no request |
+| `src/components/ui/dialog.tsx` | Radix's dialog (focus moves in and stays in, Escape, the close button, focus back to the button that opened it, the page behind cannot be scrolled or clicked) with the site's classes: a dimmed layer and a box with a title row that stays in view. The close button is an icon with the name "Close". No portal: see "The Settings dialog" |
+| `src/components/ui/radio-group.tsx` | Radix's radio group drawn as a row of 40 px segments (arrow keys choose, Tab reaches the group once); the chosen segment has the accent fill |
+| `src/shell/AppearanceMenu.tsx` | the control: the button "Appearance: ..." and its menu of three choices with the sentence "Saved in this browser."; `APPEARANCE_LABELS`, the three words, which the dialog uses too |
+| `src/shell/SettingsDialog.tsx` | the button "Settings" and its dialog: the Appearance group (the same store as the menu) and the planned groups |
+| `src/shell/PlannedRow.tsx` | one planned setting: its name, the word "Planned", its purpose. Text only: no control, no handler, no state, nothing the keyboard stops on |
+| `src/shell/planned.ts` | the list of planned settings, word for word from `.claude/specs/frontend/DESIGN.md` section 3.4: four groups, twelve rows, and the one sentence shown only where saved studies are on |
+| `src/shell/ShellControls.tsx` | what is drawn into the header's mount element: one row that wraps, with the Appearance control and the Settings button |
+| `src/shell/ShellControls.test.tsx` | unit tests of the Appearance control in a jsdom page: its button and name, the menu, a choice by click and by keyboard, no form, no request |
+| `src/shell/SettingsDialog.test.tsx` | unit tests of the dialog in a jsdom page: two buttons in the header; opening, the focus, Tab staying inside, Escape and the close button; one choice shared with the menu both ways; and the planned settings: the design's words, and every element of every planned group clicked and keyed while `fetch`, `XMLHttpRequest`, `sendBeacon`, storage, timers, `Notification`, `document.createElement` and `Image` are watched (nothing may be called and the page must not change), no handler, nothing focusable, no control, no Save button; and from before the controls are drawn until the dialog has stood open, no timer set for later, no request, no notification and nothing stored. As with the store, the real proof is Chrome's request log in `checks/settings_dialog.mjs` |
 | `public/favicon.svg` | the brand mark the header draws, copied as is to `static/app/favicon.svg` |
+| `public/licenses/` | the licence texts of the two fonts (SIL Open Font License 1.1), copied from the packages; the build copies them to `static/app/licenses/`, so the licence travels with the font files the site hands out |
 | `checks/` | test tools, never shipped (below) |
 
 Tailwind's reset (Preflight) is left out on purpose: it would change markup that has not been restyled. New
@@ -126,7 +176,8 @@ describe classes in words.
 Nothing from npm is fetched by a page; a visitor's browser only gets what the build wrote into `static/app/`.
 The packages under `devDependencies` are tools (build, type check, tests). Those under `dependencies` are the
 ones whose code is built into `app.js` (increment 1d). `npm audit` after adding them: 0 vulnerabilities
-(2026-12-08, 177 packages).
+(2026-12-08, 177 packages). After adding the two font packages of increment 4: 0 vulnerabilities
+(2026-12-09, 179 packages).
 
 Tools (`devDependencies`):
 
@@ -148,6 +199,11 @@ Tools (`devDependencies`):
   Without it the build stops at the first `<Button>`.
 - **@types/react 19.3.3**, **@types/react-dom 19.3.0** — the type descriptions of React for the type check.
   They hold no code that runs.
+- **@fontsource/ibm-plex-sans 5.3.1**, **@fontsource/ibm-plex-mono 5.3.2** — the font files of IBM Plex Sans and
+  IBM Plex Mono as `.woff2` (SIL Open Font License 1.1).
+  No code of theirs runs and none of their stylesheets is used: `src/styles/fonts.css` names six of their files
+  and the build copies those into `static/app/assets/`. They are here so that the fonts are files of this
+  application and no page asks another host for a font.
 
 Built into `app.js` (`dependencies`):
 
@@ -155,7 +211,8 @@ Built into `app.js` (`dependencies`):
   Used for the header control only; the pages themselves stay server-written HTML.
 - **react-dom 19.3.1** — puts what React draws into the page (`createRoot` in `src/main.ts`).
   It is the largest part of `app.js`.
-- **radix-ui 1.8.3** — ready-made accessible behaviour without any styling; here its dropdown menu.
+- **radix-ui 1.8.3** — ready-made accessible behaviour without any styling; here its dropdown menu, and since
+  increment 3 its dialog and its radio group (the same package: nothing was added to `package.json`).
   It handles the arrow keys, Escape, where the focus goes, and keeping the menu inside the window.
 - **class-variance-authority 0.7.1** — names the looks of a component (`button.tsx`: variant, size) as class lists.
   It only joins strings.
@@ -163,19 +220,21 @@ Built into `app.js` (`dependencies`):
   Used by `src/lib/cn.ts`.
 - **tailwind-merge 3.7.3** — when two utilities set the same property, keeps the later one.
   So a caller of `Button` can override one of its classes without both ending up in the markup.
-- **lucide-react 1.88.0** — icons as React components; one is used, the check mark of the chosen row.
+- **lucide-react 1.88.0** — icons as React components; two are used, the check mark of the chosen row and the
+  cross of the dialog's close button.
   Only the icons that are imported are built in.
 
-Three of these do little work yet. No caller passes a `className`, `variant` or `size` to `Button` or to the menu
-parts so far, so `tailwind-merge`, `clsx` and `class-variance-authority` only pass one fixed class list through.
-They are kept on purpose as the shadcn pattern (ruling F21 lists them for increment 1d), so that the next islands
-(settings dialog, chart menu) add a look or override a class without new plumbing. The cost, as the checker of
+Three of these do little work. Until increment 3 no caller passed a `className`, `variant` or `size` to `Button`
+or to the menu parts; now one does: the dialog's close button passes a narrower padding, and `tailwind-merge`
+drops the button's own padding class for it (the radio group passes a margin the same way). `variant` and `size`
+still have one value each. They are kept on purpose as the shadcn pattern (ruling F21 lists them for increment
+1d), so that the next islands (chart menu) add a look or override a class without new plumbing. The cost, as the checker of
 this step measured it in a scratch build (`.claude/specs/frontend/build_2/verify_boundary_tests.md`, SF7): about
 32 kB of `app.js` for the three (about 10 kB gzipped), and 3 kB more for `lucide-react`'s one icon. If the later
 islands turn out not to need them, drop them then.
 
 The testing-library packages were not added: the tests of the control need nothing beyond React's own `act`.
-TanStack Table and the IBM Plex fonts are added by the increments that first use them.
+TanStack Table is added by the increment that first uses it.
 
 ## How the theme is chosen
 
@@ -233,14 +292,19 @@ change how light looks, and the test fails both when a new pair fails and when a
 An "island" is a small part of a server-written page that React draws. The Appearance control is the first one,
 and later ones follow the same few rules.
 
-1. **The server writes one empty element.** `templates/index.html` and `templates/studies/_layout.html` end their
-   `.header-inner` with `<div class="shell-mount no-print" data-island="shell-controls"></div>`, and include
-   `templates/_app_scripts.html` in `<head>`: one tag, `<script nonce type="module" src="/static/app/app.js">`. A
-   module runs after the page has been read, so it never delays the first paint, and it carries the page's nonce,
-   so the Content-Security-Policy is unchanged. The sign-in page empties both blocks (`login.html`): it has no
-   application script and no control, and only follows the choice made elsewhere.
-2. **`src/main.ts` looks for the element and draws into it**, and does nothing when the page has none. Without
-   JavaScript, or when `app.js` does not arrive, the element stays empty and hidden, and the page works as before.
+1. **The server writes one empty element.** The shared header (`templates/_header.html`) writes
+   `<div class="shell-mount no-print" data-island="shell-controls" data-studies-enabled="yes"></div>` (or
+   `"no"`) once, where the controls are seen, and
+   `index.html` and `studies/_layout.html` include `templates/_app_scripts.html` in `<head>`: one tag,
+   `<script nonce type="module" async src="/static/app/app.js">`. It never delays the first paint, and with
+   `async` it delays nothing else either: the browser fetches it while it reads the page and runs it when it has
+   arrived. It carries the page's nonce, so the Content-Security-Policy is unchanged. The sign-in page
+   (`login.html`) empties the script block and sets `header_kind` to `sign_in`, so it has no application script
+   and no place for the control, and only follows the choice made elsewhere.
+2. **`src/main.ts` looks for the element and draws into it**, and does nothing when the page has none. Because of
+   `async` the script can run before the browser has read the header, so it looks only once the page has been
+   read (`src/lib/ready.ts`). Without JavaScript, or when `app.js` does not arrive, the element stays empty and
+   has no box, and the page works as before.
 3. **An island never submits or navigates.** Every button is `type="button"` (`components/ui/button.tsx` sets it
    last, so a caller cannot change it), no island contains a form, and nothing in it makes a request.
 4. **Colours come from the tokens**, through utility classes such as the one for the surface fill, which
@@ -250,8 +314,18 @@ and later ones follow the same few rules.
    attribute. `theme-init.js` alone listens to the system setting and to other tabs; the island adds no listener.
    (Only if `theme-init.js` did not run does `app.js` run the same `initTheme` itself, once, late.)
 6. **Tests**: vitest for what is drawn and what a choice does (`*.test.tsx` in a jsdom page), Python for the
-   page markup (`tests/test_frontend_appearance.py`), and Chrome for everything a person sees
-   (`checks/appearance_control.mjs`).
+   page markup (`tests/test_frontend_appearance.py`, `tests/test_frontend_header.py`,
+   `tests/test_frontend_settings.py`), and Chrome for everything a person sees (`checks/appearance_control.mjs`,
+   `checks/header.mjs`, `checks/settings_dialog.mjs`).
+7. **A button of an island stays usable while a form is being sent.** The page's "busy" script
+   (`templates/index.html`) dims every button and marks it `aria-disabled` while a submission is on its way; it
+   skips buttons inside `.shell-mount`. The Settings dialog is drawn inside that element for this reason (and for
+   print), so its buttons are skipped too (`checks/settings_dialog.mjs`, group F). A later island that draws
+   buttons outside that element (a menu or dialog placed at the end of `<body>`) is not skipped by that line and
+   must be looked at when it is built.
+8. **What the server must tell an island goes into one `data-` attribute of its element**, written by the
+   template from a variable the page already has, as escaped text with a fixed set of values. The header's
+   element has one: `data-studies-enabled`. No inline script, no JSON in the page, no request.
 
 What the control does when a choice is made (`src/appearance/store.ts`, `setPreference`): it sets `data-theme` and
 `data-theme-preference` on `<html>`, which changes the colours at once, and writes the chosen word (`light`,
@@ -260,57 +334,457 @@ the server, no cookie, no reload, no change to a form or to the address. The cho
 for this site's address; clearing the site's data forgets it. If the browser blocks storage, the choice still
 applies to the open page and is forgotten on the next one.
 
-Where the control sits (`src/styles/shell.css`). It is pinned to the top right corner of `.header-inner`.
-On the upload, review and publication pages from 900 px wide that corner is free and nothing else moves. On
-headers whose corner is taken (the wide results header with its progress steps, and the saved-study headers with
-their links and the Sign out button), and on every header below 900 px, the header makes one row of room above
-its content (36 px) and the control sits in that row. The room is kept by the stylesheet from the first paint,
-so nothing jumps when the control appears; it needs `data-theme` on `<html>`, so with JavaScript off there is no
-room and no control, and print has neither.
+## The shared header (increment 2)
 
-Ruling F21 asked for the corner on every header from 900 px, with no sibling moved. On the wide results header
-and the saved-study headers that is not possible without overlap. Measured on the pages before increment 1d, from
-the header's top edge down to the first thing in the corner: 24.8 px to the Sign out button on the saved-study
-headers (from 1000 px, or from 1300 px on a saved study's own page), 30.2 px to the link on the "studies are off"
-page, and 32.4 px to the studies link on a results page from about 1540 px. The control is 28 px high and starts
-16 px below that edge. So those headers are 36 px higher at every width with JavaScript on, which is a difference
-from the pages before increment 1d that the ruling did not list; whether to keep the row or place the control
-differently is the coordinator's decision (see `.claude/specs/frontend/build_2/progress.md`, "Repair").
+`templates/_header.html` is the one header. `index.html` and `studies/_layout.html` set `header_kind` and include
+it right after `<body>`; no view passes anything new (it uses `step`, `wide`, `studies_enabled`, `current_user`,
+`csrf_token` and `request`, which the pages already had).
 
-Known behaviour of this placement (measured in Chrome; none of it changes a form or a result):
+| `header_kind` | Pages | What the header holds |
+|---|---|---|
+| `one_off` | upload, review, publication review, results of a one-off analysis | brand, progress steps, the link to the saved studies, the screening sentence |
+| `study` | the results page of a saved study | brand, the links "My saved studies" and "New one-off analysis", Sign out |
+| `studies` | the saved-study pages | brand, the links "New one-off analysis" and "My studies", Sign out |
+| `sign_in` | the sign-in page | as `studies`, without the place of the control (`login.html` sets it) |
 
-- **`app.js` does not load or fails**: the theme is still right (from `theme-init.js`), there is no control, and
-  the headers that make a row show it empty. Reserving the row only once the control is drawn would instead move
-  every page by 36 px a moment after it appears.
-- **`theme-init.js` does not load or fails**: the page is first painted light and without the row; when `app.js`
-  runs it sets the theme (the same `initTheme`, so "System" stays live and other tabs are followed), and the row
-  appears then, so the page moves once. The sign-in page, which has no `app.js`, stays light.
-- **A slow `app.js`** delays the page's "ready" moment and with it the charts, because a module script in
-  `<head>` runs before the deferred chart scripts; the first paint is not delayed. A failing `app.js` delays
+Every sentence, link target, form, field name and CSRF field of the two former headers is kept. What is new:
+
+- **Skip link.** The first element of `<body>` is `<a class="skip-link no-print" href="#main">Skip to content</a>`,
+  and every page's `<main>` has `id="main"` and `tabindex="-1"`. The link is out of sight (a 1 px box, clipped)
+  until the Tab key reaches it; then it shows in the top left corner. Enter moves the focus to `<main>`, and the
+  next Tab goes to the first link or field of the content. It is out of the page's flow, so it moves nothing, and
+  it is not printed. Its three words are counted by the word ceilings of `tests/test_usability_pass.py` (raised by
+  exactly 3).
+- **Titles.** `Review · Integrated Genomic Surveillance`, `Publication review · ...`, `Results · ...`,
+  `System status · ...`, and for a saved study its name first. The upload page keeps the site's name alone: the
+  title is counted as words of the page, and the ceilings of the upload page were raised for the skip link only.
+  The saved-study pages already had titles of their own.
+- **`aria-current="page"`** on the link "My studies" when that page is shown (the progress steps already had
+  `aria-current="step"`). `shell.css` draws that link's underline 2 px thick.
+- **The brand mark** has `width="36" height="36"`, the size the stylesheet gives it, so it keeps that size when
+  the stylesheet does not arrive.
+
+Where the controls sit (`src/styles/shell.css`). The controls are an item of the header's own row. Nothing is
+pinned to a corner, no row is kept above the header, and no rule uses `:has()` or `padding-top` for them.
+
+- On the results page (`.header-inner.wide`) and on the saved-study pages (`.study-bar`) the header already is
+  one row that wraps: brand, then the steps or the links. The place of the controls is the row's last item.
+- On the saved-study pages the brand gives way (ruling F23 item 3; the rule is in `components.css` beside
+  `.study-bar`): `.header-inner.study-bar > .brand { flex: 1 1 16rem; min-width: 0; }`. It may shrink and wrap
+  its sentence, and it takes the free room, so the links and the controls stay together at the right and share
+  the first row with the brand where they fit: at 1440 and 1100 px on my studies, study settings, the specimen
+  and history pages and a saved study's results. No rule of the one-off headers changed for it.
+- On the upload, review and publication pages the header is a column. Its first line, the brand, is wrapped in
+  `<div class="header-top">`, a row of two items: the brand and the place of the controls.
+- When the row is too narrow for the controls, they go to a line of their own, at the right end. They never
+  overlap anything and no page scrolls sideways from 360 px.
+- The place is written where the controls are seen, so the Tab key reaches the header's parts in the order they
+  are seen (`checks/header.mjs`, group C).
+
+**Room from the first paint** (ruling F23 item 2). With JavaScript on, the init script has set `data-theme` on
+`<html>` before the first paint, and the empty place keeps the box the drawn controls will have:
+
+```css
+.shell-mount:empty { display: none; }                      /* JavaScript off: no box, no gap */
+@media screen {
+  :root[data-theme] .shell-mount { flex: none; min-height: 2.2rem; width: 15.25rem; }
+  :root[data-theme] .shell-mount:empty { display: block; }  /* JavaScript on: the box, before app.js arrives */
+}
+```
+
+15.25rem is the two buttons and the gap between them: the Appearance button is 10rem wide whatever its word
+(the longest, "Appearance: System", is 134.03 px of text in IBM Plex Sans and 128.19 px in the fallback face, in
+138 px of room), the Settings button 4.75rem (53.45 px and 51.48 px of text in 54 px), the gap 0.5rem; 2.2rem is
+their height, that of the page's small secondary button. Measured in Chrome 158 with Plex and with the font
+files blocked: the empty place and the drawn controls are the same box (244 x 35.19 px) on all seven kinds of
+header at 1440 and 360 px. Print shows no box (`no-print`). If `app.js` never arrives although JavaScript is on,
+the empty box stays at the end of the row or on a line of its own; it overlaps nothing (accepted by F23).
+`tests/test_frontend_appearance.py` fails when the reservation is taken out, when it would apply without
+`data-theme` or outside a screen block, or when its size is not the buttons' (proved by mutation in a copy).
+
+Header height in px, light, Chrome 158, `checks/header.mjs` group A with `app.js` held back 3 s. Before this
+follow-up: first paint -> with the controls; now: first paint = with the controls (dark gives the same):
+
+| Page | 1440 | 1100 | 900 | 899 | 640 | 360 |
+|---|---|---|---|---|---|---|
+| upload | 170.34 -> 170.34; now 170.34 | 170.34 -> 170.34; now 170.34 | 191.34 -> 212.34; now 212.34 | 191.34 -> 212.34; now 212.34 | 199.16 -> 220.16; now 220.16 | 238.16 -> 274.16; now 281.34 |
+| review | 170.34 -> 170.34; now 170.34 | 170.34 -> 170.34; now 170.34 | 170.34 -> 191.34; now 191.34 | 170.34 -> 191.34; now 191.34 | 181.16 -> 202.16; now 202.16 | 220.16 -> 256.16; now 263.34 |
+| publication review | as review | as review | as review | as review | as review | as review |
+| results | 96.59 -> 96.59; now 96.59 | 125.59 -> 132.59; now 139.78 | 113.16 -> 149.16; now 156.34 | 113.16 -> 149.16; now 156.34 | 88.17 -> 124.17; now 131.36 | 117.17 -> 153.17; now 160.36 |
+| a saved study's results | 75.59 -> 96.59; now 96.59 | 96.59 -> 132.59; now 117.59 | 117.59 -> 153.59; now 160.78 | 117.59 -> 153.59; now 160.78 | 96.98 -> 132.98; now 140.17 | 138.56 -> 174.56; now 181.75 |
+| my studies, study settings | 75.59 -> 115.59; now 96.59 | 75.59 -> 115.59; now 96.59 | 122.78 -> 122.78; now 143.78 | 122.78 -> 122.78; now 143.78 | 118.78 -> 158.78; now 165.97 | 181.36 -> 221.36; now 228.55 |
+| sign-in (no controls) | 75.59 | 75.59 | 75.59 | 75.59 | 107.59 -> now 92.59 | 133.38 |
+
+So the header no longer changes when the controls arrive: 0 px in height, and the brand, the steps, the links and
+the note move by 0 px, with a layout-shift score of 0 for that arrival, on 84 page loads (7 headers, 6 widths,
+light and dark; before: up to 40 px higher, parts moving up to 271.5 px sideways, scores up to 0.17 for that
+arrival). Where a header is higher than its final height before, it is because the buttons are 7.2 px taller
+(35.2 px, ruling F23 item 4) where they stand on a line of their own, and at 900 and 899 px on the saved-study
+pages because the brand now shares the first row with the links and wraps its sentence there, while the
+controls take the second row (the brand cannot give way enough for all three to fit at 900 px).
+
+The publication review page scrolls itself to its outcome while it is read. The controls no longer move it
+afterwards; where the page is long enough, the outcome stands 0.2 to 0.5 px below the window's top edge, as in
+the tree before build step 2 (0.2 px). On the one-publication page at 1440, 900 and 899 px and the no-publication
+page the page ends before the outcome can reach the top, in both trees; there the outcome stands where the page's
+end puts it (19.5 px now, 3.2 px before build step 2), which follows from the length of the page below it (the
+new type), not from the header.
+
+Known behaviour (measured in Chrome; none of it changes a form or a result):
+
+- **`app.js` does not load or fails**: the theme is still right (from `theme-init.js`), there are no controls,
+  and their empty place keeps its box at the end of the header's row or on a line of its own (ruling F23 item
+  2; pictures `A_*_app_js_never_arrives.png` of `checks/header.mjs`). With JavaScript off there is no box.
+- **`theme-init.js` does not load or fails**: the page is first painted light; when `app.js` runs it sets the
+  theme (the same `initTheme`, so "System" stays live and other tabs are followed). The sign-in page, which has
+  no `app.js`, stays light.
+- **A slow `app.js` delays nothing else.** The tag has `async`, so the browser does not wait for it before the
+  page's "ready" moment and the deferred chart scripts. With `app.js` held back 3 s on the results page
+  (`checks/header.mjs`, group D): page read after 143 ms, first chart ready after 747 ms, control drawn after
+  3129 ms. Before increment 2 the same hold-back delayed the page's ready moment to 3094 ms and the first chart
+  to 3741 ms.
+- **`app.js` arrives before the header has been read** (possible with `async`, for example from the cache): it
+  waits for the page to be read and then draws the control (`src/lib/ready.ts`; `checks/header.mjs`, group E).
+- **While a form is being sent**, the page's "busy" script dims every other button; the control's button is left
+  alone, stays usable, and a choice still applies (`checks/header.mjs`, group F). The submission is not
+  disturbed.
+- **The publication review page scrolls itself before the controls are drawn.** Since the F23 follow-up their
+  place has its size from the first paint, so the outcome block stays where the page's own scroll put it.
+- On the test pages of `checks/render_pages.py` a purple strip "LOCAL UI PREVIEW" with one link stands before
+  the skip link (the preview application of `validation/local_ui_preview.py` adds it after `<body>`). The real
+  site has no strip, and there the skip link is the first thing the Tab key reaches.
+
+How light pages differ from before increment 2 (`snapshot.mjs`, `diff_snapshots.mjs --added skip-link --wrapper
+header-top`, every single difference sorted by `.claude/specs/frontend/build_3/sort_differences.mjs`; the counts
+are in `.claude/specs/frontend/build_3/progress.md`):
+
+- with JavaScript off and in print: the two added elements (the skip link, which print does not show, and
+  `.header-top`), and values of the brand that draw nothing different: as a row item it reports `flex-basis`,
+  `flex-grow`, `min-height` and `min-block-size` differently, and on `.study-bar` headers its box is wider (its
+  content stays where it was); and the 2 px underline of the link "My studies" on its own page. Nothing has
+  moved.
+- with JavaScript on: the same, and the control's new place: `.header-inner` is no longer `position: relative`
+  and has no `padding-top`; headers are as high as the table above says instead of 36 px higher, and everything
+  below a header stands higher or lower by exactly that header's change.
+
+Since increment 4 the focus outline of the control is the one every element has (2 px in `--focus-color`, the
+rule in `components.css`; see "Type and shape"); `shell.css` only draws it inside the rows of the menu, where an
+outline outside the row would be cut off by the menu's edge. The control has no transition and no animation.
+
+## The Settings dialog (increment 3)
+
+The header island draws two buttons in one row: "Appearance: ..." and "Settings" (the same look: 35.2 px high,
+the height of the page's small secondary button "Sign out ...", with the edge of every secondary control,
+`--control-border`; ruling F23 item 4). Settings opens a dialog. The server writes none of it: no page and no template holds a word
+of the dialog (`tests/test_frontend_settings.py`).
+
+What the dialog holds, in order (the words are those of `.claude/specs/frontend/DESIGN.md` section 3.4):
+
+- the title "Settings", the sentence "Appearance works now. The settings marked Planned do nothing yet.", and a
+  close button (an icon; its name for assistive tools is "Close");
+- **Appearance**, the one group that works: three segments, "Light", "Dark" and "System", and two sentences,
+  "System follows your device's light or dark setting." and "Saved in this browser only. Other browsers and
+  devices keep their own choice.";
+- four groups of planned settings, twelve rows: Display defaults (5), Reports and exports (3), Updates and
+  notifications (3), External analysis (1). Each row is the setting's name, the word "Planned" in a dashed
+  outline, and one sentence that says what the setting will be for. Where saved studies are switched on, the
+  last row ("Preferred Nextstrain dataset") has a second sentence about a saved study's Nextstrain link.
+
+**One choice, two views.** The segments and the header menu both read the choice with `usePreference()` and
+change it with `setPreference()` of `src/appearance/store.ts`; neither keeps a copy. So a choice made in one
+shows in the other at once, and a choice made in another tab of the site shows in an open dialog too. A choice
+writes the one key `ugs.appearance` and nothing else, as before.
+
+**A planned row does nothing, by construction.** `PlannedRow.tsx` draws text: a `div role="group"` named by the
+setting, described by its purpose and marked `aria-disabled="true"`. It has no button, field or link, no handler
+of any event, no state and no effect, and the keyboard cannot stop on it. The dialog has no Save button: the one
+working setting applies when it is chosen. So a planned setting cannot make a request, store anything, start a
+timer, ask for notifications or change how the application behaves. Three kinds of test keep it so:
+
+- `src/shell/SettingsDialog.test.tsx` clicks and keys every element of every planned group while every way of
+  doing something is watched; a second test watches what merely drawing the controls and opening the dialog
+  starts (no timer set for later, no request, no notification, nothing stored);
+- `tests/test_frontend_settings.py` reads the built script (no repeating timer, no `Notification`, no reload, one
+  `setItem`, no "Save") and the source of the row;
+- `checks/settings_dialog.mjs` does it in Chrome, with the browser's own request log, storage, cookies, timers,
+  the address, the history and every change of the document watched.
+
+**What the server tells it.** Only whether saved studies are switched on. `templates/_header.html` writes
+`data-studies-enabled="{{ 'yes' if studies_enabled else 'no' }}"` on the island's element; `studies_enabled` is
+given to every template by the application itself, so no view changed. `main.ts` takes the word `yes` as on and
+anything else as off.
+
+**No portal.** shadcn's dialog normally draws at the end of `<body>` (Radix's Portal). This one is drawn where it
+is written, inside `.shell-mount`, for two reasons: that element carries `no-print`, so paper never shows an open
+dialog, and the page's "busy" script leaves that element's buttons alone, so the dialog still closes while a form
+is being sent. It still covers the whole window, because the dimmed layer and the box are `position: fixed` with
+`z-index: 50` (the highest of the pages' own is 30, the skip link), and no ancestor of the header clips,
+transforms or filters. A later rule that gives the header or one of its ancestors a `transform`, `filter` or
+`contain` would cut the dialog to that element; `checks/settings_dialog.mjs` (groups A and D) fails then.
+
+Looks (`shell.css`, the classes in `dialog.tsx`, `radio-group.tsx`, `SettingsDialog.tsx` and `PlannedRow.tsx`;
+measured by `checks/settings_dialog.mjs`, group C, in light and dark):
+
+| Part | Sizes | Colours (tokens) |
+|---|---|---|
+| Settings button | 76 x 35.2 px (4.75rem x 2.2rem), 14 px / 600, padding 0 10 px, radius 4 px (`--radius-small`), 8 px after the Appearance button (160 x 35.2 px, 10rem wide for all three of its words) | fill `--surface`, edge `--control-border`, text `--heading`; pointed at: fill `--surface-alt`, edge `--accent`, text `--accent-strong` |
+| dimmed layer | the whole window | `--overlay-scrim`: `rgba(15, 22, 29, 0.45)` in light, `rgba(0, 0, 0, 0.6)` in dark |
+| box, window wider than 640 px | min(40rem, window - 32 px) wide, as high as its content up to 85% of the window, in the middle; 1 px edge, radius 8 px (`--radius`), shadow `--shadow-2` | fill `--surface-raised`, edge `--ink-muted`, text `--ink` |
+| box, 640 px and narrower | a sheet that fills the window: no edge, no radius, no shadow | fill `--surface-raised` |
+| title row | padding 12 px 16 px, 73 px high (93 px at 360, where the sentence takes two lines); stays at the top: only the part under it scrolls; 1 px line below | fill `--surface-raised`, line `--border`; title 20 px / 600 in `--heading`; sentence 14 px in `--ink-muted` |
+| close button | 30 x 28 px, padding 0 6 px, icon 16 x 16 px | as the Settings button |
+| content (the part that scrolls) | padding 0 16 px 16 px; each group 12 px padding above; 16 px and a 1 px line between groups. A region named "All settings" and a Tab stop (ruling F23 item 5); its focus outline is drawn 2 px inside its edge | line `--border` |
+| group heading | 16 px / 600 | `--heading` |
+| segment | 40 px high, 14 px / 600, padding 0 12 px, radius 4 px, 8 px apart, equal widths; side by side, under each other at 420 px and narrower | not chosen: fill `--surface`, edge `--control-border`, text `--heading` (pointed at: fill `--surface-alt`); chosen: fill and edge `--accent`, text `--on-accent` |
+| sentence under the segments | 14 px / 400, 8 px above | `--ink-muted` |
+| planned row | 12 px above; name 14 px / 600; purpose 14 px / 400 | name `--ink`, purpose `--ink-muted` |
+| the word "Planned" | 12 px / 600, padding 0 8 px, 1 px dashed edge, fully rounded (about 64 x 18 px), 8 px after the name | text `--ink-muted`, edge `--neutral-border` (since increment 4; before, the muted ink), no fill |
+| focus outline | 2 px solid, 2 px away | `--focus-color` |
+
+Lowest contrast measured: text 6.22:1 in light (the chosen segment's text on its fill) and 7:1 in dark (muted
+text on the dialog); the dashed edge of "Planned" 3.54:1 in light and 3.72:1 in dark, the other edges and the
+icon at least 6.22:1 in light and 6.31:1 in dark; the focus outline 6.22:1 in light and 8.69:1 in dark. The pairs are in `src/styles/contrast.ts`. The sizes in the table are those measured after
+increment 4 (the corners went from 6 and 10 px to 4 and 8 px; the Settings button is 2 px wider in IBM Plex
+Sans). Since increment 4 the dashed outline of "Planned" is the design's `--neutral-border`, like the page's own
+"experimental" mark (increment 3 drew it in the muted ink, because the light value of `--neutral-border` then
+reached only 1.74:1; it is 3.54:1 now). Since the F23 follow-up the two header buttons, the close button and
+the segments have the edge of every secondary control, `--control-border` (3.54:1 on white in light; 5.02:1 on
+`--surface` and 4.5:1 on `--surface-raised` in dark; the pairs are in `contrast.ts`). The menu box and the dialog
+box are surfaces, not controls, and keep the muted ink as their edge.
+
+How it behaves (measured in Chrome, `checks/settings_dialog.mjs`):
+
+- A click, Enter or Space on Settings opens it; the focus goes to the close button. Tab and Shift+Tab stay
+  inside (three stops: the close button, the part that scrolls, the segments); the arrow keys choose a segment.
+- **Scrolling with the keyboard** (ruling F23 item 5). The title row stays at the top and the part under it
+  scrolls. That part is a region named "All settings" and a Tab stop of its own (`dialog.tsx`: `role="region"`,
+  `aria-label`, `tabIndex={0}`, no handler). With the focus on it the browser's own keys scroll it: the arrows,
+  PageUp and PageDown, Home and End (`checks/settings_dialog.mjs`, group B, at 1440 x 700 and 360 x 740: End
+  brings the last planned group into view). The name is not shown on the page; "All settings" says what the
+  part holds and is not the dialog's own name "Settings", so a screen reader announces something different
+  when the focus moves there. The segments keep their own arrow keys (Radix's radio group takes PageUp,
+  PageDown, Home and End there too, so from a segment one Shift+Tab leads to the part that scrolls). The mouse
+  wheel and touch scroll it wherever the focus is.
+- A click on text in the dialog puts the focus on the part that scrolls (the nearest element that can take the
+  focus); the keys above then scroll it.
+  A double click on a planned row selects a word, as on any text, and does nothing else.
+- Escape, the close button and a click beside the box close it, and the focus is back on the Settings button.
+- While it is open the page behind cannot be scrolled or clicked, and nothing the reader sees of the page is
+  changed: text typed into a form before is still there after, and the page is where it was, also when it was
+  scrolled a little.
+- What Radix's dialog adds outside the header's element while it is open (measured with a scratch script): on
+  `<body>` the attribute `data-scroll-locked` and the inline style `pointer-events: none`; in `<head>` one
+  `<style>` element that stops the page's scrolling; in `<body>` two empty, invisible elements that keep the
+  focus inside (0 x 0 px, opacity 0); and `aria-hidden` on the other parts of the page, for assistive tools.
+  The site's policy allows inline styles (`style-src 'self' 'unsafe-inline'`), and no violation was reported.
+  All of it is taken away on closing; what stays is an empty `style` attribute on `<body>`, which changes
   nothing.
-- **Tab order**: the mount is the last element of the header, so with the keyboard the control comes after the
-  header's links although it is drawn above or beside them.
-- **While a form is being sent**, the page's own script marks every button busy (dimmed, `aria-disabled`), the
-  control's button included; the control still opens and applies a choice, and the submission is not disturbed.
-- At 900 to about 985 px on the upload, review and publication header the lead text passes 2.6 px under the
-  control (no overlap); from 1000 px the text ends before the control.
+- Nothing is animated: the layer and the box appear and go at once, also with "reduce motion".
+- The page never scrolls sideways because of it, and the box never scrolls sideways itself, from 360 px.
+- Print with the dialog open: paper shows the page as with the dialog closed. Back on screen the dialog is still
+  open; Chrome may have taken the focus off its (hidden) button meanwhile, and the next Tab is inside it again.
+- When the box is scrolled down and Tab moves to the segments, Chrome brings the focused segment fully into view
+  below the title row.
+- With `app.js` blocked or JavaScript off there is no Settings button and no word of the dialog (with `app.js`
+  blocked the controls' place stays an empty box; with JavaScript off it has none).
+- On the harness pages that have the purple strip "LOCAL UI PREVIEW" (upload, review, my studies) it lies under
+  the dimmed layer like the rest of the page (measured with a scratch script: the layer is what a click there
+  meets).
 
-How light pages differ from before increment 1d (measured with `snapshot.mjs` and `diff_snapshots.mjs` on the 32
-rendered pages): with JavaScript off and in print, nothing. With JavaScript on: the control itself; `.header-inner`
-is `position: relative` on pages that have the mount (so Chrome reports its `top`, `right`, `bottom`, `left` and
-the four logical insets as `0px` instead of `auto`; the box does not move); and where the row is used,
-`.header-inner` has `padding-top: 36px`, and it, the header, `<body>` and `<html>` are 36 px higher, with
-everything below 36 px lower. New custom properties exist (`--surface-raised`, and Tailwind's `--tw-spacing`,
-`--tw-text-xs`, `--tw-text-sm`, their line heights, `--tw-font-weight-semibold`, `--tw-border-style`); no rule
-that existed before uses them.
+How pages with the dialog closed differ from increment 2 (`snapshot.mjs`, then `diff_snapshots.mjs
+--allow-added-custom-properties`, every single difference sorted by
+`.claude/specs/frontend/build_3/sort_differences_3.mjs`; the counts are in
+`.claude/specs/frontend/build_3/progress.md`):
 
-The focus outline of the control (2 px, accent colour) is drawn by `shell.css`, not by the page's `--focus` ring,
-which is too faint in light until increment 4 changes it for every element. The control has no transition and no
-animation.
+- with JavaScript off and in print: nothing. (Left out by that option, and printed by it: five variables that
+  exist only now, `--overlay-scrim` and Tailwind's `--tw-text-xl`, `--tw-text-xl--line-height`, `--tw-text-base`,
+  `--tw-text-base--line-height`. Every element inherits a variable; these are used by three rules only, the
+  dimmed layer and the two text sizes of the dialog, and no template has a class that uses them.)
+- with JavaScript on: the header's parts stand or measure differently where the wider pair of buttons takes
+  room (places and sizes only: no colour, font or border), headers are as high as the table in "The shared
+  header" says, and everything below a header stands lower by exactly that header's change. The snapshot tool
+  does not record what is inside the place of the controls; the two buttons themselves are measured by
+  `appearance_control.mjs`, `header.mjs` and `settings_dialog.mjs`.
 
-Size of the built files (2026-12-08): `app.js` 343 kB (about 110 kB gzipped), `app.css` 73 kB (about 13 kB gzipped), `theme-init.js` 0.8 kB;
-no later chunk yet. React and Radix are most of `app.js`; it is loaded as a module after the page, from the
-browser's cache on later pages.
+Size of the built files (2026-12-09): `app.js` 359 kB (about 114 kB gzipped), `app.css` 76 kB (about 13 kB gzipped), `theme-init.js` 0.8 kB;
+no later chunk yet. The dialog and the radio group added about 15 kB to `app.js` and 3 kB to `app.css`. React and
+Radix are most of `app.js`; it is loaded as a module after the page, from the browser's cache on later pages.
+Since increment 4: `app.css` 81 kB (about 14 kB gzipped); `app.js` is as large as before (one class name of the
+word "Planned" changed in it); `theme-init.js` did not change by a byte; and six font files, 107 kB together, of
+which a page fetches two or three (see "Type and shape").
+
+## Type and shape (increment 4)
+
+**Fonts.** IBM Plex Sans for text, IBM Plex Mono for code and identifiers (both under the SIL Open Font License
+1.1). They are files of this application: `src/styles/fonts.css` names six `.woff2` files of the two Fontsource
+packages, the build copies them unchanged to `static/app/assets/` with a hash in each name, and the built
+stylesheet asks for them at `/static/app/assets/...`, which the site's policy already allows
+(`default-src 'self'`). No page asks another host for anything, and no template changed.
+
+| File in `static/app/assets/` | Size |
+|---|---|
+| `ibm-plex-sans-latin-400-normal-*.woff2` | 22,588 B |
+| `ibm-plex-sans-latin-600-normal-*.woff2` | 24,252 B |
+| `ibm-plex-sans-latin-ext-400-normal-*.woff2` | 15,980 B |
+| `ibm-plex-sans-latin-ext-600-normal-*.woff2` | 16,448 B |
+| `ibm-plex-mono-latin-400-normal-*.woff2` | 14,648 B |
+| `ibm-plex-mono-latin-ext-400-normal-*.woff2` | 13,356 B |
+
+- All six together are 107,272 B. A browser fetches a file only when the page shows a character of that file's
+  range in that face and weight (`unicode-range`). Measured in Chrome 158: the upload page fetched the two latin
+  Sans files, 46,840 B; a results page also the latin Mono file, 61,488 B in all. No page of the synthetic
+  examples fetched a latin-ext file (those hold letters such as ő and ł, for names).
+- `font-display: swap`: text shows at once in the fallback face and is drawn again when the file arrives, so a
+  first visit can show a short change of face. Nothing is preloaded.
+- **The fallback face** (ruling F23 item 7). `fonts.css` declares "IBM Plex Sans Fallback": Arial, a font of
+  the visitor's own system (`src: local("Arial")` and `local("Arial Bold")`: no file, no address), drawn at
+  about the width of Plex (`size-adjust` 101.2% in regular, 96.8% in semibold) and with Plex's line metrics
+  (`ascent-override` 102.5%, `descent-override` 27.5%, `line-gap-override` 0%). It stands second in
+  `--font-sans`. Before it, the text waiting for Plex was drawn in the system font (Segoe UI on Windows), which
+  is narrower, so a header's sentence could take one line less and the header grew when Plex arrived: with the
+  font files held back 2.5 s (Chrome 158, a scratch script of the follow-up) my studies and study settings grew
+  by 40 px at 1440 px before the follow-up and by 21 px after its header changes, the upload page and a saved
+  study's overview by 21 px at 900 px (layout-shift score up to 0.68 for that arrival). With the
+  fallback face no header of 12 pages at 1440, 1100, 900, 899, 640 and 360 px changes its height when Plex
+  arrives. Where Arial is not installed the next font of `--font-sans` is used, as before. Mono has no fallback
+  face (no header uses it).
+- **Late fonts still move page content below the header** (measured in the repair after the confirmation of
+  build step 2, Chrome 158, font files held back 2.5 s, 29 pages at the six widths; the confirmation's
+  `fonts.mjs` and `cls.mjs`, two runs each). The header's height changes by 0 px on all 174 page views. The
+  fallback face is not exactly as wide as Plex, so a paragraph can take one line more or less when Plex
+  arrives. Layout-shift scores after the fonts arrive: the publication review without a publication at 360 px
+  0.1845 (the outcome and all below it move 24 px), a saved study's results at 1100 px 0.0455 ("Last committed
+  import" moves 23 px and back), upload and pooled upload at 640 px 0.0361 (the header link "See an example
+  dashboard" moves 18 px inside the header, whose height stays), a new import batch at 1100 px 0.026, the
+  publication review with proposals at 900 px 0.0219.
+  Inside a header whose height stays, a part can still move when Plex arrives (second confirmation, same
+  method): at 640 px the link "See an example dashboard" on the two upload pages changes its line (467 px
+  sideways, 18 px up); other header parts move at most 7.9 px at 900 and 899 px and 6.3 px on the results
+  pages at 1440 px. Accepted by ruling F24: the fallback face is tuned for header heights, not for every line.
+- **The publication review's own scroll at 360 px** (accepted as it is by ruling F24; the measurements are in
+  `.claude/specs/frontend/build_3/progress.md` section 35). The page's script (`templates/index.html`) scrolls its outcome to the top while the
+  page is still being read, so in the fallback face, and the scroll is smooth (`html { scroll-behavior: smooth }`),
+  so its end point is fixed before Plex arrives. At 360 px a paragraph above the outcome takes one line more in
+  Plex, and the outcome ends 22 px below the window's top (0.2 px before build step 2; at 1440, 1100, 900, 899
+  and 640 px it ends within 1.5 px of the top). Preloading the two latin Sans files (`<link rel="preload">`) was
+  tried and does not settle it: in 4 of 6 loads the fonts still came after the scroll had been aimed.
+- Only the weights 400 and 600 exist as files, so the rules use only those two (`b` and `strong` are set to 600).
+  There is no italic file: the few slanted words are slanted by the browser.
+- Numbers in columns. The six files do not carry the OpenType feature `tnum`, but every digit of the three faces
+  already has the same width (measured in Chrome: ten different digits are exactly as wide as ten times one
+  digit, with and without `font-variant-numeric: tabular-nums`). So columns of numbers line up; the rule stays
+  on tables and stat values for the fallback font.
+- If a font file does not arrive, the page stays in the fallback face (Sans) or the system font (Mono);
+  `--font-sans` and `--font-mono` end with the fallbacks the pages had before.
+- Form controls take the page's font from `input, button, select, textarea { font: inherit; }`. The button a
+  file field draws itself ("Choose Files") is a part of its own that this does not reach; it was drawn in Arial
+  until the rule of `input[type="file"]::file-selector-button` said `font: inherit` too.
+  `checks/type_everywhere.mjs` asks every text and every control on every page for its font, weight and size.
+- A character the files do not hold is drawn by the system font. The left and right arrows (in "← Back to
+  upload", "Follow one shared variant step by step →", between an original and a proposed value) and the signs
+  "≤" and "≥" are such characters: the latin files hold the up and down arrows only, and no file of the two
+  packages holds the others (read from the files' character maps). On Windows they are drawn in Segoe UI. Not
+  changed: it would need another font file or other characters in the pages.
+- A page on paper can ask for a font file the screen did not need (opened panels with identifiers in Mono).
+- The charts keep their own font: they are drawn by `static/charts/`, which this work does not touch.
+
+**The scale** (`tokens.css`; in rem, so the browser's text size setting still applies; `--text-md` is `1rem`):
+
+| Tokens | Size / line | Used for |
+|---|---|---|
+| `--text-xs`, `--line-xs` | 12 / 16 px | badges, step numbers, the small upper-case labels, notes under numbers |
+| `--text-sm`, `--line-sm` | 14 / 20 px | tables, help text, `h4`, `h5` (a table's title under an `h4`; 600 like every heading), most secondary text |
+| `--text-md`, `--line-md` | 16 / 24 px | body text, `h3` |
+| `--text-lg` | 18 px | the brand name (`h1`), step titles, the headline of a result |
+| `--text-xl`, `--line-xl` | 20 / 28 px | section headings (`h2`) |
+| `--text-2xl`, `--line-2xl` | 24 / 32 px | the page's question (18 px at 640 px and narrower), the large metric |
+| `--text-num`, `--line-num` | 28 / 36 px | the numbers of the surveillance overview (24 px at 760 px and narrower) |
+
+The body's line height is 1.5 (it was 1.55). A fixed line height is set only where the design names one
+(headings, tables, help text, the numbers); other text keeps the body's 1.5. The `--line-*` tokens are this
+build's own names; the design gives the values without naming tokens.
+
+**Shape.** `--radius` is 8 px (cards, panels, the dialog; was 10 px) and `--radius-small` 4 px (buttons, fields,
+code, small boxes; was 6 px); round marks stay fully round. Cards and sections have an edge and no shadow. Three
+shadows remain: `--shadow-1` under the jump bar when it sticks, `--shadow-2` under the menu, the picker list and
+the dialog, and `--shadow-up` above the action bar at the bottom of the window. `--shadow-up` is this build's own
+token: it keeps the upward shape that bar always had, where the design's `--shadow-1` would fall onto the bar
+itself.
+
+**Focus.** One rule in `components.css` draws it for every element the keyboard stops on:
+`:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }` (1 px away on fields). Before,
+the indicator was a 3 px glow at 35% that could not be seen on light fills. The outline is drawn inside the
+element where an outline outside would be cut off: on the rows of the Appearance menu, and on the segments of the
+upload page's mode switch (on the chosen segment in that segment's text colour). On the white chart area in dark
+it takes the chart's dark ink (`checks/chart_focus.mjs` puts the focus there and measures it). Two elements show no outline on purpose: `<main>`, the skip link's target, and the
+result box that the page's own script moves the focus to after an analysis (`.conclusion:focus`; that rule is
+older than this work and now leaves the box without any indicator, where it used to get the glow).
+
+Two more rules belong to it, both found by walking every page with the Tab key (`checks/focus_seen.mjs`):
+
+- A date field has a second stop of the Tab key, its calendar button, where the field itself does not count as
+  focused for `:focus-visible`. `input[type="date"]:focus-within` shows the same outline there (before, that
+  stop showed only Chrome's own thin ring around the small calendar picture and not the site's outline: 115
+  such stops at five widths, in the date fields of the chart toolbars on the results pages and in those of the
+  saved-study pages).
+- The action bar of the review and publication pages sticks to the bottom of the window, and a stop that the
+  browser brought into view at the window's lower edge lay under it (74 stops before, at 641 px and wider).
+  `html:has(.action-bar.sticky, .action-bar:not(.top-actions)) { scroll-padding-bottom: 12rem; }` makes the
+  browser keep that much of the window free when it brings the focus into view, on the pages that have such a
+  bar and only there; 12rem is the highest bar measured (168 px: three lines of buttons on the publication
+  review between 641 and 700 px wide) and its gap. At 640 px and narrower the bar does not stick and nothing is
+  kept free. Mouse scrolling and the page's own scripts are not changed by it, and a browser without `:has()`
+  behaves as before.
+
+Not solved: inside a box that scrolls sideways (a wide table at 360 px, the jump bar of a results page) the
+outline of a focused element can be cut at the box's side, because Chrome does not scroll a box sideways for an
+element that is already partly in view. The element stays visible with most of its outline; the check counts
+these stops (39, as many as before these rules) and does not fail for them.
+
+**Width of a line of text.** `--measure` is `63ch` (ruling F23 item 6; it was `70ch`). `ch` is the width of the
+digit 0, and that digit is wider in IBM Plex Sans (9.6 px at the usual text size) than in the system font, so
+`70ch` made a paragraph 672 px wide in Plex where it had been 604 px. `63ch` gives it the old line length again:
+a `.purpose` paragraph of a results page is 604.8 px wide at 1440 px, 603.75 px before build step 2 (measured
+in Chrome). A paragraph in smaller text keeps the measure in its own `ch` (the saved-study pages' 14 px notes:
+453.6 px, 483.2 px before build step 2). In print the measure stays `100ch`.
+
+**A wide table inside a form.** `form > * { min-width: 0; }` lets a part of a form be narrower than the widest
+thing inside it. A form is a grid, and without this rule an opened file preview on the review page made the
+whole page wider than the window (by 150 px in a 900 px window before this increment, by 180 px with the wider
+letters of the new font; `checks/opened_disclosures.mjs` found it on the four review pages and on the
+publication step, from 1100 px down). Now the table scrolls inside its own box (`.scroll`), as tables outside
+a form already did. Nothing changes on a page whose disclosures are closed.
+
+**Colours changed on purpose.** Light (`LIGHT_VALUES` records each):
+
+| Token | Before | Now | What it draws; contrast now |
+|---|---|---|---|
+| `--control-border`, `--neutral-border` | `#b9c6d2` | `#7b8a99` | edges of fields, of the file boxes and of the neutral mark; 3.54:1 on white, at least 3.23:1 on the pale fills (was 1.74:1) |
+| `--warn-border` | `#e3c372` | `#b08318` | edge of warning boxes and marks; 3.44:1 on white, at least 3.14:1 on the pale fills |
+| `--row-hover` | `#fafcfd` | `#f6f9fb` | the table row under the pointer |
+| `--score-moderate` | `#3f8f99` | `#2c7e88` | the middle score band; 4.05:1 on the bar's track |
+| `--score-low` | `#93a4b3` | `#758594` | the low score band; 3.25:1 on the track |
+| `--disabled-fill` | `#a7b3be` | `#e9eef3` | a button that cannot be pressed: pale fill, `--border-strong` edge, `--ink-muted` text (it was white text on grey) |
+| `--focus-color` | (new) | `#0d6b75` | the focus outline; at least 5.3:1 on every light surface |
+| `--radius`, `--radius-small` | 10 px, 6 px | 8 px, 4 px | corners |
+| `--shadow-1` | an upward shadow | `0 1px 2px` at 8% | the sticking jump bar |
+| `--shadow-2` | `0 6px 24px` black at 25% | `0 4px 16px` navy at 16% | menu, picker list, dialog |
+
+The arrow between an original and a proposed value is `--ink-muted` in both themes. Dark: `--surface-alt`
+`#1a2530` -> `#1c2834` (1.10:1 on the surface, so striped and pale areas can be told apart), `--disabled-fill`
+`#2a3846` -> `#1c2834`, `--focus-color` `#7fd4db` (new; at least 7.2:1 on every dark surface), and the dark
+shadows in the shapes above. `--on-disabled` and `--surface-blocked` are gone (nothing uses them). `--focus`,
+`--shadow` and `--sprint4` are still defined and no longer used; the design removes them in a later increment.
+
+Where this differs from the design, and why, is listed in `.claude/specs/frontend/build_3/progress.md`
+(section 19, and the section "Repair" for what an independent check found later: the size of the metric
+numbers on a results page, the corners of some notices, the heights of buttons and fields, the weight of a
+field's text, the spacing of letters in badges; these are left as they were for the increments that restyle
+those pages). What keeps it so: `tests/test_frontend_type.py` (the font files, the scale and every heading
+level, the focus rules, the shadows and corners, the rule for wide tables in a form, no other host in a
+stylesheet source), `tests/test_frontend_tokens.py` (every light value), the contrast gate
+(`src/styles/contrast.test.ts`), `checks/contrast_sweep.mjs` in light and in dark, `checks/chart_focus.mjs`,
+`checks/opened_disclosures.mjs`, `checks/focus_seen.mjs` and `checks/type_everywhere.mjs`.
 
 ## Checks (`checks/`)
 
@@ -321,12 +795,27 @@ compare every element's full computed style (every property Chrome lists, custom
 | Script | What it does |
 |---|---|
 | `render_pages.py` | renders 32 pages with Flask's test client (upload, review, results of the synthetic examples, publication review, legacy pages, the sign-in page with Google on and off, and the saved-study pages with a temporary SQLite database) into an output folder; imports the application read-only |
-| `serve.py` | serves those pages on 127.0.0.1 with the application's exact Content-Security-Policy and a fresh nonce per response; `/static/` comes from the repository folder you name |
-| `snapshot.mjs` | opens every page in headless Chrome at 1440 and 360 px wide, with JavaScript on, JavaScript off and print emulation, and at 1440 with hover, focus, focus-visible and active forced on every interactive element ("forced"); writes the computed styles of `<html>`, `<body>` and every element, their boxes to 1/100 px, CSP violations, console errors and failed requests (about 400 MB for the 32 pages at two widths). Options: `--widths 1440,1100,900,899,640,360` (other widths: the header control changes place at 900 px, the page rules at 640 px; about three times the time and space), `--modes print,nojs` (only these modes), `--scheme dark` (the system setting the browser reports; default light), `--store dark` (a saved appearance choice). Compare only snapshots made by the same version of the tool |
-| `diff_snapshots.mjs` | compares two snapshot folders and lists every difference; exit code 1 when anything differs. An element's position and size are reported as `box x`, `box y`, `box w`, `box h` (before the repair of build step 1, part 2, the position was never compared: the computed values of the CSS properties `x` and `y` were written over it, so a page that moved showed only the sizes that changed). `--allow-added-custom-properties` hides only custom properties (`--name`) whose name the BEFORE snapshot does not have at all, i.e. tokens a change adds; standard properties and custom properties present on both sides are still compared, and the hidden names are printed |
-| `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus ring in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus ring). Pages that do not include `_styles.html` (the three legacy pages) are listed as not themed |
+| `serve.py` | serves those pages on 127.0.0.1 with the application's exact Content-Security-Policy and a fresh nonce per response; `/static/` comes from the repository folder you name. `/page/<name>?pause_after_head=1500` sends the page up to `</head>`, waits that many milliseconds and sends the rest (a page whose header arrives late). A form sent to it (POST) is read, held for 4 seconds and answered with "204 No Content", so a check can look at a page while its submission is on its way |
+| `snapshot.mjs` | opens every page in headless Chrome at 1440 and 360 px wide, with JavaScript on, JavaScript off and print emulation, and at 1440 with hover, focus, focus-visible and active forced on every interactive element ("forced"); writes the computed styles of `<html>`, `<body>` and every element, their boxes to 1/100 px, CSP violations, console errors and failed requests (about 400 MB for the 32 pages at two widths). Options: `--widths 1440,1100,900,899,640,360` (other widths: the header control changes place at 900 px, the page rules at 640 px; about three times the time and space), `--modes print,nojs` (only these modes), `--scheme dark` (the system setting the browser reports; default light), `--store dark` (a saved appearance choice), `--shots` (a picture of each page). `index.json` also records `sideways`: by how many px a page is wider than the window (0 when it does not scroll sideways). Compare only snapshots made by the same version of the tool |
+| `diff_snapshots.mjs` | compares two snapshot folders and lists every difference; exit code 1 when anything differs. An element's position and size are reported as `box x`, `box y`, `box w`, `box h` (before the repair of build step 1, part 2, the position was never compared: the computed values of the CSS properties `x` and `y` were written over it, so a page that moved showed only the sizes that changed). `--allow-added-custom-properties` hides only custom properties (`--name`) whose name the BEFORE snapshot does not have at all, i.e. tokens a change adds; standard properties and custom properties present on both sides are still compared, and the hidden names are printed. Elements are matched by their place in the page, so a change that adds an element before or around existing ones needs `--added skip-link` (an added element: listed, not compared, not counted among its siblings) and `--wrapper header-top` (an added element around existing ones: its children are compared as children of its parent); everything else is still compared in full. `--every file.jsonl` writes every single difference as one line, so that each can be sorted into a kind |
+| `page_facts.mjs` | opens every rendered page in Chrome with JavaScript off and writes, as one text file per page, what must not change when only the looks change: the title, every heading, every link with its target, every form with its method, action, CSRF field and fields (tag, type, name, value), every table's header cells and number of rows, the text Chrome shows at 1440 and 360 px, and every piece of text in the page. Values that differ from run to run (the CSRF value, clock times, random parts of addresses) are written as a word in angle brackets, so two renders of the same tree give the same files. Two folders of facts are compared with `diff -r` |
+| `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus outline in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus outline). `--theme light` sweeps light. Since increment 4 the focus indicator must be an outline: an element the Tab key stops on that shows none fails ("no focus outline"); the outline is compared with what lies outside it, or with the element's own fill when it is drawn inside; and an outline that an enclosing scroll box cuts off fails ("cut"). It does not see an outline inside a chart area (nothing there can be focused until a chart is used; `chart_focus.mjs` does that). Pages that do not include `_styles.html` (the three legacy pages) are listed as not themed. No focus ring is asked of two elements, named in the script, that the Tab key never stops on: `<main tabindex="-1">`, the target of the skip link (`shell.css` gives it no ring on purpose: with `tabindex="-1"` a click in the text also puts the focus on `<main>`, and a ring around the whole content would then appear at the next key press), and the result box `.conclusion[tabindex="-1"]` that the page's script moves the focus to; any other element with `tabindex="-1"` is measured. The link in the purple strip "LOCAL UI PREVIEW" is left out too: the strip belongs to the tool that renders the test pages, and the site has none |
+| `chart_focus.mjs` | the focus outline on the white chart area, in light and in dark, on a results page: filters the first chart until it shows "No variants match these filters.", reaches its button "Clear filters" with the Tab key, and requires a 2 px outline of at least 3:1 against the chart area (in dark the outline is the chart's dark ink, not the pale focus colour). Writes a picture for each theme; exit code 1 when a check fails |
+| `opened_disclosures.mjs` | every rendered page of the site (not the three legacy pages) at 1440, 1100, 900, 899, 640 and 360 px: the page must not scroll sideways as it loads, nor after every disclosure (`<details>`) on it was opened. A wide table belongs in a box that scrolls by itself. Prints each page view that scrolls sideways with the widest thing on it; exit code 1 when there is one |
+| `focus_seen.mjs` | walks every rendered page of the site with the Tab key, as a person does, at 1440, 1100, 900, 641 and 360 px (charts loaded first, the page's smooth scrolling off so that a stop is measured where it ends). At every stop: an outline of at least 2 px must show (on the element, or on the field around it), and the middle of the element must not lie under something that sticks to the window (the action bar at the bottom, the jump bar at the top). Also counts, without failing, the stops whose outline a sideways-scrolling box cuts at a side (`--cut` lists them). `--only a,b` and `--widths` pick pages and widths, `--counts` prints the number of stops of each page view. Exit code 1 when a stop has no outline or is covered |
+| `type_everywhere.mjs` | every rendered page of the site at 1440 and 360 px with every disclosure opened: each element that holds text of its own and each form control (also the button a file field draws) must name IBM Plex Sans or IBM Plex Mono first, have the weight 400 or 600, and a size of the scale (12, 14, 16, 18, 20, 24, 28 px); `code` must be 0.88 of the text it stands in and at least 12 px, a subscript smaller than its text and at least 12 px. Charts are left out (they keep their own font), and so is the purple strip of the tool that renders the test pages. It reads what the stylesheet asks for, not which font file drew a character. Exit code 1 when a kind of text is off |
 | `first_paint.mjs` | proves the theme is set before the first paint: delays the stylesheet, records when `data-theme` appears and when Chrome first paints, for each combination of system setting and saved choice; then a live change of the system setting, a choice saved in another tab, JavaScript off, and print while dark is shown. Exit code 1 when a check fails |
-| `appearance_control.mjs` | uses the Appearance control like a person, on the upload, review, results, saved-study and study-list pages: with the mouse and with the keyboard alone (applies at once, saves only `ugs.appearance`, no request, no reload, typed text kept, reload and other pages keep the choice, the sign-in page follows and has no control); the looks of every state in light and dark with the contrast of each colour pair; that the control overlaps nothing in the header at 1440, 1100, 900, 899, 640 and 360 px and its menu stays inside the window; and the page with `app.js` blocked, with `theme-init.js` blocked, with JavaScript off, and in print. Exit code 1 when a check fails |
+| `appearance_control.mjs` | uses the Appearance control like a person, on the upload, review, results, saved-study and study-list pages: with the mouse and with the keyboard alone (applies at once, saves only `ugs.appearance`, no request, no reload, typed text kept, reload and other pages keep the choice, the sign-in page follows and has no control); the looks of every state in light and dark with the contrast of each colour pair; that the two header buttons stand on one line and overlap nothing in the header at 1440, 1100, 900, 899, 640 and 360 px and the menu stays inside the window; and the page with `app.js` blocked, with `theme-init.js` blocked, with JavaScript off, and in print. Exit code 1 when a check fails. The number of buttons it expects in the header's place is one constant (`BUTTONS`), here and in `header.mjs` |
+| `header.mjs` | the shared header. A (ruling F23 item 2): on the upload, review, publication review, results, saved study's results, my-studies and study-settings headers at 1440, 1100, 900, 899, 640 and 360 px, light and dark, with `app.js` held back 3 s: the empty place already has the controls' box, the header's height changes by 0 px and its parts move by at most 1 px when they are drawn, Chrome's layout-shift score for that arrival is 0, no sideways scrolling; on the study bar (a saved study's results, my studies, study settings) at 1440 and 1100 px the brand, the study links and the controls share one row (ruling F23 item 3); in light also `app.js` never arriving (the empty box overlaps nothing), JavaScript off (no box) and print (no box), with pictures. B (on the upload, review, results, my-studies, saved-study and sign-in pages): the skip link (first reached by Tab, out of sight until then, visible and outlined when focused, Enter moves the focus to `<main>`, the next Tab is inside the content; JavaScript off; print). C: the Tab key reaches the header's parts in the order they are seen. D: `app.js` held back 3 s delays neither the page's ready moment nor the charts. E: `app.js` that runs before the header has been read still draws one control. F: while a form is being sent the control is not dimmed and still works. Exit code 1 when a check fails |
+| `settings_dialog.mjs` | the Settings button and its dialog on the upload page, a results page and a saved-study page (`--pages` names others, `--only` picks groups). A: by mouse at 1440 and 360 px in light and dark: opens over the whole window with the focus inside and the design's words; every element of every planned group is clicked and keyed while requests, storage, cookies, timers, the address, the history and every change of the document are watched (nothing may happen); a choice in the dialog applies at once, saves only `ugs.appearance`, survives a reload and shows in the header menu, and the other way round; the close button, Escape and a click beside the box close it with the focus back on Settings and the typed text kept. B: the same by keyboard alone, at 1440 x 700 and 360 x 740 (Tab order Close, "All settings", the segment; focus kept inside; arrow keys choose; with the focus on "All settings" ArrowDown, End, Home and PageDown scroll it and End brings the last planned group into view). C: sizes, colours and the contrast of every text (4.5:1) and of every edge, the icon and the focus outline (3:1), at rest and pointed at; nothing animated. D: place and size at 1440, 1100, 900, 899, 641, 640, 420 and 360 px and in two low windows; no sideways scrolling; the page behind does not scroll. E: print with the dialog open (measured once the fonts that only paper asks for have arrived). F: while a form is being sent the dialog's buttons are not dimmed and work. G: a choice made in another tab shows in the open dialog; no button without `app.js` or without JavaScript; a server without saved studies. Writes `report.json` (with tables of sizes and colours) and pictures; exit code 1 when a check fails |
+
+What only Chrome can show. The Python tests and vitest read the source and the built files: they pin the rules
+that make the Settings dialog's body scroll (`overflow-y: auto` under a box with `max-height: 85vh` and
+`overflow: hidden`), the edge `--control-border` of the header buttons, the close button and the Appearance
+segments, and the study bar's brand rule (`tests/test_frontend_settings.py`, `tests/test_frontend_header.py`).
+Whether the body really scrolls from the keyboard, which colour an edge has on screen and its contrast, and
+whether brand, links and controls really share one row are checked only by `settings_dialog.mjs` (groups B, C,
+D), `appearance_control.mjs` and `header.mjs` (group A). Run them after a change to the header or the dialog.
 
 Example (Git Bash, from the repository folder; `OUT` is any folder outside the repository, or `frontend/checks/output/`):
 
@@ -337,6 +826,18 @@ export PATH="/c/Tools/mafft-win:$PATH"
 cd frontend && node checks/snapshot.mjs "$OUT/render" "$OUT/snapshots"
 node checks/diff_snapshots.mjs <earlier snapshots> "$OUT/snapshots"
 node checks/contrast_sweep.mjs "$OUT/render" "$OUT/dark" --base http://127.0.0.1:5941
+node checks/contrast_sweep.mjs "$OUT/render" "$OUT/light" --base http://127.0.0.1:5941 --theme light
 node checks/first_paint.mjs "$OUT/first_paint" --base http://127.0.0.1:5941
 node checks/appearance_control.mjs "$OUT/control" --base http://127.0.0.1:5941
+node checks/header.mjs "$OUT/header" --base http://127.0.0.1:5941
+node checks/settings_dialog.mjs "$OUT/settings" --base http://127.0.0.1:5941
+node checks/chart_focus.mjs "$OUT/chart_focus" --base http://127.0.0.1:5941
+node checks/opened_disclosures.mjs "$OUT/render" --base http://127.0.0.1:5941
+node checks/focus_seen.mjs "$OUT/render" --base http://127.0.0.1:5941
+node checks/type_everywhere.mjs "$OUT/render" --base http://127.0.0.1:5941
+node checks/page_facts.mjs "$OUT/render" "$OUT/facts" --base http://127.0.0.1:5941
 ```
+
+`render_pages.py` needs a folder that does not exist yet (it makes a temporary database there). Its pages come
+from the preview application of `validation/local_ui_preview.py`, which adds a purple strip "LOCAL UI PREVIEW"
+at the top of each page; the real site has none.

@@ -1,4 +1,6 @@
-{# The application script: the React islands (so far the Appearance control in the header). A module, so it
-   runs after the page has been read and never delays the first paint. The sign-in page does not include it.
+{# The application script: the React islands (so far the header's Appearance control and Settings button). A module with
+   "async": the browser fetches it while it reads the page and runs it when it has arrived, so it delays neither
+   the first paint nor the page's other scripts (the charts); the script itself waits until the page has been
+   read before it looks for its places. The sign-in page does not include it.
    Source: frontend/src/main.ts; built file: static/app/app.js (cd frontend && npm run build). #}
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='app/app.js') }}"></script>
+<script nonce="{{ csp_nonce }}" type="module" async src="{{ url_for('static', filename='app/app.js') }}"></script>

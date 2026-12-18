@@ -591,16 +591,17 @@ class ResponsiveLayoutTest(LayoutCase):
 
     def test_results_use_the_wide_workspace_and_forms_stay_narrow(self):
         for name in ["a", "b", "c", "d", "e"]:
-            self.assertIn('<main class="wide">', PAGES[name], name)
+            # Increment 2 of the frontend overhaul: <main> is also the target of the skip link (id, tabindex).
+            self.assertIn('<main id="main" class="wide" tabindex="-1">', PAGES[name], name)
             self.assertIn('<body class="results-page">', PAGES[name], name)
         upload = web.app.test_client().get("/").get_data(as_text=True)
-        self.assertIn("<main>", upload)
+        self.assertIn('<main id="main" tabindex="-1">', upload)
         self.assertNotIn('class="results-page"', upload)
         css = style_of(PAGES["a"])
         self.assertRegex(css, r"main\.wide, \.header-inner\.wide \{ max-width: 1680px;")
         self.assertRegex(css, r"main \{[^}]*max-width: 1200px")
         # Prose keeps its own reading width inside the wide workspace.
-        self.assertIn("--measure: 70ch", css)
+        self.assertIn("--measure: 63ch", css)  # ruling F23 item 6 (was 70ch): the same line length in IBM Plex
         self.assertRegex(css, r"\.results-page :where\([^)]*\.result-section[^)]*\) :where\(p, li, dd, figcaption\) "
                               r"\{ max-width: var\(--measure\); \}")
 
@@ -850,8 +851,10 @@ class PageStructureTest(LayoutCase):
         """FIX_PLAN_4 Q5: the body has a pixel font size, so the header links get a size relative to the root."""
 
         css = style_of(PAGES["c"])
-        self.assertRegex(css, r"\.study-nav \{[^}]*font-size: 1rem;")
-        self.assertRegex(css, r"\.study-link \{[^}]*font-size: 0\.9rem;")
+        # Frontend increment 4: the sizes are tokens of the type scale, which are written in rem.
+        self.assertRegex(css, r"\.study-nav \{[^}]*font-size: var\(--text-md\);")
+        self.assertRegex(css, r"\.study-link \{[^}]*font-size: var\(--text-sm\);")
+        self.assertRegex(css, r"--text-sm: 0\.875rem; --text-md: 1rem;")
         # FIX_PLAN_5 C3: no rule (in any media block) sets a pixel size on the links again.
         for selector in (r"\.study-nav a", r"\.study-link", r"\.study-nav"):
             for rule in re.findall(r"([^{}]*)\{([^{}]*)\}", css):
@@ -870,9 +873,13 @@ class PageStructureTest(LayoutCase):
 
     def test_p5_the_studies_layout_has_its_landmarks(self):
         source = (ROOT / "templates" / "studies" / "_layout.html").read_text(encoding="utf-8")
-        self.assertIn('<main class="study-pages">', source)
-        self.assertIn('<nav class="study-nav no-print" aria-label="Studies">', source)
-        self.assertIn('<main class="study-pages">', PAGES["history"])
+        self.assertIn('<main id="main" class="study-pages" tabindex="-1">', source)
+        # Increment 2 of the frontend overhaul: the layout takes its header, and with it the study links, from
+        # the shared header (templates/_header.html). The <nav> string is unchanged.
+        self.assertIn('{% include "_header.html" %}', source)
+        header = (ROOT / "templates" / "_header.html").read_text(encoding="utf-8")
+        self.assertIn('<nav class="study-nav no-print" aria-label="Studies">', header)
+        self.assertIn('<main id="main" class="study-pages" tabindex="-1">', PAGES["history"])
         self.assertRegex(PAGES["history"], r'<nav class="study-nav no-print" aria-label="Studies">')
 
     def test_p5_every_scroll_box_of_the_result_pages_is_named_and_keyboard_reachable(self):
@@ -1091,7 +1098,8 @@ class SimplifiedOverviewTest(LayoutCase):
         css = style_of(PAGES["a"])
         screen = css[:css.index("@media print")]
         self.assertRegex(screen, r"\n\s*\.sv-meta-line \{[^}]*max-width: none;")
-        self.assertRegex(screen, r"\n\s*\.sv-lead \{[^}]*font-size: 1rem;")
+        self.assertRegex(screen, r"\n\s*\.sv-lead \{[^}]*font-size: var\(--text-md\);")  # a token since increment 4
+        self.assertRegex(screen, r"--text-md: 1rem;")
         self.assertRegex(css[css.index("@media print"):], r"\.sv-lead \{ font-size: inherit; \}")
 
 

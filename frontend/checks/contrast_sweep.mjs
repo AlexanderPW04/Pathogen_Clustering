@@ -15,10 +15,23 @@
 //     field     the text and placeholder of inputs, selects and text areas against their fill (4.5:1)
 //     edge      the border of a field, button or button-like link against what is outside and inside it (3:1);
 //               a control whose fill already differs 3:1 from the outside passes on its fill
-//     focus     with focus-visible forced: the focus ring (box-shadow) against what is outside the element (3:1)
+//     focus     with focus-visible forced: the focus outline against what it is drawn on (3:1). That is what
+//               lies outside the element, or the element's own fill when the outline is drawn inside it (a
+//               negative outline-offset: the mode switch, the rows of the menu). An element without an outline
+//               fails ("no focus outline"). A shadow is not taken for a focus indicator (increment 4 made every
+//               one an outline; the action bar's buttons and the menu have shadows that mean something else).
+//     cut       with focus-visible forced: an outline that an enclosing box with "overflow" cuts off on a side
+//               where that box cannot be scrolled further (so the reader could never see that side of it)
 //   Not measured: check boxes, radio buttons and sliders (drawn by the browser; look at the pictures), text on a
 //   picture or gradient (listed as "image"), disabled controls (listed as "disabled", exempt in WCAG), and text
 //   that is fully transparent at that moment (Plotly's chart toolbar until the pointer is over the chart).
+//   The focus outline of two elements with tabindex="-1" is not asked for either (counted as "skipTarget"): the
+//   Tab key never stops there. They are <main>, where the link "Skip to content" sends the focus, and the result
+//   box of a publication review (.conclusion), where the page's script sends it. The stylesheet gives them no outline
+//   on purpose: with tabindex="-1" a click in the text also puts the focus there, and an outline around the
+//   whole content would then appear at the next key press. The skip link itself is measured like every link.
+//   Nor is the link in the purple band "LOCAL UI PREVIEW" (counted as "previewBand"): that band is written by
+//   the tool that renders the pages (validation/local_ui_preview.py), not by the application.
 //   Writes report.json (every failure, grouped, with a count and an example) and INDEX.md. Exit code 1 when a
 //   page has a failure.
 import { chromium } from 'playwright-core'
@@ -66,7 +79,7 @@ const SWEEP = `((state) => {
     return cs.visibility === 'visible' && r.width > 1 && r.height > 1 && !(cs.position === 'absolute' && cs.clip !== 'auto') }
   const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.') : '')
   const where = (el) => { const parts = []; for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = n.parentElement) parts.unshift(name(n)); return parts.join(' > ') }
-  const groups = new Map(); const counts = { text: 0, field: 0, edge: 0, focus: 0, native: 0 }
+  const groups = new Map(); const counts = { text: 0, field: 0, edge: 0, focus: 0, native: 0, skipTarget: 0, previewBand: 0 }
   const fail = (kind, el, fg, bg, value, need, example, note) => {
     const key = [kind, name(el), hex(fg), hex(bg), note || ''].join('|')
     const g = groups.get(key) || { kind, element: name(el), where: where(el), colour: hex(fg), against: hex(bg), ratio: Math.round(value * 100) / 100, need, count: 0, example: String(example || '').trim().slice(0, 60), note: note || '' }
@@ -131,17 +144,44 @@ const SWEEP = `((state) => {
     const worst = Math.min(ratio(edge, outside), ratio(edge, fill))
     if (worst < 3) fail(disabled(el) ? 'disabled' : 'edge', el, edge, ratio(edge, outside) <= ratio(edge, fill) ? outside : fill, worst, 3, el.textContent || el.value || type)
   }
-  // 4. the focus ring (only when focus-visible is forced)
+  // 4. the focus outline (only when focus-visible is forced)
+  // The name of the enclosing box that cuts off an outline reaching "grow" px beyond the element, or ''.
+  const cutBy = (target, grow) => {
+    const r = target.getBoundingClientRect()
+    for (let n = target.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+      const b = n.getBoundingClientRect()
+      const clip = { left: b.left + parseFloat(cs.borderLeftWidth), top: b.top + parseFloat(cs.borderTopWidth), right: b.right - parseFloat(cs.borderRightWidth), bottom: b.bottom - parseFloat(cs.borderBottomWidth) }
+      if (r.left < clip.left || r.right > clip.right || r.top < clip.top || r.bottom > clip.bottom) continue  // partly scrolled out of view: the reader scrolls it in
+      const sides = []
+      if (cs.overflowX !== 'visible') {
+        if (r.left - grow < clip.left - 0.5 && n.scrollLeft <= 0) sides.push('left')
+        if (r.right + grow > clip.right + 0.5 && n.scrollLeft + n.clientWidth >= n.scrollWidth - 1) sides.push('right')
+      }
+      if (cs.overflowY !== 'visible') {
+        if (r.top - grow < clip.top - 0.5 && n.scrollTop <= 0) sides.push('top')
+        if (r.bottom + grow > clip.bottom + 0.5 && n.scrollTop + n.clientHeight >= n.scrollHeight - 1) sides.push('bottom')
+      }
+      if (sides.length) return name(n) + ' cuts it off at the ' + sides.join(', ')
+    }
+    return ''
+  }
   if (state === 'forced') {
     for (const el of document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]')) {
-      const target = el.matches('.mode-option input') ? el.nextElementSibling : el  // that ring is drawn on the label text
+      const target = el.matches('.mode-option input') ? el.nextElementSibling : el  // that outline is drawn on the label text
       if (!target || !shown(target) || el.disabled) continue
+      if (el.matches('main[tabindex="-1"], .conclusion[tabindex="-1"]')) { counts.skipTarget++; continue }  // the two named at the head of this file; anything else with tabindex="-1" is still measured
+      if (el.closest('body > div[style*="#5b2a86"]')) { counts.previewBand++; continue }  // the rendering tool's band, not the application's
       const cs = getComputedStyle(target); counts.focus++
-      const outside = behind(target.parentElement).color
-      const ring = cs.boxShadow !== 'none' ? parse(cs.boxShadow) : (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 ? parse(cs.outlineColor) : null)
-      if (!ring) { fail('focus', target, outside, outside, 1, 3, el.textContent || el.value, 'no focus ring'); continue }
-      const colour = over(ring, outside)
-      if (ratio(colour, outside) < 3) fail('focus', target, colour, outside, ratio(colour, outside), 3, el.textContent || el.value)
+      const drawn = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0
+      const offset = parseFloat(cs.outlineOffset) || 0
+      const around = behind(offset < 0 ? target : target.parentElement).color  // what the outline is drawn on
+      if (!drawn) { fail('focus', target, around, around, 1, 3, el.textContent || el.value, 'no focus outline'); continue }
+      const colour = over(parse(cs.outlineColor), around)
+      if (ratio(colour, around) < 3) fail('focus', target, colour, around, ratio(colour, around), 3, el.textContent || el.value, offset < 0 ? 'drawn inside the element' : '')
+      const cut = offset < 0 ? '' : cutBy(target, offset + parseFloat(cs.outlineWidth))
+      if (cut) fail('cut', target, colour, around, ratio(colour, around), 3, el.textContent || el.value, cut)
     }
   }
   return { failures: [...groups.values()], counts }

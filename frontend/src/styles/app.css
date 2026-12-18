@@ -1,12 +1,14 @@
 /* The one stylesheet of the site (built to static/app/app.css). Layer order: Tailwind's theme variables, our
    tokens, the page rules and the header control's rules (components), then Tailwind utilities. Tailwind's
    reset (Preflight) is left out on purpose: it would change markup that has not been restyled
-   (feasibility_tooling_2.md section 2.4).
+   (feasibility_tooling_2.md section 2.4). fonts.css only declares the font files (@font-face), so it needs no
+   layer.
    Utilities carry the "tw:" prefix, so no old class word (inline, sticky, hidden, ...) can become a utility, and
    only the folders named by @source are scanned for them. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(tw);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./fonts.css";
 @import "./tokens.css" layer(base);
 @import "./components.css" layer(components);
 @import "./shell.css" layer(components);
@@ -29,6 +31,9 @@
   --color-heading: var(--heading);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-neutral-border: var(--neutral-border);
+  --color-control-border: var(--control-border);
   --radius-sm: var(--radius-small);
 }
 /* If a component ever writes "tw:dark:...", it means our data-theme attribute, on screens only, like the dark
