@@ -1,0 +1,18 @@
+{# The collaborator's Nextstrain build as this server last read it (account group D; studies/sources.build_box).
+   Beside the overview and never part of it: closed by default, not printed, in no export or report. Its labels are
+   the build's own; they are not this study's typing and are not used in any number of the page. #}
+{% set b = study.build %}
+<details class="more no-print" id="nextstrain-build">
+  <summary>{{ b.summary }}</summary>
+  {% for line in b.lines %}<p class="help">{{ line }}</p>{% endfor %}
+  {% if b.rows %}
+  <div class="scroll" role="region" aria-label="Table: genomes of this study in the Nextstrain build" tabindex="0"><table>
+    <thead><tr><th scope="col">Genome</th>{% if b.field %}<th scope="col">Label in the build ({{ b.field }})</th>{% endif %}</tr></thead>
+    <tbody>{% for name, label in b.rows %}<tr><td>{{ name }}</td>{% if b.field %}<td>{{ label or 'not given' }}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if b.more %}<p class="help">and {{ '{:,}'.format(b.more) }} more.</p>{% endif %}
+  {% endif %}
+  {% if b.read %}<p class="help">{{ b.read }}</p>{% endif %}
+  {#- Last: it follows the earlier read in time, and nothing below it touches the warning block. #}
+  {% if b.problem %}<p class="freshness warn">{{ b.problem }}</p>{% endif %}
+</details>

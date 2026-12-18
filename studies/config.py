@@ -8,6 +8,7 @@ STUDY_ARTIFACT_DIR   Durable directory for retained files (uploads, processed in
                      Default: instance/artifacts. In deployment it must be a persistent volume.
 STUDIES_ENABLED      "false" switches persistent studies off.
 SECRET_KEY           Signs login sessions; required for logins that survive a restart.
+SOURCE_ALLOWED_HOSTS Optional: host names a study's source file may be read from (see settings()).
 APP_VERSION          Optional: the code version recorded with every detailed analysis (see code_version).
 
 On Render (the RENDER variable is set) studies stay off unless STUDY_DATABASE_URL, STUDY_ARTIFACT_DIR and
@@ -39,6 +40,11 @@ ANALYSIS_MAX_BYTES = 60 * 1024 * 1024
 STALE_RUN_MINUTES = 120
 LARGEST_ID = 2 ** 31 - 1  # the largest INTEGER key PostgreSQL stores (SQLite's limit is higher)
 MAX_RETENTION_DAYS = 36_500  # the longest retention period a study records (about 100 years)
+# A study's source file (studies/fetch.py): the same 10 MB as an upload by hand (app.py), and one time limit for
+# every step of one read, so a slow host cannot hold a server thread.
+FETCH_MAX_BYTES = 10 * 1024 * 1024
+FETCH_SECONDS = 60  # the register
+BUILD_SECONDS = 30  # the Nextstrain build (step D4b)
 
 NOT_SET_UP = "Saved studies are not set up on this server."
 SWITCHED_OFF = "Saved studies are switched off on this server."
@@ -77,6 +83,10 @@ def settings():
             "database_url": database_url or f"sqlite:///{(INSTANCE / 'studies.db').as_posix()}",
             "artifact_dir": Path(artifact_dir) if artifact_dir else INSTANCE / "artifacts",
             "default_retention_days": default_retention_days(),
+            # SOURCE_ALLOWED_HOSTS: the only host names a study's source file may be read from (exact names,
+            # separated by commas; a host that a link redirects to must be listed too). Blank: any public host.
+            "source_hosts": frozenset(name.strip().lower() for name in
+                                      (os.environ.get("SOURCE_ALLOWED_HOSTS") or "").split(",") if name.strip()),
             # On a shared host the sign-in cookie travels over HTTPS only, unless explicitly switched off.
             "secure_cookie": running_on_render()
             and (os.environ.get("SESSION_COOKIE_SECURE") or "").strip().lower() not in {"0", "false", "no"}}

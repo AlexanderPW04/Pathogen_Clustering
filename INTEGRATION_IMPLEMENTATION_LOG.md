@@ -1983,6 +1983,179 @@ per run than before. Not tested: PostgreSQL, gunicorn, several worker
 processes, browsers other than Chrome, the hosted site, the full 30 minutes
 by the clock (2 to 20 s lifetimes were used).
 
+### Updating a study from a file link (account group D, December 17 and 18, 2026)
+
+A later change on this branch, built on December 17 and 18, 2026 on top of the
+frontend overhaul and account groups A, B and C; not committed, not pushed,
+not deployed. Saved studies stay switched off on the hosted site, so nothing
+of this change is offered there. Design, critique and rulings:
+`.claude/specs/accounts/` (`design_D_updating.md`, `critique_D_updating.md`,
+`RULINGS.md`, group D); plan, build rulings, the coordinator's list for the
+documents and records: `.claude/specs/accounts/build_D/` (`PLAN.md`,
+`RULINGS_BUILD.md`, `FACTS_D5.md`, `progress.md`, `verify_*.md`,
+`verify2_*.md`). The user's documentation: `docs/PERSISTENT_STUDIES.md`,
+"Updating a study from a file link".
+
+No schedule is configured. Nothing was tried with a real laboratory file.
+
+What it does: an owner saves in Study settings the https address of the
+register that the laboratory keeps up to date, with the source system name and
+the import mode, and optionally one address per kind of scientific file. The
+file is read only when an uploader or owner presses "Check the source now" on
+the study page, or when `python manage_studies.py fetch-source` is run on the
+server. A changed file is imported like a batch made by hand, with the same
+checks but without a preview (channel `feed`), and is listed under History;
+the same file imports nothing; a refused file leaves the study unchanged and
+the page says why. Only the owner's settings form shows the whole address;
+members see the host. If an owner ticks "Read the build's public file when
+this study's source is checked", the same check then reads the collaborator's
+public Nextstrain build into one closed box on the study page: the build's
+update date, how many of this study's usable genomes are in it (names compared
+exactly), and at most 50 names and, when an owner names a field of the build,
+one label each as the build gives it. The box is not printed and is in no
+export, report or calculation; the build's sample dates are not read (rounded
+decimal dates can be a day off).
+
+Files: new `studies/fetch.py`, `studies/sources.py`,
+`studies/nextstrain_build.py`, `migrations/versions/0005_study_sources.py`
+(table `study_sources`), `templates/_nextstrain_build.html`,
+`tests/fixtures/nextstrain/synthetic_build.json` (labeled synthetic) and five
+test modules; changed in the saved-studies add-on `study_views.py`,
+`manage_studies.py`, `studies/models.py`, `studies/config.py`,
+`studies/backup.py`, `studies/ingest.py` (two rules for the channel `feed`
+only), `studies/state.py` and `studies/reports.py` (the sentence when ticked),
+`studies/study_settings.py` (a comment), `studies.example.env`
+(`SOURCE_ALLOWED_HOSTS`), `templates/studies/settings.html`,
+`templates/studies/batch.html`, `templates/_study_header.html`,
+`frontend/checks/render_pages.py` (92 pages) and `frontend/README.md`. Small
+changes in shared code, each named: `genomics/surveillance_overview.py`
+(`address_issue` takes an optional `limit`; nothing else), `studies/db.py`
+(`hide_parameters=True` on both engines, `PRAGMA secure_delete=ON` for
+SQLite), `templates/index.html` (two lines that include the box on a study's
+page). Not changed: `app.py` (so the Content-Security-Policy), the one-off
+analysis, every calculation, threshold and validation rule of uploads by hand,
+`templates/_surveillance_overview.html`, `static/`, `frontend/src` (no
+frontend build), `literature/`, `requirements.txt`, `Dockerfile`. No new
+package.
+
+Rules of the feed only (uploads by hand keep their rules):
+- The register needs a `Snapshot_Date` column with the same date in every row
+  (a file read while it is being written ends in a cut row), not later than
+  tomorrow (UTC), and at most 20,000 rows (100,000 rows held the server for
+  minutes).
+- Further files: a record taken out of use by hand does not come back (the
+  exact name counts; the same name in another letter case is another record);
+  a pooled variant file must name its sample; together at most 50,000 rows or
+  records in one check, counted from the bytes before anything is staged (the
+  line breaks of each text table, so its heading line counts).
+- The laboratory's file wins over a value corrected only in this application:
+  the next changed file overwrites it, or is refused when the hand-made batch
+  has a later date. The settings page says so.
+
+Tests and checks:
+- Five test modules, 97 test functions: `tests/test_source_fetch.py`,
+  `tests/test_study_sources.py`, `tests/test_fetch_source_command.py`,
+  `tests/test_nextstrain_build.py`, `tests/test_source_files.py`. The tests of
+  D2b, D3a, D3b and D4b were written first and seen failing; those of the file
+  reader (D1), the saved address (D2a) and the build reader (D4a) were shown
+  failing on changed code (mutations) instead.
+- Mutations: builders and checkers changed the code one place at a time in
+  copies (more than 200 changes). The changes that no test caught are listed
+  in the records, among them where the reader checks the size (the same
+  refusal comes after at most about 1 MB more is read).
+- Security checks against an https server on 127.0.0.1 with a test
+  certificate, with a guard that stopped every other connection: redirects to
+  private addresses, dripped, endless and cut answers, too large and
+  compressed answers, a wrong certificate, a token planted in the addresses
+  (found only in the owner's settings form and in `study_sources`, and in the
+  database's backups and write-ahead file; see the limits), four requests at
+  once while a source dripped for 60 s (all answered), CSRF, roles, a former
+  owner, an archived study. Two must-fix findings of the first half and four
+  of the second were repaired, with tests.
+- One fault while building, for the record: the first test script of one
+  builder let a host name be looked up again, so it tried six connections to a
+  public address. Each ended at its 2-second limit; none opened and nothing
+  was sent. Every later script sent its connections to 127.0.0.1 behind a
+  guard that refuses any other address.
+- Calculations: the same files by hand and through the file link gave equal
+  numbers, overview CSV and run files; pages and downloads of a study without
+  a source, or with the build not ticked, were equal to those before the
+  change apart from times, tokens, result numbers and file checksums (the
+  settings page has the new fields).
+- Pages: headless Chrome at 1440 and 360 px, light and dark: no page wider
+  than the window, no console error, none of the words this feature never
+  uses, the box closed and not printed, the button reached by Tab.
+- The one real read. Once, on 2026-12-18 (UTC), a checker read the public
+  dataset https://nextstrain.org/zika with the reader as built: 1,032,749
+  bytes in 11.86 s; updated 2026-11-15; 1,045 samples. That build has no field
+  `clade_membership` (it has gt, num_date, author, country, region, div,
+  strain, url), and its names are accessions. So the label field depends on
+  the build, and a genome is found only when the study's
+  `Representative_Sequence_ID` is the build's own tip name. This was a public
+  example dataset, not the collaborator's build (its address is not
+  configured), and no study data were sent.
+- Confirmation after the repairs: 35 modules "Ran 785 tests", "OK" (first
+  half); 39 modules "Ran 853 tests in 2,042 s", "OK" (second half).
+- The first completed run of the whole suite after this change (an earlier run
+  was stopped before two edits of explanatory text: a docstring in
+  `studies/state.py` and the help of a setting in `studies.example.env`) ended
+  with one error in 1,906 tests: a new test
+  (`PrivacyTest.test_a_database_error_holds_no_address`) expected the error
+  page, and an older test module leaves the shared application in testing
+  mode, in which Flask raises the error instead of answering with the page.
+  The test now asks for the page itself; no code of the application changed.
+  The whole suite was then run again (the count below).
+- Updating a study from a file link was tested locally with the Flask test
+  client, with the reader given its answers by a stand-in (a scripted host on
+  a socket pair, or a replaced fetch), and by independent checkers with an
+  https server on 127.0.0.1 with a test certificate and with headless Chrome
+  against the application on 127.0.0.1, each time with a temporary SQLite
+  database and a local files folder, invented register and scientific files, a
+  labeled synthetic Nextstrain build and password accounts. No test contacts a
+  public address. It is not configured or observed on the hosted site, where
+  saved studies stay switched off; PostgreSQL was not used in these tests.
+- The whole suite after this change (2026-12-18):
+  "Ran 1906 tests in 4031.019s", "OK (skipped=1)".
+- After that run, three read-only checkers read the written documents against
+  the code. They rated no finding as one that must be corrected, 12 as
+  sentences that should be corrected (imprecise, not true in a special case,
+  or stale) and 11 as points of wording; two more checkers then read the
+  corrections. 38 places of text were corrected in 14 files: seven documents,
+  the help of the options `--all` and `--analyze` of the fetch command, one
+  sentence of the history page (it now names the register source file among
+  the settings), and comments or docstrings in six code files. No behaviour
+  changed. The whole suite after these corrections (2026-12-18):
+  "Ran 1906 tests in 4035.893s", "OK (skipped=1)". This bullet was written
+  after that run; the modules that read the documents, the frontend modules
+  and the five modules of this group were then run again: "Ran 257 tests",
+  "OK".
+
+Known limits: no schedule is configured; the Windows Task Scheduler steps and
+the cron line of the design (`.claude/specs/accounts/design_D_updating.md`, a
+local record that is not in git; the cron line uses `flock`, which macOS does
+not have) are instructions that were not run, and a host's separate cron
+service cannot reach the study disk. Not tried with a real laboratory file or
+the collaborator's build; no real name lookup beyond the one public read. Not
+exercised: PostgreSQL, Linux, Docker, gunicorn, several worker processes, the
+hosted site, a host with 512 MB. Memory: the heaviest build the limits allow
+needed about 240 MB in the reader and raised the server process by about 275
+MB, so a small host needs lower limits before an owner there ticks a build to
+read (the Zika build needed 6.9 MB); the limits are constants in the code
+(`FETCH_MAX_BYTES` in `studies/config.py`, `MAX_BRACKETS` and `MAX_SAMPLES` in
+`studies/nextstrain_build.py`), not settings. One kept read of a build can be
+up to about 28 MB in the database and in every backup (replaced at each read).
+A removed address: SQLite overwrites it in the database file
+(`secure_delete`), but `studies.db-wal` can hold it until SQLite writes over
+it, and backups made earlier keep it. The name lookup has no time limit of its
+own. A certificate that names the host only in its common name is accepted.
+`SOURCE_ALLOWED_HOSTS` set to commas and spaces only means any public host. A
+process stopped between the commit and the result leaves the header one
+revision behind until the next check. A study with a register source and a
+ticked build, no revision yet, whose register check fails: the press says the
+build was read, and the box appears with the first revision. The header and
+the "same file" sentence name the register's host only. Browsers other than
+Chrome, a real screen reader, touch and a real print dialog were not tried.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

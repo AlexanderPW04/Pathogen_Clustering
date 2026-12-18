@@ -4,8 +4,9 @@
   source, receipt by source contract). Every value is optional; a blank one is "not specified" and is never
   guessed from the data or from a file name.
 - The study's Nextstrain connection: the dataset address, the build's label and date, the source revision it was
-  made from, and optionally the list of genome IDs the build includes. It is a link: nothing is sent to or
-  fetched from the build.
+  made from, and optionally the list of genome IDs the build includes. It is a link: nothing is sent to the
+  build. Its public file is read only when an owner ticks the box for it (studies/sources.check_build), and then
+  only for one closed box on the study page; without the tick nothing is fetched from the build.
 - The retention period, which is a recorded policy: nothing is deleted automatically.
 
 Each function returns the new value and, when something cannot be accepted, the sentence to show instead.

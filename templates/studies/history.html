@@ -41,7 +41,7 @@
       <label>Role <select name="role"><option value="viewer">viewer (read)</option><option value="uploader">uploader (import and analyze)</option><option value="owner">owner (also members)</option></select></label>
       <button type="submit" class="secondary small">Add or change member</button>
     </form>{% else %}<p class="help">The study is archived, so its members can no longer be changed.</p>{% endif %}
-    <p class="help">Declared context, the Nextstrain connection, the simulated-records label and the retention period are in the <a href="{{ url_for('studies.study_settings_page', study_id=study.id) }}">study settings</a>.</p>
+    <p class="help">Declared context, the Nextstrain connection, the register source file, the simulated-records label and the retention period are in the <a href="{{ url_for('studies.study_settings_page', study_id=study.id) }}">study settings</a>.</p>
     {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.archive', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small danger">Archive study (read-only)</button></form>{% endif %}
   {% endif %}
   <h3>Retention</h3>

@@ -100,7 +100,9 @@ def study_table(overview):
     if link.get("source") == "study" and link.get("configured"):
         # With the build's supplied list: how many usable genomes of this scope are in it (never a denominator).
         counted = link.get("matched") is not None
-        add("nextstrain", "Nextstrain dataset (a link; no data exchange)", link["url"], link.get("details", ""),
+        name = ("Nextstrain dataset (a link; its public file is read for the study page only)"
+                if link.get("public_file_read") else "Nextstrain dataset (a link; no data exchange)")
+        add("nextstrain", name, link["url"], link.get("details", ""),
             numerator=link["matched"] if counted else "", denominator=link["usable"] if counted else "")
     if not rows:
         return table

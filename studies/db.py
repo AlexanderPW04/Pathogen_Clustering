@@ -33,12 +33,16 @@ def sqlite_folder(url):
 
 
 def make_engine(url):
-    """An engine; SQLite gets foreign keys, a busy timeout, and write-ahead logging for concurrent readers."""
+    """An engine; SQLite gets foreign keys, a busy timeout, write-ahead logging for concurrent readers, and
+    deleted values overwritten.
+
+    hide_parameters: the message of a failed statement names no value, because Flask logs it and a value can be a
+    study's source address (account group D)."""
 
     url = engine_address(url)
     if url.startswith("sqlite:///"):
         sqlite_folder(url)
-        engine = create_engine(url, connect_args={"timeout": 30, "check_same_thread": False})
+        engine = create_engine(url, connect_args={"timeout": 30, "check_same_thread": False}, hide_parameters=True)
 
         @event.listens_for(engine, "connect")
         def sqlite_settings(connection, _record):
@@ -49,6 +53,10 @@ def make_engine(url):
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA busy_timeout=30000")
+            # A deleted or replaced value is overwritten with zeros. Without this its bytes stay in the file's
+            # free space and are copied into later backups; a study's removed source address can hold the
+            # secret of a share link (account group D).
+            cursor.execute("PRAGMA secure_delete=ON")
             cursor.close()
 
         @event.listens_for(engine, "begin")
@@ -57,7 +65,7 @@ def make_engine(url):
             connection.exec_driver_sql("BEGIN IMMEDIATE")
 
         return engine
-    return create_engine(url, pool_pre_ping=True)
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 def alembic_config(url):

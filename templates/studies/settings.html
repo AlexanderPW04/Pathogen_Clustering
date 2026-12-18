@@ -15,6 +15,8 @@
     <dd>{% for key, label, hint in options.CONTEXT_TEXT %}{{ label }}: {{ context.get(key) or 'not specified' }}; {% endfor %}genome scope: {{ (context.get('genome_scope') or 'not specified')|replace('_', ' ') }}; QC outcomes: {{ context.get('qc_source') or 'not specified' }}{% if context.get('receipt_by_contract') %}; every specimen of the sources was received (source contract){% endif %}.</dd>
     <dt>Nextstrain connection</dt>
     <dd>{% if link.get('url') %}{{ link.url }}{% if link.get('build_label') %}; build {{ link.build_label }}{% endif %}{% if link.get('build_date') %}; dated {{ link.build_date }}{% endif %}{% if link.get('source_revision') %}; made from {{ link.source_revision }}{% endif %}{% if link.get('included_ids') is not none %}; {{ link.get('included_count', 0) }} included genome ID(s) supplied{% endif %}.{% else %}Not configured.{% endif %}</dd>
+    <dt>Register source file</dt>
+    <dd>{% if source %}A file at {{ source_host }}; source system {{ source.source_namespace }}; {{ 'full snapshot' if source.mode == 'snapshot' else 'update' }}{% if source_files %}; {{ source_files|length }} file(s) for the detailed analysis at {{ file_hosts|join(', ') }}{% endif %}.{% else %}Not configured.{% endif %}</dd>
     <dt>Simulated records</dt><dd>{{ 'Yes: this study is labeled as holding simulated records.' if study.synthetic else 'Not labeled.' }}</dd>
     <dt>Retention</dt><dd>{% if study.retention_days %}{{ study.retention_days }} days recorded{% else %}No period recorded{% endif %}; nothing is deleted automatically.</dd>
   </dl>
@@ -43,7 +45,8 @@
 
 <section aria-labelledby="nextstrain-title">
   <h3 id="nextstrain-title">Nextstrain connection</h3>
-  <p class="help">An optional link to the collaborator's Nextstrain dataset for this study, with the build details as you supply them. It is a link only: nothing is sent to the build or fetched from it, and a build may show a filtered subset of the genomes.</p>
+  {% if build %}<p class="help">An optional link to the collaborator's Nextstrain dataset for this study, with the build details as you supply them. Its public file is read when this study's source is checked, only for one closed box on the study page; nothing is sent to the build, and a build may show a filtered subset of the genomes.</p>
+  {% else %}<p class="help">An optional link to the collaborator's Nextstrain dataset for this study, with the build details as you supply them. It is a link only: nothing is sent to the build or fetched from it, and a build may show a filtered subset of the genomes.</p>{% endif %}
   <form method="post" enctype="multipart/form-data" class="batch-form" id="nextstrain-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="nextstrain">
     <div class="field-grid">
@@ -63,7 +66,37 @@
       <p class="help" id="included-state">The stored list holds {{ '{:,}'.format(link.get('included_count', 0)) }} genome ID(s), supplied {{ (link.get('updated_at') or '')[:10] }}. A new list replaces it; without one it stays.</p>
       <label class="check"><input type="checkbox" name="remove_list"> <span>Remove the stored list</span></label>
     {% endif %}
+    <label class="check"><input type="checkbox" name="read_build"{% if build %} checked{% endif %}> <span>Read the build's public file when this study's source is checked</span></label>
+    <label>Label to show (optional) <input type="text" name="build_field" maxlength="200" value="{{ build.label_field or '' if build else '' }}" placeholder="for example clade_membership">
+      <span class="help">The name of one field of the build, for example clade_membership. Used only when the box above is ticked.</span></label>
     {% if not locked %}<div class="form-actions"><button type="submit">Save the Nextstrain connection</button></div>{% endif %}
+  </form>
+</section>
+
+<section class="settings-section" aria-labelledby="source-title">
+  <h3 id="source-title">Register source file</h3>
+  <p class="help">An https address of the register that the laboratory keeps up to date. The file is read only when someone presses “Check the source now” or when the fetch command is run on the server. A changed file is imported like a batch, with the same checks but without a preview; every import is listed under History. Correct a value in the laboratory's file itself: the next changed file overwrites a value that was corrected only in this application, by a batch made by hand, or is refused when that batch has a later date.</p>
+  <form method="post" class="batch-form" id="source-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="section" value="source">
+    <div class="field-grid">
+      <label>Register address <input type="text" name="source_address" maxlength="500" value="{{ source.address if source else '' }}" placeholder="https://files.example.org/register.csv">
+        <span class="help">The file must open for anyone who has this address, because this server sends no password. Owners see the whole address; other members see only the name of its host. It is kept in the database and its backups. The register needs a Snapshot_Date column with the same date in every row, not later than tomorrow (UTC), and it may have at most 20,000 rows. Leave the address blank to remove the source.</span></label>
+      <label>Source system name <input type="text" name="source_namespace" maxlength="120" value="{{ source.source_namespace if source else '' }}" placeholder="for example LAB-LIMS"></label>
+      <label>Import mode
+        <select name="source_mode"><option value="delta"{% if not source or source.mode != 'snapshot' %} selected{% endif %}>Update</option><option value="snapshot"{% if source and source.mode == 'snapshot' %} selected{% endif %}>Full snapshot</option></select>
+        <span class="help">Update: only new or changed records. Full snapshot: every record the source holds now. In both modes a missing row never deletes a specimen.</span></label>
+    </div>
+    {# Closed until opened, so the section stays short. Owners see the addresses here only; elsewhere hosts only. #}
+    <details class="more" id="source-files">
+      <summary>Files for the detailed analysis (optional{% if source_files %}; {{ source_files|length }} saved{% endif %})</summary>
+      <p class="help">One https address per kind of file, with the rules of the register address. They are read in the same check as the register, with one limit of 10 MB and one minute for all files together, and imported with it as one batch: if one file cannot be read, nothing is imported. Records already in the study change nothing and new ones are added; a known record with other content is refused (correct it with a batch made by hand). Three rules hold for these files only: a record taken out of use by hand is refused, a pooled variant file must name its sample, and together they may hold at most 50,000 rows or records. Removing the register address removes these too.</p>
+      <div class="field-grid">
+        {% for role, label, accept, several in file_fields %}<label>{{ label }} <input type="text" name="source_file_{{ role }}" maxlength="500" value="{{ source_files.get(role, '') }}"></label>
+        {% endfor %}
+      </div>
+    </details>
+    {% if source_saved %}<p class="help" id="source-saved">{{ source_saved }}</p>{% endif %}
+    {% if not locked %}<div class="form-actions"><button type="submit">Save the source</button></div>{% endif %}
   </form>
 </section>
 

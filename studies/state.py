@@ -20,7 +20,7 @@ from genomics.surveillance_overview import (NOT_SHOWN, accepted_parts, address_i
 from studies.config import STALE_RUN_MINUTES, code_version
 from studies.ingest import FIELDS, ISO_DATE
 from studies.models import (AnalysisRun, DatasetRevision, ImportBatch, SequenceRecord, Specimen, SpecimenVersion,
-                            stored, utc_now)
+                            StudySource, stored, utc_now)
 
 COLUMN_OF = {field: column for column, field in FIELDS.items()}
 STUDY_SOURCE = "Retained study data"
@@ -213,10 +213,20 @@ def register_columns(session, study_id, number):
             if renamed_columns(newest[source])]
 
 
-def study_nextstrain(study, table):
+def build_ticked(session, study_id):
+    """Has an owner ticked "Read the build's public file" (account group D)? Then the sentences that say nothing is
+    fetched from the build are replaced, and only then."""
+
+    return session.scalar(select(StudySource.id).where(StudySource.study_id == study_id,
+                                                       StudySource.kind == "nextstrain")) is not None
+
+
+def study_nextstrain(study, table, reading=False):
     """The study's own Nextstrain connection for an overview of `table` (the shape of nextstrain_link()).
 
-    A link only: nothing is exchanged with the build. When the owner supplied the build's list of included
+    Without `reading` it is a link only: nothing is exchanged with the build. With `reading` (an owner ticked
+    "Read the build's public file"; studies/sources.check_build) only the link's text changes, to say so; nothing
+    of the build enters this record. When the owner supplied the build's list of included
     genomes, the record also says how many usable representative genomes of this scope are in that list (exact
     IDs), as supplied on that date. A build may be a filtered subset, so this is never the denominator.
     """
@@ -231,10 +241,14 @@ def study_nextstrain(study, table):
                         + " The study owner can replace it on the study's settings page."}
     supplied = str(link.get("updated_at") or "")[:10]
     record = {"configured": True, "url": link["url"], "source": "study",
-              "text": "Collaborator's Nextstrain dataset (opens the external site; a link only, no data exchange)",
+              "text": ("Collaborator's Nextstrain dataset (opens the external site; its public file is read when this "
+                       "study's source is checked)") if reading else
+                      "Collaborator's Nextstrain dataset (opens the external site; a link only, no data exchange)",
               "build_label": link.get("build_label"), "build_date": link.get("build_date"),
               "source_revision": link.get("source_revision"), "included_count": link.get("included_count"),
               "updated_at": link.get("updated_at")}
+    if reading:  # the CSV export names it too (studies/reports.py); never the build's labels
+        record["public_file_read"] = True
     label = f" “{link['build_label']}”" if link.get("build_label") else ""
     facts = [text for text in ["build" + label if label else "",
                                f"dated {link['build_date']}" if link.get("build_date") else "",
@@ -319,7 +333,8 @@ def study_overview(session, study, number, run=None, filters=None, register=None
         analysis_time=f"{run.finished_at:%Y-%m-%d %H:%M} UTC" if run and run.finished_at else "Not yet run",
         ids=ids, linked=run is not None, selection=selection, typing=filters.get("typing"),
         synthetic=bool(study.synthetic),  # the study's explicit flag, never read from a label
-        nextstrain=study_nextstrain(study, scoped["table"]),  # the study's own connection, never the server's
+        # the study's own connection, never the server's
+        nextstrain=study_nextstrain(study, scoped["table"], build_ticked(session, study.id)),
         provenance=study_provenance(session, study, number, analysed, len(register["table"]), selection))
     overview["revision"] = number
     overview["batch_id"] = revision and revision.batch_id

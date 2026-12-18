@@ -26,13 +26,17 @@ instance/artifacts. --database-url and --artifact-dir come BEFORE the command. E
   python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key swap-3 --snapshot 2026-12-09 \\
       --scientific-mode replace --replace 14 --note "run 3 was contaminated" [new_run3.csv]
   python manage_studies.py analyze 1 --user alice [--revision 2]
+  python manage_studies.py fetch-source 1 [--analyze]    (reads study 1's saved register source once, as "Check
+                                                        the source now" does, then the Nextstrain build if an
+                                                        owner ticked it, or the build alone when the study has
+                                                        no register source; --all reads every saved source)
   python manage_studies.py backup backup.zip
   python manage_studies.py --database-url sqlite:///restored/studies.db --artifact-dir restored/files restore backup.zip
   python manage_studies.py verify
   python manage_studies.py retention-report             (read only: what a retention decision would concern)
 
-import-batch is the same import service as the upload page (studies.ingest), so a laboratory or pipeline job can
-call it on a schedule; such an automatic feed is not configured by this repository.
+import-batch and fetch-source use the same import service as the upload page (studies.ingest). A laboratory or
+pipeline job may run them repeatedly; no schedule is configured by this repository.
 """
 
 import argparse
@@ -50,9 +54,11 @@ from studies.db import Database, migrate
 from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS
 from studies.ingest import SCIENTIFIC_ROLES, import_batch
 from studies.inputs import study_state
-from studies.models import SCIENTIFIC_MODES, Artifact, ImportBatch, Invitation, Membership, Study, User
+from studies import sources
+from studies.models import (SCIENTIFIC_MODES, AnalysisRun, Artifact, ImportBatch, Invitation, Membership, Study,
+                            StudySource, User)
 from studies.sso import normalize_email
-from studies.state import latest_revision, revision_by_number
+from studies.state import interrupt_stale_runs, latest_revision, revision_by_number
 from studies.storage import LocalArtifactStore
 
 
@@ -214,6 +220,14 @@ def main(argv=None):
     command.add_argument("study_id", type=int)
     command.add_argument("--user", required=True)
     command.add_argument("--revision", type=int, help="an earlier revision (default: the newest)")
+    command = commands.add_parser("fetch-source")
+    which = command.add_mutually_exclusive_group(required=True)
+    which.add_argument("study_id", type=int, nargs="?")
+    which.add_argument("--all", action="store_true",
+                       help="every study with a saved source (a register file link or a ticked Nextstrain build)")
+    command.add_argument("--analyze", action="store_true",
+                         help="then run the detailed analysis of the newest revision when the study has scientific "
+                              "files, no analysis was ever tried on that revision, and no other analysis is running")
     command = commands.add_parser("backup")
     command.add_argument("output")
     command = commands.add_parser("restore")
@@ -308,6 +322,8 @@ def main(argv=None):
             status, message = study_views.run_detailed_analysis(args.study_id, uploader, args.revision)
         print(f"Detailed analysis: {status}. {message}")
         return 0 if status == "succeeded" else 1
+    elif args.command == "fetch-source":
+        return fetch_sources(args, url, folder)
     elif args.command == "retention-report":
         if url.startswith("sqlite:///"):
             try:
@@ -323,6 +339,125 @@ def main(argv=None):
         except ValueError as error:  # for example no database at that location, or not an SQLite database
             sys.exit(str(error))
     return 0
+
+
+def fetch_sources(args, url, folder):
+    """fetch-source: one line per source, then a total; an error of one study never stops the next. Exit status 0
+    when everything was imported, unchanged or skipped as archived; 1 for any problem (busy, still refused, an
+    unknown study, a failed analysis, a Nextstrain build that was not read). The total counts the source files
+    and, when a build was checked, the builds."""
+
+    db, store = Database(url), LocalArtifactStore(folder)
+    try:
+        return fetch_each(args, url, folder, db, store)
+    finally:
+        db.dispose()  # the database file is closed when the command ends
+
+
+def fetch_each(args, url, folder, db, store):
+    if hasattr(sys.stdout, "reconfigure"):
+        # A sentence can name a value of the laboratory's file in any alphabet, and the output of a task of the
+        # operating system is a file in the computer's code page: a letter it cannot hold is written as \uXXXX
+        # instead of ending the command with an error before the next study.
+        sys.stdout.reconfigure(errors="backslashreplace")
+    with db.session() as session:
+        numbers = (list(session.scalars(select(StudySource.study_id).distinct().order_by(StudySource.study_id)))
+                   if args.all else [args.study_id])
+    counts, problem = {"imported": 0, "unchanged": 0, "problem": 0}, False
+    builds = {"read": 0, "not read": 0}
+    for number in numbers:
+        try:
+            line, outcome = fetch_one(db, store, number)
+        except Exception as error:  # noqa: BLE001 - the class only: an error's text could hold the address
+            line, outcome = f"Study {number} source file: the check stopped with an error ({type(error).__name__}).", \
+                "problem"
+        if line:
+            print(line)
+        if outcome in counts:
+            counts[outcome] += 1
+        problem = problem or outcome not in ("imported", "unchanged", "skipped", "build")
+        if outcome in counts or outcome == "build":  # the Nextstrain build after the register, if it is ticked
+            try:
+                line, failed = fetch_build(db, number)
+            except Exception as error:  # noqa: BLE001 - the class only
+                line, failed = (f"Study {number} Nextstrain build: the check stopped with an error "
+                                f"({type(error).__name__})."), True
+            if line:
+                print(line)
+                builds["not read" if failed else "read"] += 1
+            problem = problem or failed
+        if args.analyze and outcome in counts:
+            try:
+                line, failed = analyze_new_revision(url, folder, number)
+            except Exception as error:  # noqa: BLE001 - one study's error never stops the next; the class only
+                line, failed = (f"Study {number} detailed analysis: stopped with an error "
+                                f"({type(error).__name__})."), True
+            print(line)
+            problem = problem or failed
+    total = (f"Checked {sum(counts.values())} source(s): {counts['imported']} imported, {counts['unchanged']} "
+             f"unchanged, {counts['problem']} with a problem")
+    if sum(builds.values()):  # named too: after a build that was not read, the total must not read as "no problem"
+        total += (f"; {sum(builds.values())} Nextstrain build(s): {builds['read']} read, {builds['not read']} not "
+                  "read")
+    print(total + ".")
+    return 1 if problem else 0
+
+
+def fetch_one(db, store, number):
+    """(line, outcome) of one study's register source: imported, unchanged, problem, skipped, unknown or none."""
+
+    with db.session() as session:
+        study = session.get(Study, number) if 0 < number <= LARGEST_ID else None
+        if study is None:
+            return f"No study numbered {number}.", "unknown"
+        register = sources.source_row(session, number) is not None
+        if not register and sources.source_row(session, number, "nextstrain") is None:
+            return f"Study {number} has no source to check.", "none"
+        if study.archived_at is not None:
+            return f"Study {number}: skipped, the study is archived.", "skipped"
+    if not register:
+        return None, "build"  # only the collaborator's build is read (fetch_build)
+    checked = sources.check_register(db, store, number, trigger="command", user_id=None,
+                                     allowed_hosts=settings()["source_hosts"])
+    if checked.result == "imported":
+        return f"Study {number} source file: imported as revision {checked.revision}. {checked.detail}", "imported"
+    outcome = "unchanged" if checked.result in ("same", "no-op") else "problem"
+    return f"Study {number} source file: {checked.sentence}", outcome
+
+
+def fetch_build(db, number):
+    """(line or None, failed) of the study's Nextstrain build, read after its register (account group D, D4b)."""
+
+    checked = sources.check_build(db, number, trigger="command", user_id=None,
+                                  allowed_hosts=settings()["source_hosts"])
+    if checked.result == "none":
+        return None, False
+    return f"Study {number} {checked.sentence}", checked.result != "read"
+
+
+def analyze_new_revision(url, folder, number):
+    """--analyze: the detailed analysis of the study's newest revision, as the analyze command runs it, only when
+    the study has scientific files, that revision has no run of any status (a failing analysis is not repeated at
+    every run of this command), and no analysis of any study is running. Returns (line, failed)."""
+
+    import app as web  # the web application's own analysis, exactly as the page's button runs it
+    import study_views
+
+    study_views.configure(url, folder)
+    line = f"Study {number} detailed analysis: "
+    with study_views.database().session() as session:
+        current = latest_revision(session, number)
+        if not study_views.can_analyze(session, number, current):
+            return line + "not needed (no scientific files).", False
+        if session.scalar(select(AnalysisRun.id).where(AnalysisRun.revision_id == current.id).limit(1)):
+            return line + f"not needed (revision {current.number} was already tried).", False
+        for study_id in set(session.scalars(select(AnalysisRun.study_id).where(AnalysisRun.status == "running"))):
+            interrupt_stale_runs(session, study_id)  # a run left by a stopped server runs out
+        if session.scalar(select(AnalysisRun.id).where(AnalysisRun.status == "running").limit(1)):
+            return line + "not started: another analysis is running.", False
+    with web.app.test_request_context("/"):
+        status, message = study_views.run_detailed_analysis(number, None)
+    return line + f"{status}. {message}", status != "succeeded"
 
 
 def account_command(session, command, user):

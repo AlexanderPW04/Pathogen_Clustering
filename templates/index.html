@@ -640,6 +640,7 @@
           </div>
         {% endif %}
         {% if sv %}{{ surveillance_overview(sv, none if study else dashboard.download_id, study.figure_views if study else dashboard.figure_views, study.overview_links if study else None, study_page=study is not none, details=False) }}{% endif %}
+        {%- if study and study.build %}{% include "_nextstrain_build.html" %}{% endif %}
         {% if not study and keep and keep.state %}{% include "_keep_in_study.html" %}{% endif %}
         {% if study %}
           {# The sections from here on show the detailed analysis, which can be older than the overview above. #}
@@ -946,6 +947,7 @@
          what the detailed analysis needs, and the same closing "Data and methods" block. No empty sections. #}
       <section id="overview" class="result-section overview" aria-labelledby="sv-title">
         {{ surveillance_overview(study.overview, none, study.figure_views or {}, study.overview_links, study_page=True, details=False) }}
+        {%- if study.build %}{% include "_nextstrain_build.html" %}{% endif %}
         <p class="statement" id="study-next-step">{% if study.restore_failed %}The detailed analyses are not shown: {% if study.can_upload %}running the detailed analysis for revision {{ study.revision }} {{ 'shows them' if study.freshness.stale else 'again rebuilds them' }}.{% elif study.archived %}the study is archived, so it cannot be run again.{% else %}an uploader or owner of the study can run the detailed analysis {{ 'of revision ' ~ study.revision ~ ' to show them' if study.freshness.stale else 'again to rebuild them' }}.{% endif %}
           {%- elif study.can_analyze %}The detailed analyses appear here after a detailed analysis has run for this study.{% else %}{{ study.needs_inputs }}{% endif %}</p>
       </section>

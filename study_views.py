@@ -2,8 +2,9 @@
 
 Sign-in, the list of a user's studies, add/update batches (stage -> preview -> commit), the study's results page
 (the existing results page with a study header and the overview of the current revision at the top), detailed
-analysis runs, history, retained reports, retained files, and members. Every route checks the signed-in user's
-membership of the study; anonymous one-off analyses and the public synthetic examples are unaffected.
+analysis runs, history, retained reports, retained files, members, study settings, and a study's source file
+("Check the source now"). Every route checks the signed-in user's membership of the study; anonymous one-off
+analyses and the public synthetic examples are unaffected.
 """
 
 import io
@@ -30,7 +31,7 @@ from genomics.label_spelling import matching
 from genomics.surveillance_overview import (TABLE_NAME, analyzed_ids, export_summary, overview_charts,
                                             resolve_context, split_context)
 from genomics.surveillance_register import COLUMNS as REGISTER_FIELDS, NOT_USED
-from studies import auth, sso, study_settings
+from studies import auth, sources, sso, study_settings
 from studies.assembly import NO_INPUTS, NO_INPUTS_NEXT_STEP, assemble, key_choices
 from studies.config import (ANALYSIS_MAX_BYTES, ANALYSIS_MAX_FILES, BATCH_MAX_FILES, LARGEST_ID, code_version,
                             password_sign_in, settings, sso_settings)
@@ -40,10 +41,10 @@ from studies.ingest import (SCIENTIFIC_ROLES, ImportRefused, commit_batch, disca
 from studies.inputs import has_inputs, study_state
 from studies.keep import NAME as KEPT_NAME
 from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Report, Specimen,
-                            SpecimenVersion, Study, StudyChange, User, stored)
+                            SpecimenVersion, Study, StudyChange, StudySource, User, stored)
 from studies.reports import (FIGURE_FILE, MEDIA, OVERVIEW_FILES, create_overview_report, freeze_overview_report,
                              overview_files, overview_only, report_files, report_title, reports_of, save_artifact)
-from studies.state import (earlier_ids, freshness, freshness_text, interrupt_stale_runs, latest_revision,
+from studies.state import (build_ticked, earlier_ids, freshness, freshness_text, interrupt_stale_runs, latest_revision,
                            latest_successful_run, undone_corrections,
                            register_at, revision_by_number, revision_snapshot, scope_options, scope_snapshot,
                            source_snapshots, study_nextstrain, study_overview, study_provenance)
@@ -343,7 +344,10 @@ def study_header(session, study, role, current):
             "can_analyze": can_analyze(session, study.id, current),
             # one statement, then the next input needed (FIX_PLAN_2 V9)
             "needs_inputs": REGISTER_ONLY + " " + NO_INPUTS_NEXT_STEP,
-            "specimens": session.scalar(select(func.count(Specimen.id)).where(Specimen.study_id == study.id))}
+            "specimens": session.scalar(select(func.count(Specimen.id)).where(Specimen.study_id == study.id)),
+            "source": sources.source_status(session, study),  # host only: every member sees it
+            # "Check the source now": a source is read (the build alone only once the study has a revision)
+            "can_check": sources.can_check(session, study, current is not None)}
 
 
 @blueprint.route("/<int:study_id>")
@@ -372,6 +376,8 @@ def study_page(study_id):
             options = scope_options(register)
             filters, ignored = read_filters(request.args, options)
             overview = study_overview(session, study, current.number, run, filters=filters, register=register)
+            # The collaborator's build: its own closed box beside the overview, never part of it (account group D).
+            page["study"]["build"] = sources.build_box(session, study, register)
             if page.get("dashboard"):
                 # A run saved before 2026-12-04 keeps files that count each spelling of a label on its own: said
                 # under its heading (index.html) before its overview is replaced by the current one.
@@ -934,7 +940,14 @@ def batch(study_id, batch_id):
         not_stored = (item.summary or {}).get("not_stored")
         can_restage = (can_upload and item.status in ("staged", "rejected", "failed") and bool(files)
                        and not not_stored)
+        feed = (item.summary or {}).get("feed")  # a batch read from the study's source file: its host only
+        read_from = None
+        if feed:
+            name = session.scalar(select(User.username).where(User.id == item.created_by_id))
+            read_from = f"{feed['host']}, by " + ("the fetch command" if feed["trigger"] == "command"
+                                                  else name or "a member")
         return render_template("studies/batch.html", study=study, batch=item, role=role, files=files,
+                               read_from=read_from,
                                not_stored=not_stored_text(not_stored) if not_stored else None,
                                revision=revision.number if revision else None, can_upload=can_upload,
                                can_restage=can_restage, scientific_mode=stored(item.scientific_mode, "add"),
@@ -1024,6 +1037,35 @@ def discard(study_id, batch_id):
     return redirect(url_for("studies.history", study_id=study_id))
 
 
+@blueprint.route("/<int:study_id>/source/check", methods=["POST"])
+@login_required
+@auth.csrf_protected
+def check_source(study_id):
+    """"Check the source now": read the study's register source once, then its ticked Nextstrain build (or the
+    build alone when the study has no register source); account group D. It never starts the detailed analysis."""
+
+    with database().session() as session:
+        study, _ = membership_or_404(session, study_id, "uploader")
+        if study.archived_at is not None:
+            abort(403, auth.ARCHIVED_REFUSAL)
+    if not sources.SOURCE_LOCK.acquire(blocking=False):  # never waits: at most one server thread reads a source
+        flash(sources.SERVER_READING)
+        return redirect(url_for("studies.study_page", study_id=study_id))
+    try:
+        checked = sources.check_register(database(), artifact_store(), study_id, trigger="button",
+                                         user_id=current_user.id, allowed_hosts=settings()["source_hosts"])
+        # The build after the register, inside the same lock, with its own claim and time limit.
+        built = sources.check_build(database(), study_id, trigger="button", user_id=current_user.id,
+                                    allowed_hosts=settings()["source_hosts"])
+    finally:
+        sources.SOURCE_LOCK.release()
+    if checked.result != "none" or built.result == "none":
+        flash(checked.sentence)
+    if built.result != "none":
+        flash(built.sentence)
+    return redirect(url_for("studies.study_page", study_id=study_id))
+
+
 def refresh_overview_report(study_id):
     """Freeze the overview of the newest revision as a retained report, once (numbers never change afterwards)."""
 
@@ -1089,7 +1131,7 @@ def run_detailed_analysis(study_id, user_id, number=None):
         # What the run's own files (overview CSV and figure, summary JSON, PDF report, workbook) print about
         # where the data come from: this study and revision, not "an uploaded snapshot".
         provenance = study_provenance(session, study, number, number, len(register["table"]))
-        provenance["nextstrain"] = study_nextstrain(study, register["table"])
+        provenance["nextstrain"] = study_nextstrain(study, register["table"], build_ticked(session, study_id))
         version = code_version()
         digest = manifest["inputs_digest"] if manifest else None
         if manifest is not None:
@@ -1362,7 +1404,8 @@ def members(study_id):
 
 
 # ---------------------------------------------------------------------------------------------
-# Study settings (owners): declared context, Nextstrain connection, simulated-records label, retention
+# Study settings (owners): declared context, Nextstrain connection, register source file, simulated-records
+# label, retention
 # ---------------------------------------------------------------------------------------------
 
 def record_change(session, study, kind, before, after):
@@ -1393,14 +1436,7 @@ def save_settings(session, study, form, upload):
         connection, problem = study_settings.connection_from(form, text, current)
         if problem:
             return f"Not saved. {problem}"
-        before, after = study_settings.connection_summary(current), study_settings.connection_summary(connection)
-        if before == after:
-            return "Nothing changed."
-        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        study.nextstrain = {**connection, "updated_at": stamp} if connection else None
-        record_change(session, study, "nextstrain", before, after)
-        return ("The Nextstrain connection was saved. It is a link: no data are sent to or fetched from the build."
-                if connection else "The Nextstrain connection was removed.")
+        return save_nextstrain(session, study, form, current, connection)
     if section == "retention":
         days, problem = study_settings.retention_from(form)
         if problem:
@@ -1410,7 +1446,89 @@ def save_settings(session, study, form, upload):
         record_change(session, study, "retention", {"retention_days": study.retention_days}, {"retention_days": days})
         study.retention_days = days
         return "The retention period was recorded. Nothing is deleted automatically when it passes."
+    if section == "source":
+        return save_source(session, study, form)
     return "Nothing changed."
+
+
+def save_nextstrain(session, study, form, current, connection):
+    """The Nextstrain connection, and whether its build's public file is read (account group D, step D4b).
+
+    Ticking the box makes the "nextstrain" source row; unticking it, or removing the connection, deletes it. The
+    tick is recorded with the connection (kind "nextstrain": the overview then prints another sentence about the
+    link); the label field as kind "nextstrain_label", which no overview prints. The date the owner supplied the
+    build details changes only when those details change.
+    """
+
+    row = sources.source_row(session, study.id, "nextstrain")
+    reading = connection is not None and form.get("read_build") == "on"
+    old_field = (row.label_field or "") if row is not None else ""
+    new_field = form.get("build_field", "").strip()[:study_settings.MAX_TEXT] if reading else ""
+    old_link, new_link = study_settings.connection_summary(current), study_settings.connection_summary(connection)
+    before = {**old_link, **({"read_public_file": True} if row is not None else {})}
+    after = {**new_link, **({"read_public_file": True} if reading else {})}
+    now = datetime.now(timezone.utc)
+    # The build is read only while the member who keeps its row is an active owner. An owner who saves the ticked
+    # form becomes that member in the same save, whatever else it changes: "read at the next check" is then true.
+    takes_over = reading and row is not None and not sources.active_owner(session, study.id, row.updated_by_id)
+    if takes_over:
+        row.updated_by_id, row.updated_at = current_user.id, now
+    if before == after and old_field == new_field:
+        return sources.TAKEN_OVER if takes_over else "Nothing changed."
+    if old_link != new_link:
+        study.nextstrain = {**connection, "updated_at": now.isoformat(timespec="seconds")} if connection else None
+    if before != after:
+        record_change(session, study, "nextstrain", before, after)
+    if old_field != new_field:
+        record_change(session, study, "nextstrain_label", {"label_field": old_field} if old_field else {},
+                      {"label_field": new_field} if new_field else {})
+    if not reading:
+        if row is not None:
+            session.delete(row)
+    elif row is None or row.address != connection["url"] or old_field != new_field:
+        if row is None:
+            row = StudySource(study_id=study.id, kind="nextstrain")
+            session.add(row)
+        row.address, row.label_field = connection["url"], new_field or None
+        row.updated_by_id, row.updated_at = current_user.id, now
+        sources.forget_checks(row)  # an earlier read, and a read still running, say nothing about the new values
+    if connection is None:
+        return "The Nextstrain connection was removed."
+    if reading:
+        return "The Nextstrain connection was saved. The build is read at the next check."
+    return "The Nextstrain connection was saved. It is a link: no data are sent to or fetched from the build."
+
+
+def save_source(session, study, form):
+    """The register's file link (account group D). Recorded as kind "source", which no overview prints."""
+
+    row = sources.source_row(session, study.id)
+    values, problem = sources.source_from(form, settings()["source_hosts"],
+                                          sources.committed_sources(session, study.id),
+                                          [role for role, *_ in ROLE_FIELDS])
+    if problem:
+        return f"Not saved. {problem}"
+    if values is None:
+        if row is None:
+            return "Nothing changed."
+        record_change(session, study, "source", sources.source_summary(row), {})
+        session.delete(row)
+        return sources.REMOVED
+    if row is not None and all(getattr(row, key) == value for key, value in values.items()):
+        if sources.active_owner(session, study.id, row.updated_by_id):
+            return "Nothing changed."
+        row.updated_by_id, row.updated_at = current_user.id, datetime.now(timezone.utc)
+        return sources.TAKEN_OVER
+    before = sources.source_summary(row)
+    if row is None:
+        row = StudySource(study_id=study.id, kind="register")
+        session.add(row)
+    for key, value in values.items():
+        setattr(row, key, value)
+    row.updated_by_id, row.updated_at = current_user.id, datetime.now(timezone.utc)
+    sources.forget_checks(row)  # a check that is still running writes nothing on the new values
+    record_change(session, study, "source", before, sources.source_summary(row))
+    return sources.SAVED
 
 
 @blueprint.route("/<int:study_id>/settings", methods=["GET", "POST"])
@@ -1431,8 +1549,15 @@ def study_settings_page(study_id):
                                .where(StudyChange.study_id == study_id).order_by(StudyChange.id.desc())).all()
         changes = [{"when": change.created_at, "user": username or "unknown", "kind": change.kind,
                     "lines": study_settings.change_lines(change.before, change.after)} for change, username in rows]
+        source = sources.source_row(session, study_id)
+        files = {item["role"]: item["address"] for item in (source.files or [])} if source else {}
         return render_template("studies/settings.html", study=study, context=stored(study.context, {}),
-                               link=stored(study.nextstrain, {}), changes=changes, options=study_settings)
+                               link=stored(study.nextstrain, {}), changes=changes, options=study_settings,
+                               source=source, source_host=sources.host_of(source.address) if source else None,
+                               file_fields=ROLE_FIELDS, source_files=files,
+                               file_hosts=sorted({sources.host_of(address) for address in files.values()}),
+                               source_saved=sources.saved_by(session, source) if source else None,
+                               build=sources.source_row(session, study_id, "nextstrain"))
 
 
 @blueprint.route("/<int:study_id>/synthetic", methods=["POST"])

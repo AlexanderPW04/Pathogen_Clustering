@@ -27,6 +27,25 @@ visitor, not uploaded by this account, after a publication review, files removed
 (the form, the simulated example, the list of the member's own studies, several snapshot dates, a refusal, gone);
 see keep_pages. The "files removed during the run" state replaces the app's run_analyses with one that removes the
 set at its end, as tests/test_keep_in_study.py does.
+
+Group D (a saved study that reads its register from a file link) added 11 pages of a second, simulated study; see
+source_pages: the study header's source lines not checked yet, after an import (with the button's sentence), the
+same file again, a refused file, a file that could not be read, as a viewer, with a former owner, archived; the
+settings form with the saved source; the batch page with "Read from"; History. The reader is replaced by a fake that
+returns the repository's synthetic register (nothing is fetched; files.example.org is a made-up host).
+
+Group D, second half (the collaborator's Nextstrain build) added 6 pages of a third simulated study; see build_pages:
+the study page with the link saved and the box not ticked (no box), ticked and not read yet, the first read failed,
+read (the closed box with the synthetic build's labels), read before and the last read failed, and the settings form
+with the box ticked. The reader is replaced by a fake that returns tests/fixtures/nextstrain/synthetic_build.json
+(nothing is fetched; nextstrain.example.org is a made-up host). A rendered page cannot show the box open: that is
+a browser state.
+
+Group D, files for the detailed analysis (step D3b) added 4 pages of a fourth simulated study; see files_pages: the
+settings form with a register and two further file addresses saved (their block is closed until opened), the study
+page after one check imported the synthetic pooled register with its variant and depth files, that batch's page,
+and the study page after a check where one file could not be read. The reader is replaced by a fake that returns the
+repository's synthetic files (nothing is fetched; the hosts are made-up example.org names).
 """
 import io
 import json
@@ -356,6 +375,9 @@ def study_pages():
     with patch("align_sequences.shutil.which", return_value="mafft"), \
             patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(REFERENCE)):
         keep_pages(study_id, password)
+    source_pages(password)
+    build_pages(password)
+    files_pages(password)
     study_views.STATE["db"].dispose()
 
 
@@ -467,6 +489,158 @@ def keep_pages(study_id, password):
     with web.STAGED_LOCK:
         for token in list(web.STAGED):
             web.remove_staged(token)
+
+
+# Group D: a second, simulated study whose register is read from a file link, in each state of its header lines.
+def source_pages(password):
+    import hashlib
+    from datetime import datetime, timezone
+    from studies import sources
+    from studies.fetch import Fetched, FetchRefused
+    from studies.models import ImportBatch, Membership, Study, User
+    from surveillance_fixtures import CONTRACT_A, edited
+    with study_views_session() as session:
+        study = Study(name="Harbor register from a file link (simulated)", synthetic=True)
+        session.add(study)
+        session.flush()
+        users = {user.username: user.id for user in session.query(User)}
+        for name, role in (("owner", "owner"), ("viewer", "viewer"), ("uploader", "uploader")):
+            session.add(Membership(study_id=study.id, user_id=users[name], role=role))
+        study_id, owner_id = study.id, users["owner"]
+    base = f"/studies/{study_id}"
+    owner = signed_in("owner", password)
+    token = csrf(owner)
+    owner.post(f"{base}/settings", data={"_csrf": token, "section": "source", "source_namespace": "HARBOR-LIMS",
+                                         "source_address": "https://files.example.org/registers/harbor_register.csv",
+                                         "source_mode": "delta"})
+    save("study_source_not_checked", owner.get(base), "GET a study with a saved source that was not checked yet")
+    refused = edited(CONTRACT_A, {"DEMO-SP001": {"Sample_Kind": "sludge"}})
+    states = [("imported", CONTRACT_A, "after Check the source now imported the synthetic register"),
+              ("same", CONTRACT_A, "after a second check found the same file"),
+              ("refused", refused, "after a check found a value the register does not accept (not imported)"),
+              ("unreadable", FetchRefused("files.example.org answered HTTP 404."),
+               "after a check that could not read the file (the made-up host answered 404)")]
+    for name, item, how in states:
+        def fake(address, **options):  # nothing is fetched
+            if isinstance(item, Exception):
+                raise item
+            content = item.encode()
+            return Fetched(content, hashlib.sha256(content).hexdigest())
+        with patch.object(sources, "fetch", fake):
+            owner.post(f"{base}/source/check", data={"_csrf": token})
+        save(f"study_source_{name}", owner.get(base), f"GET the study page {how}", owner)
+        if name == "imported":
+            with study_views_session() as session:
+                batch_id = session.query(ImportBatch).filter_by(study_id=study_id).one().id
+            save("study_source_batch", owner.get(f"{base}/batches/{batch_id}"),
+                 "GET the batch that the check imported (Read from)")
+            save("study_source_history", owner.get(f"{base}/history"), "GET the history with the (feed) batch")
+    save("study_source_settings", owner.get(f"{base}/settings"), "GET the settings with the saved source")
+    save("study_source_viewer", signed_in("viewer", password).get(base), "GET the study page as a viewer")
+    with study_views_session() as session:  # the member who saved the source is no longer an owner
+        session.query(Membership).filter_by(study_id=study_id, user_id=owner_id).one().role = "viewer"
+    save("study_source_former_owner", signed_in("uploader", password).get(base),
+         "GET the study page as uploader when the member who saved the source is no longer an owner")
+    with study_views_session() as session:
+        session.query(Membership).filter_by(study_id=study_id, user_id=owner_id).one().role = "owner"
+        session.get(Study, study_id).archived_at = datetime.now(timezone.utc)
+    save("study_source_archived", owner.get(base), "GET the study page after the study was archived")
+
+
+def build_pages(password):
+    from studies import sources
+    from studies.fetch import Fetched, FetchRefused
+    from studies.models import Membership, Study, User
+    from surveillance_fixtures import CONTRACT_A
+    build = (REPO / "tests" / "fixtures" / "nextstrain" / "synthetic_build.json").read_bytes()
+    register = (CONTRACT_A.replace("DEMO-SEQ001", "IND_A").replace("DEMO-SEQ002", "IND_B")
+                .replace("DEMO-SEQ003", "IND_C").replace("DEMO-SEQ004", "IND_D")
+                .replace("DEMO-SEQ005", "SYN-FAILED-005"))
+    with study_views_session() as session:
+        study = Study(name="Harbor study with the collaborator's build (simulated)", synthetic=True)
+        session.add(study)
+        session.flush()
+        users = {user.username: user.id for user in session.query(User)}
+        for name, role in (("owner", "owner"), ("viewer", "viewer"), ("uploader", "uploader")):
+            session.add(Membership(study_id=study.id, user_id=users[name], role=role))
+        study_id = study.id
+    base = f"/studies/{study_id}"
+    owner = signed_in("owner", password)
+    token = csrf(owner)
+    response = owner.post(f"{base}/batches/new", content_type="multipart/form-data", data={
+        "_csrf": token, "source_namespace": "HARBOR-LIMS", "batch_key": "harbor-1", "source_snapshot": "2026-12-02",
+        "mode": "delta", "register": (io.BytesIO(register.encode()), "register.csv")})
+    owner.post(f"{base}/batches/{response.headers['Location'].rsplit('/', 1)[1]}/commit", data={"_csrf": token})
+    form = {"_csrf": token, "section": "nextstrain", "build_label": "synthetic weekly build",
+            "url": "https://nextstrain.example.org/groups/synthetic-lab/harbor", "build_field": "clade_membership"}
+    owner.post(f"{base}/settings", data=form)
+    save("study_build_not_ticked", owner.get(base), "GET a study whose Nextstrain link is saved, box not ticked")
+    owner.post(f"{base}/settings", data={**form, "read_build": "on"})
+    save("study_build_not_read", owner.get(base), "GET the study page after the box was ticked, not read yet")
+    save("study_build_settings", owner.get(f"{base}/settings"), "GET the settings with the box ticked")
+    for name, item, how in [("failed", FetchRefused("nextstrain.example.org answered HTTP 404."),
+                             "after the first read failed (the made-up host answered 404)"),
+                            ("read", build, "after the synthetic build was read (the box is closed)"),
+                            ("read_then_failed", FetchRefused("nextstrain.example.org did not send the file within "
+                                                              "the time limit."),
+                             "after an earlier read and a last read that failed")]:
+        def fake(address, **options):  # nothing is fetched
+            if isinstance(item, Exception):
+                raise item
+            return Fetched(item, "0" * 64)
+        with patch.object(sources, "fetch", fake):
+            owner.post(f"{base}/source/check", data={"_csrf": token})
+        save(f"study_build_{name}", owner.get(base), f"GET the study page {how}", owner)
+
+
+def files_pages(password):
+    import hashlib
+    from studies import sources
+    from studies.fetch import Fetched, FetchRefused
+    from studies.models import ImportBatch, Membership, Study, User
+    from surveillance_fixtures import POOLED_CALLS, POOLED_REGISTER
+    register = re.sub(r",2027-03-01$", ",2026-12-01", POOLED_REGISTER, flags=re.M)  # a past day: the feed's rule
+    depth = ("Sample_ID,Reference_ID,Position,Depth\nPL-0901-a,TESTREF-HARBOR,21,400\n"
+             "PL-0901-b,TESTREF-HARBOR,21,400\n")
+    with study_views_session() as session:
+        study = Study(name="Harbor pooled files from file links (simulated)", synthetic=True)
+        session.add(study)
+        session.flush()
+        users = {user.username: user.id for user in session.query(User)}
+        for name, role in (("owner", "owner"), ("viewer", "viewer"), ("uploader", "uploader")):
+            session.add(Membership(study_id=study.id, user_id=users[name], role=role))
+        study_id = study.id
+    base = f"/studies/{study_id}"
+    owner = signed_in("owner", password)
+    token = csrf(owner)
+    addresses = {"register": "https://files.example.org/registers/harbor_pooled_register.csv",
+                 "snv": "https://calls.example.org/pooled/harbor_calls.csv",
+                 "positions": "https://calls.example.org/pooled/harbor_depth.csv"}
+    owner.post(f"{base}/settings", data={"_csrf": token, "section": "source", "source_namespace": "HARBOR-LIMS",
+                                         "source_address": addresses["register"], "source_mode": "delta",
+                                         "source_file_snv": addresses["snv"],
+                                         "source_file_positions": addresses["positions"]})
+    save("study_files_settings", owner.get(f"{base}/settings"), "GET the settings with two further file addresses")
+    for name, served, how in [("imported", {"register": register, "snv": POOLED_CALLS, "positions": depth},
+                               "after one check imported the register with its variant and depth files"),
+                              ("unreadable", {"register": register, "snv": POOLED_CALLS + "\n",
+                                              "positions": FetchRefused("calls.example.org answered HTTP 404.")},
+                               "after a check where the depth file could not be read (nothing imported)")]:
+        by_address = {addresses[role]: item for role, item in served.items()}
+
+        def fake(address, **options):  # nothing is fetched
+            item = by_address[address]
+            if isinstance(item, Exception):
+                raise item
+            return Fetched(item.encode(), hashlib.sha256(item.encode()).hexdigest())
+        with patch.object(sources, "fetch", fake):
+            owner.post(f"{base}/source/check", data={"_csrf": token})
+        save(f"study_files_{name}", owner.get(base), f"GET the study page {how}", owner)
+        if name == "imported":
+            with study_views_session() as session:
+                batch_id = session.query(ImportBatch).filter_by(study_id=study_id).one().id
+            save("study_files_batch", owner.get(f"{base}/batches/{batch_id}"),
+                 "GET the batch that the check imported with its files")
 
 
 def study_views_session():

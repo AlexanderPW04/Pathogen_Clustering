@@ -13,7 +13,11 @@
       {% if st.can_upload %}<a class="button-link" href="{{ url_for('studies.new_batch', study_id=st.id) }}">Add or update a batch</a>
         {% if st.revision and st.can_analyze and not st.freshness.running and (st.freshness.stale or not st.freshness.run or st.freshness.failed or st.restore_failed) %}
           <form method="post" action="{{ url_for('studies.analysis', study_id=st.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small" data-busy="Running the detailed analysis of revision {{ st.revision }}. Large sequencing datasets may take several minutes.">Run detailed analysis for revision {{ st.revision }}</button></form>
-        {% endif %}{% endif %}
+        {% endif %}
+        {#- The minus signs take away the white space around this block, so the page of a study without a source keeps its bytes. No button while the source is not read. #}
+        {%- if st.can_check %}
+        <form method="post" action="{{ url_for('studies.check_source', study_id=st.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small" data-busy="Reading the source. This can take a minute or two.">Check the source now</button></form>
+        {%- endif %}{% endif %}
       <a class="button-link" href="{{ url_for('studies.history', study_id=st.id) }}">History and reports</a>
       {% if st.role == 'owner' %}<a class="button-link" href="{{ url_for('studies.study_settings_page', study_id=st.id) }}">Study settings</a>{% endif %}
       <a class="button-link" href="{{ url_for('studies.index') }}">All studies</a>
@@ -28,6 +32,11 @@
     {# A fact (when the analysis shown below finished), not a second statement about freshness. #}
     {% if st.analysis_time and st.freshness.analysis_revision and not st.restore_failed %}<div><dt>Detailed analysis shown</dt><dd>revision {{ st.freshness.analysis_revision }}, finished {{ st.analysis_time }}</dd></div>{% endif %}
   </dl>
+  {#- A register read from a file link (account group D): its host only, never the address. #}
+  {%- if st.source %}
+  <ul class="study-sources" id="study-source">{% for line in st.source.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% if st.source.problem %}<p class="freshness warn" id="study-source-problem">Problem at the last check: {{ st.source.problem }}</p>{% endif %}
+  {%- endif %}
   {# The one freshness statement of the page (studies/state.freshness). #}
   <p class="freshness{{ ' warn' if st.freshness.stale or st.freshness.failed or st.restore_failed else '' }}" id="study-freshness">{{ st.freshness.text }}</p>
   {% if st.restore_note %}<p class="freshness warn">{{ st.restore_note }}</p>{% endif %}

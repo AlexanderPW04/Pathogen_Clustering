@@ -128,19 +128,19 @@ def metric(key, label, value, available=True, numerator=None, denominator=None, 
 MAX_ADDRESS_LENGTH = 500  # the longest dataset address that is shown or kept
 
 
-def address_issue(url):
+def address_issue(url, limit=MAX_ADDRESS_LENGTH):
     """Why an address cannot be a dataset link, or None. One rule for the server-wide link and a study's own
-    link (studies.study_settings):
+    link (studies.study_settings); studies.fetch also uses it, with a longer `limit` for redirect targets:
 
-    - "unusable": longer than 500 characters, holds a backslash, a space or a control character (a browser may
-      read such an address differently from how it looks), or cannot be read as an address at all;
+    - "unusable": longer than `limit` (500) characters, holds a backslash, a space or a control character (a
+      browser may read such an address differently from how it looks), or cannot be read as an address at all;
     - "not_https": not an https address with a host;
     - "user_information": a user name or password (user:password@host); every member sees the address and
       reports keep it;
     - "homepage": no path, so not a dataset.
     """
 
-    if len(url) > MAX_ADDRESS_LENGTH or any(char == "\\" or char.isspace() or not char.isprintable() for char in url):
+    if len(url) > limit or any(char == "\\" or char.isspace() or not char.isprintable() for char in url):
         return "unusable"
     try:
         parsed = urlparse(url)

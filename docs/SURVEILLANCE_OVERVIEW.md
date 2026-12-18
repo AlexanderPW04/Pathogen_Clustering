@@ -78,7 +78,8 @@ The same page serves a one-off upload and a saved study.
    filtered selection the row holds only that sentence and the links to the retained report.
 8. **Two closed disclosures** ("Summary sentence (for reports and messages)", "What would complete this
    overview"), the register checks where the page shows them, and the footer line (Nextstrain, and "not a live
-   feed").
+   feed"). On a saved study whose owner ticked the build, a closed Nextstrain box follows (not printed;
+   see "Nextstrain").
 9. **Main findings:** three, with "More findings (N)" for the rest. Limitations sit beside them on wide screens.
 10. **Detailed analyses:** variation, mutation trends, related samples, cross-source comparison, sequencing
    evidence and QC, advanced sections. On a saved study whose overview is newer than its detailed analysis, each
@@ -514,8 +515,22 @@ own sharing and frequency views; a build may be a filtered subset and is not the
   list, the overview states how many usable genomes of the shown scope are in it, as supplied on that date. The
   build details are printed wherever the link is printed (page, CSV, PDF, figure). A study never uses the
   server-wide link.
-- It is a link only. Nothing is sent to or fetched from Nextstrain; nothing is synchronized, and no live feed
-  exists.
+- Without the owner's tick described next, it is a link only. Nothing is sent to or fetched from Nextstrain;
+  nothing is synchronized, and no live feed exists.
+- **Reading the build's public file (saved studies only, since 2026-12-18; account group D, not committed, not
+  deployed).** When an owner ticks "Read the build's public file when this study's source is checked" in Study
+  settings, that file is read when an uploader or owner presses "Check the source now" or the fetch command is run,
+  for one closed box after the overview on the study page: the build's update date, how many of this study's usable
+  genomes are in it, and at most 50 names and, when an owner names a field of the build, one label each as the
+  build gives it. The box is beside the overview, never part of it: it is not printed and is in no export, report
+  or calculation. Names are compared exactly with `Representative_Sequence_ID` of the usable genomes of the whole
+  newest revision; filters do not change the box. The labels are not this study's typing and not a lineage
+  assignment by this application, and are never counted. The build's sample dates are not read: builds store
+  rounded decimal dates, which can be a day off. With the tick, the overview's link text, the overview CSV label
+  and the Nextstrain entry of a detailed analysis's provenance say that the public file is read; they follow the
+  recorded tick, also while the study is archived or the member who ticked is no longer an active owner (the box
+  then says that the build is not read now). Nothing is sent to the build. Details: `docs/PERSISTENT_STUDIES.md`,
+  "Updating a study from a file link".
 
 ## Limitations
 

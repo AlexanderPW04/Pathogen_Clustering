@@ -1,8 +1,9 @@
 """Reusable batch import for persistent studies: stage -> preview -> commit.
 
-The same functions serve the manual upload form, the command line (manage_studies.py import-batch), and a
-future laboratory or pipeline connector: each supplies a study, a source namespace, a batch key, a source
-snapshot date, an import mode, a register file, and optional scientific files.
+The same functions serve the manual upload form, the command line (manage_studies.py import-batch), a one-off
+analysis kept as a study (channel "one-off", study_views.keep) and a study's file link (channel "feed",
+studies/sources.py): each supplies a study, a source namespace, a batch key, a source snapshot date, an import
+mode, a register file, and optional scientific files.
 
 Rules (docs/PERSISTENT_STUDIES.md):
 
@@ -48,8 +49,8 @@ from genomics.label_spelling import label_key, near_misses
 from genomics.surveillance_register import (COLUMNS, NO_SPECIMEN_ROWS, NOT_USED, map_register, mapping_problems,
                                             not_linked_text, parse_register, rows_text, squash, text)
 from studies.assembly import analysis_check
-from studies.inputs import (KEY_FIELD, apply_plan, evidence_of, index_path, plan_inputs, preview_of, state_evidence,
-                            study_state, unit_index)
+from studies.inputs import (KEY_FIELD, apply_plan, display_key, evidence_of, index_path, listing, plan_inputs,
+                            preview_of, state_evidence, study_state, unit_index)
 from studies.models import (Artifact, DatasetRevision, ImportBatch, InputSupersession, SequenceRecord, SourceMapping,
                             Specimen, SpecimenVersion, Study, stored, utc_now)
 from studies.storage import ArtifactMissing, sha256
@@ -610,6 +611,31 @@ def index_batch(files, paths, inspections, roles, state):
 # Stage, commit, discard
 # ---------------------------------------------------------------------------------------------
 
+# Two validation rules of the feed channel only (account group D, step D3b); batches made by hand keep today's rules.
+# R3: a source file must not bring back a record that was taken out of use by hand (a file of the study holds it and
+# no file has it in use: withdrawn alone, or left out of a replacement file); by hand it can be imported again.
+# The name is compared exactly, as every ID of a study is: the same name in another letter case is another record.
+FEED_WITHDRAWN = ("It holds record(s) that were taken out of use in this study by hand: {ids}. Take them out of the "
+                  "source file, or import them by hand.")
+# R4: by hand a pooled file without a sample name takes the name of the uploaded file; in the feed the file name is
+# chosen by the server ("snv"), so the library would get a meaningless name.
+FEED_NO_SAMPLE = "The pooled file names no sample. Add a sample column, or the sample's name in the VCF."
+
+
+def feed_conflicts(state, incoming, science):
+    """The conflicts of rules R3 and R4 for a batch read through the feed."""
+
+    in_use = {(holder["role"], key) for holder in state["holders"] for key in holder["active"]}
+    taken_out = {(holder["role"], key): display_key(holder, key) for holder in state["holders"]
+                 for key in holder["index"]["units"] if (holder["role"], key) not in in_use}
+    names = list(dict.fromkeys(taken_out[(item["role"], key)] for item in incoming for key in item["index"]["units"]
+                               if (item["role"], key) in taken_out))
+    conflicts = [FEED_WITHDRAWN.format(ids=listing(names, limit=6))] if names else []
+    if science["file_name_ids"]:
+        conflicts.append(FEED_NO_SAMPLE)
+    return conflicts
+
+
 def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapshot, files, channel="manual", *,
                 scientific_mode="add", note="", replaces=(), reference_effect=None, mapping=None, relabels=()):
     """Store the uploaded files durably, validate them, and save a staged batch with its preview.
@@ -692,6 +718,8 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
     content_hash = batch_hash(namespace, mode, snapshot, [sha256(item[0]) for item in files],
                               science["mode"], replaces, reference_effect, relabels)
     conflicts = list(science["conflicts"])
+    if channel == "feed":
+        conflicts += feed_conflicts(state, incoming, science)
     if earlier and earlier[0] == content_hash:
         warnings.append(f"Identical to batch {batch_key} committed {earlier[1]:%Y-%m-%d %H:%M} UTC; committing it "
                         "again changes nothing.")
@@ -1217,7 +1245,7 @@ def restage_batch(db, store, batch_id, user_id, *, scientific_mode="add", note="
 
 def import_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapshot, files, channel="cli", *,
                  scientific_mode="add", note="", replaces=(), reference_effect=None, mapping=None, relabels=()):
-    """Stage and commit in one call (command line and future connectors). Returns (batch_id, status, message).
+    """Stage and commit in one call (the command line and a study's file link). Returns (batch_id, status, message).
 
     A committed batch also gets its frozen overview report, as on the web page.
     """

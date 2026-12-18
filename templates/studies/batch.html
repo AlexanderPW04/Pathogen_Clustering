@@ -12,6 +12,9 @@
     <dt>Source system</dt><dd>{{ batch.source_namespace }}</dd>
     <dt>Source snapshot</dt><dd>{{ batch.source_snapshot }}</dd>
     <dt>Mode</dt><dd>{{ 'Update (new or changed records)' if batch.mode == 'delta' else 'Full snapshot' }}</dd>
+    {%- if read_from %}
+    <dt>Read from</dt><dd>{{ read_from }}</dd>
+    {%- endif %}
     {% if files|selectattr('scientific')|list or sci.retired %}
     <dt>Scientific files</dt><dd>{{ mode_words.get(scientific_mode, scientific_mode) }}{% if batch.correction_note %}. Note: {{ batch.correction_note }}{% endif %}</dd>
     {% endif %}

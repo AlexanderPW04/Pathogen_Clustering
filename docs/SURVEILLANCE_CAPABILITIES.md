@@ -9,7 +9,8 @@ the size of a fixture.
 
 Results are screening and monitoring signals. They do not confirm an outbreak, transmission, a lineage, or
 prevalence. Every check listed here used synthetic data (two independently calculated cohorts plus the input
-contract's batches); no real laboratory export was available.
+contract's batches); no real laboratory export was available. One exception (2026-12-18): the reader of a
+Nextstrain build was tried once on a public example dataset, with no study data (see "What was verified, and how").
 
 Details: metric rules in `docs/SURVEILLANCE_OVERVIEW.md`; saved studies in `docs/PERSISTENT_STUDIES.md`;
 before/after screenshots and sample exports of the synthetic example in
@@ -66,7 +67,8 @@ name was checked; whether their content states it was not checked.
 | "Keep this in my studies" under a one-off overview (2026-12-17) | Signed-in members, only while saved studies are on (off on the hosted site), and only for files they uploaded while signed in: the files are copied into a new study or one where they are uploader or owner, as one staged batch (channel `one-off`), then Commit on the usual preview. The results page is not copied; the study reads the files again with the default settings. Simulated files go only into a study marked as simulated. Tested locally only. Details: `docs/PERSISTENT_STUDIES.md`, "Keeping a one-off analysis in a saved study" |
 | `manage_studies.py import-batch` (with `--role`, `--map`, `--scientific-mode`, `--replace`, `--reference-effect`, `--relabel`) | Supported; commits without a preview, after the same staging and commit checks as the web form (including the specimen ID correction checks and the pooled-link rule); only the preview's advisory check of the combined inputs ("The detailed analysis would currently refuse these inputs: …") is not run; no 20-file limit |
 | Automatic laboratory or pipeline feed | Not configured or tested; nothing is called "live" or "synchronized" |
-| Nextstrain | A per-study link plus an optional supplied list of included genome IDs; no exchange of data |
+| Register file link of a saved study (2026-12-18) | An owner saves the https address of the register that the laboratory keeps up to date (and, optionally, one address per kind of scientific file). It is read only when an uploader or owner presses "Check the source now" or `manage_studies.py fetch-source` is run; no schedule is configured. A changed file is imported like a batch made by hand, with the same checks but without a preview (channel `feed`), plus rules of the feed only: one `Snapshot_Date` in every row, not later than tomorrow (UTC), at most 20,000 register rows and 50,000 rows or records in the further files. Members other than the owners see the host only. Tested locally only; nothing was tried with a real laboratory file. Details: `docs/PERSISTENT_STUDIES.md`, "Updating a study from a file link" |
+| Nextstrain | A per-study link plus an optional supplied list of included genome IDs; nothing is sent to the build, and without the owner's tick nothing is fetched from it. With the tick (since 2026-12-18) the build's public file is read in each check of the study's source, for one closed box on the study page: the build's update date, how many of the study's usable genomes it holds (names compared exactly), and, when an owner names a field of the build, one label per genome as the build gives it. The box is not printed and is in no export, report or calculation; the build's sample dates are not read |
 
 ## Declined or unsupported, with the reason
 
@@ -79,9 +81,10 @@ name was checked; whether their content states it was not checked.
 | Persistent storage for saved studies on the hosted service | Not configured | The free hosted instance has no persistent disk. Storage is a setup decision (database, persistent folder, fixed secret key), possibly paid, and was not authorized. Saved studies stay off there until then (operator steps in `docs/PERSISTENT_STUDIES.md`). |
 | Un-archiving a study | Not supported | Archiving is final and said so in every refusal. A batch still staged when its study is archived stays staged; `retention-report` lists it. |
 | Sequencing-event date (`First_Sequenced_Date`) | Declined | The source does not supply it. Outcome charts stay labeled as receipt- or collection-cohort views, never as sequencing activity. |
-| Automatic feed, retries, live status | Declined | Needs a real source contract, credentials outside the code, change detection, retries, and success and failure reporting. The import service is reusable for it. |
+| Automatic feed, retries, live status | Declined | Needs a real source contract, credentials outside the code, retries, and someone who reads the result. Since 2026-12-18 a saved study reads a file link when an uploader or owner presses "Check the source now" or `fetch-source` is run, with change detection and the result of the last check on the study page; no schedule is configured, and a failed read is not tried again by itself. |
 | Keeping a one-off analysis after the publication review, or its finished results page | Not supported | A study reads the files as uploaded, without approved publication values, and runs its own analysis with default settings; a copied results page would not match the study's inputs. |
-| Nextstrain synchronization | Declined | Only a link and a supplied list; no agreed file or API contract exists. |
+| Reading a source on a timer inside the web server; a source file behind a password or a private Nextstrain group; several registers per study; deleting records that a file leaves out; reading a build for one-off pages | Not supported | A timer in the web server stops when the host sleeps and would run twice with two server processes; a password or a private group would have to be stored on the server; one register per study is enough for the first use; a missing row never deletes a specimen, as for every import; the box compares the build with a saved study's genomes. |
+| Nextstrain synchronization | Declined | Only a link, a supplied list and, when an owner ticks it, a read of the build's public file for one closed box on the study page; nothing is sent to the build, and its labels are never counted. No agreed file or API contract exists. |
 | Renaming a specimen ID through an import without an instruction | Not supported (an explicit correction is supported) | A new ID is a new specimen and identity is never guessed. A source's correction of a mistyped ID is made explicitly: the batch form's "Specimen ID corrections" (`OLD_ID -> NEW_ID`) or `import-batch --relabel OLD_ID NEW_ID`; the specimen keeps its history (`docs/PERSISTENT_STUDIES.md`, "Explicit correction of a specimen ID"). Merging two registered specimens is not supported. The History search also finds a specimen by an earlier ID. The batch preview (and the command-line message) warns about IDs that differ only in letter case or spaces from a specimen of the same source already in the study; they stay separate specimens and are never merged. |
 | Several representative genomes per specimen | Not supported | The model keeps one representative per individual specimen. |
 | A second composition among typed (not usable) specimens | Declined | It would need its own validated eligibility and denominator. Such typing is counted in one sentence and exported instead. |
@@ -219,12 +222,31 @@ name was checked; whether their content states it was not checked.
   and are not flagged: look-alike Specimen_IDs already in a study, Specimen_IDs of different source systems, pooled
   `Specimen_ID` links and the Nextstrain genome list. Retained reports and saved analyses keep the counting of
   their time; the study page says so (details in `docs/SURVEILLANCE_OVERVIEW.md`, "Label spellings").
+- **File link and Nextstrain build (2026-12-18).** No schedule is configured; the Windows Task Scheduler steps and
+  the cron line of the design (`.claude/specs/accounts/design_D_updating.md`, a local record that is not in git;
+  the cron line uses `flock`, which macOS does not have) are instructions that were not run, and a host's separate
+  cron service cannot reach the study disk. Not tried with a real laboratory file or the collaborator's build; no
+  real name lookup beyond the one public read. Not exercised: PostgreSQL, Linux, Docker, gunicorn, several worker
+  processes, the hosted site, a host with 512 MB. Memory: the heaviest build the limits allow needed about 240 MB
+  in the reader and raised the server process by about 275 MB, so a small host needs lower limits before an owner
+  there ticks a build to read (the Zika build needed 6.9 MB); the limits are constants in the code
+  (`FETCH_MAX_BYTES` in `studies/config.py`, `MAX_BRACKETS` and `MAX_SAMPLES` in `studies/nextstrain_build.py`),
+  not settings. One kept read of a build can be up to about 28 MB in the database and in every backup (replaced at
+  each read). A removed address: SQLite overwrites it in the database file (`secure_delete`), but `studies.db-wal`
+  can hold it until SQLite writes over it, and backups made earlier keep it. The name lookup has no time limit of
+  its own. A certificate that names the host only in its common name is accepted. `SOURCE_ALLOWED_HOSTS` set to
+  commas and spaces only means any public host. A process stopped between the commit and the result leaves the
+  header one revision behind until the next check. A study with a register source and a ticked build, no revision
+  yet, whose register check fails: the press says the build was read, and the box appears with the first revision.
+  The header and the "same file" sentence name the register's host only. Browsers other than Chrome, a real screen
+  reader, touch and a real print dialog were not tried. Details: `docs/PERSISTENT_STUDIES.md`, "Updating a study
+  from a file link".
 
 ## What was verified, and how
 
 - Automated tests through the real routes with non-demo file names and a fake MAFFT. Whole suite on the final code,
-  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, the label-spelling tests of 2026-12-04, the tests of the simplified overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, the tests of the fifth frontend build step of 2026-12-17, and the tests of keeping a one-off analysis of 2026-12-17:
-  `Ran 1809 tests … OK (skipped=1)` (2026-12-17). `tests/test_generality.py`
+  after the five review fix rounds and a closing correction of two findings, two tests added afterwards for failure paths that had none, the label-spelling tests of 2026-12-04, the tests of the simplified overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, the tests of the fifth frontend build step of 2026-12-17, the tests of keeping a one-off analysis of 2026-12-17, and the tests of updating a study from a file link of 2026-12-18:
+  `Ran 1906 tests … OK (skipped=1)` (2026-12-18). `tests/test_generality.py`
   holds the cross-route checks (second cohort through both routes with page, CSV, PDF, workbook, and JSON
   agreeing; renamed and reordered inputs; an added specimen changing the numbers; retained register-only,
   pooled-only, and combined cases; access matrix; archived-study refusals on the web and the command line;
@@ -293,6 +315,20 @@ name was checked; whether their content states it was not checked.
   `docs/PERSISTENT_STUDIES.md`, "Keeping a one-off analysis in a saved study", and
   `INTEGRATION_IMPLEMENTATION_LOG.md`, "Keeping a one-off analysis in a saved study (account group C, December 17,
   2026)".
+- Updating a study from a file link and the collaborator's Nextstrain build (2026-12-18; a later change on this
+  branch, not committed). It was tested locally with the Flask test client, with the reader given its answers by a
+  stand-in (a scripted host on a socket pair, or a replaced fetch), and by independent checkers with an https
+  server on 127.0.0.1 with a test certificate and with headless Chrome against the application on 127.0.0.1, each
+  time with a temporary SQLite database and a local files folder, invented register and scientific files, a labeled
+  synthetic Nextstrain build and password accounts. No test contacts a public address. It is not configured or
+  observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in these tests.
+  Tests: `tests/test_source_fetch.py`, `tests/test_study_sources.py`, `tests/test_fetch_source_command.py`,
+  `tests/test_nextstrain_build.py`, `tests/test_source_files.py` (97 test functions); the whole suite was run after
+  this change (the count above). Besides the synthetic data, the build reader was tried once on a public example
+  dataset (https://nextstrain.org/zika; no study data were sent). Not checked: the hosted site, PostgreSQL,
+  gunicorn, several worker processes, a real laboratory file, the collaborator's build. Details:
+  `docs/PERSISTENT_STUDIES.md`, "Updating a study from a file link", and `INTEGRATION_IMPLEMENTATION_LOG.md`,
+  "Updating a study from a file link (account group D, December 17 and 18, 2026)".
 - Headless Chrome only, earlier rounds: widths 320, 360, 640, 768, 1280, 1440, 1920, and 2560 px without
   page-level horizontal scrolling on the main page cases.
 - Headless Chrome only, after the fifth fix round, on the finished tree (measured with scripts, not by eye alone):

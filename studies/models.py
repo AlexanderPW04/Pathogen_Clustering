@@ -136,7 +136,8 @@ class ImportBatch(Base):
     batch_key: Mapped[str] = mapped_column(String(200))
     mode: Mapped[str] = mapped_column(String(20))
     source_snapshot: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD: when the source assessed the statuses
-    channel: Mapped[str] = mapped_column(String(20), default="manual")  # manual, cli, one-off (kept analysis), (future) api
+    # manual, cli, one-off (kept analysis), feed (read from a study's source file), (future) api
+    channel: Mapped[str] = mapped_column(String(20), default="manual")
     status: Mapped[str] = mapped_column(String(20), default="staged")
     content_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -324,3 +325,39 @@ class SourceMapping(Base):
     original_headers: Mapped[list | None] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+class StudySource(Base):
+    """A file the study reads from an address its owner saved (account group D; migration 0005). A row means: this
+    source is read; no row: it is not. One row per study and kind: "register" (the specimen register) or
+    "nextstrain" (the collaborator's build, read from step D4b on).
+
+    The address is plain text here and so in every backup; pages show members only its host. A check claims the
+    row by writing its start time into check_started_at, and every later write of that check names that time (a
+    ticket): saving other values clears the claim, so a late check writes nothing on the new values."""
+
+    __tablename__ = "study_sources"
+    __table_args__ = (UniqueConstraint("study_id", "kind", name="uq_study_source"),
+                      CheckConstraint("kind IN ('register', 'nextstrain')", name="ck_study_source_kind"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    # What to read: for a register its source system and import mode; for a build one label field.
+    address: Mapped[str] = mapped_column(String(500))
+    source_namespace: Mapped[str | None] = mapped_column(String(120))
+    mode: Mapped[str | None] = mapped_column(String(20))
+    files: Mapped[list | None] = mapped_column(JSON)  # further files of the detailed analysis (step D3b)
+    label_field: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    check_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the claim; runs out
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_trigger: Mapped[str | None] = mapped_column(String(20))  # button | command
+    last_checked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    last_result: Mapped[str | None] = mapped_column(String(40))
+    last_message: Mapped[str | None] = mapped_column(Text)  # the reason of a problem; empty without one
+    last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_revision: Mapped[int | None] = mapped_column(Integer)  # the last check that made a revision
+    last_sha256: Mapped[str | None] = mapped_column(String(64))  # the files last accepted, never a refused file
+    refused_sha256: Mapped[str | None] = mapped_column(String(64))
+    refused_revision: Mapped[int | None] = mapped_column(Integer)
+    kept: Mapped[dict | None] = mapped_column(JSON)  # nextstrain only: update date and [name, label] per sample

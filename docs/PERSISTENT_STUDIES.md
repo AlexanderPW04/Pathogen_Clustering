@@ -45,6 +45,9 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
   analysis of revision K; the overview at the top includes revision N.", and the run's own overview files are
   labeled "Surveillance overview (CSV) of the detailed analysis of revision K" (likewise the PNG). A study page
   without register cards shows the run's counts under "Records analyzed in the detailed analysis of revision K".
+- **A study with a register source file** (since 2026-12-18): the header also has two source lines and, while the
+  source is read, "Check the source now" for uploaders and owners; with a ticked build, a closed Nextstrain box
+  follows the overview (see "Updating a study from a file link").
 - **When the saved results page cannot be rebuilt** by this version of the application, the header does not say a
   detailed analysis is shown or up to date. It says "Overview includes revision N; the saved results page of the
   detailed analysis of revision K could not be rebuilt by this version of the application (its retained reports
@@ -117,8 +120,9 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
   steps), "Inputs used" of each run, the retained reports, per-specimen history, members, archiving, and the
   retention note. On an archived study the member form is replaced by "The study is archived, so its members can
   no longer be changed."
-- **Study settings** (owners only): declared context, Nextstrain connection, simulated-records label, retention
-  period, and the history of every change.
+- **Study settings** (owners only): declared context, Nextstrain connection, register source file (since
+  2026-12-18; see "Updating a study from a file link"), simulated-records label, retention period, and the history
+  of every change.
 - **Retained report** pages show the frozen overview of their revision, whether it is still current or
   superseded, the provenance block, and the CSV, PNG, and PDF (after a detailed analysis also the full PDF
   report, workbook, and summary JSON).
@@ -197,7 +201,124 @@ database and a local files folder, with the simulated example files, invented te
 is not configured or observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in
 these tests.
 
-## Import rules (`studies/ingest.py`: one service for the web form, the command line, and a future connector)
+## Updating a study from a file link
+
+Added on December 17 and 18, 2026 (account group D), a later change on this branch after commit `add09ce`; not
+committed, not pushed, not deployed. Saved studies stay switched off on the hosted site, so nothing of this section
+is offered there. Code: `studies/fetch.py` (the reader), `studies/sources.py` (the saved source and one check),
+`studies/nextstrain_build.py` (the build), `study_views.py` (`check_source`, `save_source`, `save_nextstrain`),
+`manage_studies.py` (`fetch-source`), `templates/_nextstrain_build.html`.
+
+No schedule is configured. Nothing was tried with a real laboratory file.
+
+- **What an owner saves.** In Study settings, the section "Register source file": the https address of the register
+  that the laboratory keeps up to date, the source system name, and the import mode ("Update" or "Full snapshot").
+  The file must open for anyone who has the address: the server sends no password, cookie or sign-in. Leaving the
+  address blank removes the source; data already imported from it stay in the study. A link that opens without a
+  password often carries a token in its path or query: treat the address as a secret. It is stored as written in
+  the database and in every backup (see "Storage" and the limits); only an owner sees it on a page.
+- **When it is read.** Only when a member who may import (uploader or owner) presses "Check the source now" on the
+  study page, or when `python manage_studies.py fetch-source (STUDY_ID | --all) [--analyze]` is run on the server.
+  The button is shown only while a source of the study is in use (saved or ticked by a member who is still an
+  active owner, study not archived): the register's file link, or a ticked Nextstrain build once the study has a
+  revision. A study with a ticked build and no register address reads the build alone. The study header names the
+  register's host, when it was last checked, by whom (or "by the fetch command") and with what result, the last
+  check that changed the study (time and revision), and either when the file is read or why it is not read now; a
+  problem of the last check is said under these lines.
+- **What the reader accepts** (`studies/fetch.py`). https only, on the standard port, and a public host name (no IP
+  numbers, no `localhost`). The name is looked up once; every answer must be a public address, and the connection
+  goes to a checked address, so a second answer cannot move it. The certificate is checked against the host name.
+  At most 3 redirects, each checked again by the same rules. At most 10 MB, and 60 seconds for the whole read
+  (connection, handshake, headers and file); the import that follows is not part of this limit. No password, cookie
+  or sign-in is sent, and no compressed transfer (an HTTP Content-Encoding) is accepted; a .gz file is unpacked
+  with the upload limit. A web page instead of a file and a file cut off before its end are refused. A refusal
+  names hosts only, never the address. `SOURCE_ALLOWED_HOSTS`, when set, allows only those hosts, and the host a
+  link redirects to must be on the list too.
+- **What a check does.** A changed file is imported like a batch made by hand, with the same checks but without a
+  preview: channel `feed`, batch key `feed-YYYYMMDD-HHMMSS-` and 8 random hexadecimal characters. It is listed
+  under History, and its batch page says "Read from" with the host and who started the check. The same file as the
+  last accepted one imports nothing. A changed file whose records are all in the study already still leaves one
+  "no-op" batch and a stored copy of the file. A file that is refused leaves the study unchanged and the page says
+  why; a file that the import checks refuse also leaves its refused batch under History. A new revision updates the
+  overview; the detailed analysis runs only by its button, or by `--analyze`.
+- **Rules of the feed only** (uploads by hand keep their rules). The register needs a `Snapshot_Date` column with
+  the same date in every row, not later than tomorrow (UTC), and it may have at most 20,000 rows. Further files: a
+  record that was taken out of use by hand does not come back (the file is refused; the exact name counts, and the
+  same name in another letter case is another record, as everywhere in a study); a pooled variant file must name
+  its sample; and together they may hold at most 50,000 rows or records in one check, counted from the bytes before
+  anything is staged: the line breaks of each text table are counted, so its heading line counts (a table of
+  exactly 50,000 data rows that ends with a line break is refused).
+- **The laboratory's file wins.** A value corrected only in this application, by a batch made by hand, is
+  overwritten by the next changed file, or that file is refused when the hand-made batch has a later date. Correct
+  the value in the laboratory's file.
+- **Files for the detailed analysis** (optional). In the closed block "Files for the detailed analysis" of the
+  source form: one https address per kind of scientific file, with the rules of the register address. They are read
+  in the same check as the register, with one 10 MB limit and one 60-second limit for all files together, and
+  imported with the register as one batch; if one file cannot be read, nothing is imported. Removing the register
+  address removes them too.
+- **Who sees the address, and who keeps the source.** Only the owner's settings form shows the whole address. Every
+  other page, the change history, the printed settings summary and the command show the host only; the change
+  history also keeps 8 characters of the address's checksum. The source is read only while the member who saved it
+  is an active owner of the study; another owner can save it again to take it over. An archived study is not read
+  (no button; the page refuses; the command says "skipped"). One check at a time: a second press is told that the
+  server is reading another source, and a check that stopped leaves a claim that runs out after 15 minutes.
+- **Storage.** Table `study_sources` (migration `0005_study_sources`), one row per study and kind (`register`,
+  `nextstrain`), with the result of the last check. It is in the backup: the address is kept in the database and
+  its backups. For SQLite the database is now opened with `PRAGMA secure_delete=ON`, and both engines hide
+  statement parameters in error texts (`hide_parameters=True`).
+- **The collaborator's Nextstrain build.** Nothing is fetched from the build until an owner ticks "Read the build's
+  public file when this study's source is checked" in the Nextstrain connection; "Label to show (optional)" names
+  one field of the build. Then the build's public file is read in the same check, after the register when the study
+  has a register address, with its own 30 seconds; the command reads it in the same order. Limits: 10 MB, 500,000
+  opening brackets, 20,000 samples. Kept: the build's update date, the name of each tip and, when an owner names a
+  field of the build, its label as the build gives it. The build's sample dates are not read: builds store rounded
+  decimal dates, which can be a day off. Shown: one closed box after the overview on the study page ("Nextstrain
+  build updated DATE: k of this study's n usable genomes are in it"), with at most 50 rows. It is not printed and
+  is in no export, report or calculation. Names are compared exactly, letter case included and without trimming,
+  with `Representative_Sequence_ID` of the usable genomes of the whole newest revision; date and site filters do
+  not change the box. The labels are as given by the build: they are not this study's typing, not a lineage
+  assignment by this application, and are never counted. Nothing is sent to the build.
+- **Sentences that change with the tick.** With the tick, and only then, the overview's link text, the overview CSV
+  label and the Nextstrain entry in the provenance of a detailed analysis say that the public file is read. They
+  follow the recorded tick, not the state: while the study is archived, or while the member who ticked is no longer
+  an active owner, they still say so, and the box says that the build is not read now. Ticking is a change of the
+  settings, so an earlier retained report is then called older than the settings. Without the tick the study's
+  pages and files keep their earlier wording (compared apart from times, tokens, result numbers and file checksums;
+  only the owner's settings page has the new fields).
+- **The command.** It prints one line per study source and build, then a total that also counts the builds read and
+  not read. Its exit status is 1 for any problem, among them a build that was not read. A letter the console cannot
+  print is written as `\uXXXX`. `--analyze` then runs the detailed analysis of the newest revision of each study
+  whose register source was checked, when the study has scientific files, no analysis was ever tried on that
+  revision, and no other analysis is running. An error of one study does not stop the next. To check at set times,
+  the computer that holds the study database would have to run this command (`python manage_studies.py fetch-source
+  --all`) from its own task scheduler; the design (`.claude/specs/accounts/design_D_updating.md`, a local record
+  that is not in git) gives the steps for the Windows Task Scheduler and a cron line, as instructions that were not
+  run. A host's separate cron service cannot reach the study disk.
+- **The one real read.** Once, on 2026-12-18 (UTC), a checker read the public dataset https://nextstrain.org/zika
+  with the reader as built: 1,032,749 bytes in 11.86 s; updated 2026-11-15; 1,045 samples. That build has no field
+  `clade_membership` (it has gt, num_date, author, country, region, div, strain, url), and its names are
+  accessions. So the label field depends on the build, and a genome is found only when the study's
+  `Representative_Sequence_ID` is the build's own tip name. This was a public example dataset, not the
+  collaborator's build (its address is not configured), and no study data were sent.
+- **First real use.** The owner supplies the register's link (readable without a password, one `Snapshot_Date`),
+  and for the box the dataset address and the label field. Press the button once and read that batch under History.
+- **Not changed:** `app.py` (so the Content-Security-Policy), the one-off analysis, every calculation, threshold
+  and validation rule of uploads by hand, `templates/_surveillance_overview.html`, `static/`, `frontend/src` (no
+  frontend build), `literature/`, `requirements.txt`, `Dockerfile`. No new package. Two small changes in shared
+  code: `genomics/surveillance_overview.py` (`address_issue` takes an optional `limit`; nothing else) and
+  `studies/db.py` (above); `templates/index.html` has two lines that include the box on a study's page.
+
+Limits and what was not verified: the bullet "Updating a study from a file link" under "Not done or not
+verified" below.
+
+Updating a study from a file link was tested locally with the Flask test client, with the reader given its answers
+by a stand-in (a scripted host on a socket pair, or a replaced fetch), and by independent checkers with an https
+server on 127.0.0.1 with a test certificate and with headless Chrome against the application on 127.0.0.1, each
+time with a temporary SQLite database and a local files folder, invented register and scientific files, a labeled
+synthetic Nextstrain build and password accounts. No test contacts a public address. It is not configured or
+observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in these tests.
+
+## Import rules (`studies/ingest.py`: one service for the web form, the command line, a kept one-off analysis and a study's file link)
 
 | Situation | Result |
 |---|---|
@@ -531,8 +652,11 @@ identity and its history and takes the new ID.
 - **Nextstrain connection:** dataset address (https with a host name and a path; `https://:443/x` is refused with
   "The dataset address must be a complete https:// address."), build label, build date, source revision, and
   optionally the list of genome IDs the build includes (pasted, or a one-column file; at most 20,000). The
-  overview states how many usable genomes of the shown scope are in the list. It is a link plus a supplied list:
-  nothing is sent or fetched, nothing is synchronized, there is no live feed. The change history keeps the list's
+  overview states how many usable genomes of the shown scope are in the list. Without the tick described next, it
+  is a link plus a supplied list: nothing is sent or fetched, nothing is synchronized, there is no live feed. Since
+  2026-12-18 one exception: when an owner ticks "Read the build's public file when this study's source is checked",
+  that public file is read for one closed box on the study page (see "Updating a study from a file link"); nothing
+  is sent to the build. The change history keeps the list's
   count and a checksum. An address with a user name or password before the host is refused ("Not saved. The
   dataset address contains a user name or password. …"); the field's help says not to paste an address that
   contains a password or an access token, because every member sees the address and reports keep it. An address
@@ -542,6 +666,10 @@ identity and its history and takes the new ID.
   that breaks one of them (for example one with a user name or password) is not shown: the overview says, for
   example, "Study's Nextstrain dataset: the saved link contains a user name or password, so it is not shown. The
   study owner can replace it on the study's settings page."
+- **Register source file** (since 2026-12-18): the https address of the register that the laboratory keeps up to
+  date, the source system name and the import mode, and, in a closed block, optional addresses of files for the
+  detailed analysis. Only owners see the whole address; the line under the form says who saved the source and that
+  it is read only while that member is an active owner. Details: "Updating a study from a file link".
 - **Simulated records:** on-only. An owner can turn the label on; nobody can turn it off. The study's pages carry
   the label; the overview CSV, figure, and PDF, the full PDF report, the workbook, `analysis_summary.json`, and
   `provenance.csv` state it inside; every result and report file is downloaded as `SIMULATED_<name>` (see
@@ -574,6 +702,13 @@ membership row kept and downgrades again (`tests/test_sso.py`
 `MigrationTest.test_a_populated_database_of_the_first_schema_upgrades_and_the_study_still_opens`; SQLite only).
 Backups count the two new tables.
 
+Account group D (December 17 and 18, 2026) adds migration `0005_study_sources`, with a working downgrade: the table
+`study_sources` (the address of a file a study reads, the source system and mode, the optional further addresses,
+the label field of the build, who saved it, the claim of a running check, the result of the last check and the kept
+read of the build), one row per study and kind (`register`, `nextstrain`); no row means nothing is read. No
+existing table changes. Backups count it. Tested on SQLite only (a populated 0004 database upgraded, downgraded and
+upgraded again); see "Updating a study from a file link".
+
 ## Configuration (`studies/config.py`; `studies.example.env` has placeholders only)
 
 | Variable | Meaning | Default |
@@ -591,6 +726,7 @@ Backups count the two new tables.
 | `STUDIES_ENABLED` | `false` switches saved studies off | on |
 | `APP_VERSION` | Code version recorded with each analysis and report, used as given (the first 80 characters are kept). Without it, `RENDER_GIT_COMMIT` or `SOURCE_COMMIT` (as given, likewise at most 80 characters), else the git commit, followed by `+uncommitted` when the working tree has changed or new files (for example `108a410+uncommitted`), or by `+unchecked` when git knows the commit but could not check the working tree (git failed or took too long); git runs with `--no-optional-locks`, so it never takes the index lock of someone working in the checkout; worked out once per server process; `unknown` without git | |
 | `NEXTSTRAIN_DATASET_URL` | Nextstrain link for one-off pages only; studies use their own setting. Not shown when it is not an https address, holds a user name or password, is longer than 500 characters, holds a space, a backslash, or a control character, or cannot be read (the overview says why) | none |
+| `SOURCE_ALLOWED_HOSTS` | The host names a study's source file, its further files and a ticked Nextstrain build may be read from, separated by commas (exact names, compared in lower case); the host a link redirects to must be listed too. Blank, or commas and spaces only, means any public host. Set the real hosts on a shared server. Private, local and reserved network addresses are never contacted, with or without it (since 2026-12-18; see "Updating a study from a file link") | blank (any public host) |
 
 `instance/` is git-ignored. **On Render** (where `RENDER` is set) saved studies stay **off** until
 `STUDY_DATABASE_URL`, `STUDY_ARTIFACT_DIR`, and `SECRET_KEY` are all set. They also stay off when nothing is
@@ -854,7 +990,8 @@ support.google.com/cloud/answer/15549945); NOT CHECKED marks what could not be c
 
 `--database-url` and `--artifact-dir` come **before** the command. Commands: `migrate`, `create-user`,
 `set-password`, `deactivate-user`, `reactivate-user`, `invite`, `uninvite`, `list-invites`, `create-study`,
-`add-member`, `import-batch`, `inputs`, `analyze`, `backup`, `restore`, `verify`, `retention-report`.
+`add-member`, `import-batch`, `inputs`, `analyze`, `fetch-source` (since 2026-12-18), `backup`, `restore`,
+`verify`, `retention-report`.
 
 ```
 python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key 2026-12-06 --snapshot 2026-12-06 \
@@ -869,6 +1006,7 @@ python manage_studies.py inputs 1 [--revision 2]     # active scientific files, 
 python manage_studies.py import-batch 1 --user alice --source LAB-LIMS --key swap-3 --snapshot 2026-12-09 \
     --scientific-mode replace --replace 14 --note "run 3 was contaminated" [new_run3.csv]
 python manage_studies.py analyze 1 --user alice [--revision 2]
+python manage_studies.py fetch-source 1 [--analyze]  # or --all: every study with a saved source
 ```
 
 `import-batch` also takes `--reference-effect keep|retire` and `--relabel OLD_ID NEW_ID` (an explicit specimen ID
@@ -883,10 +1021,11 @@ told "<user> may not import into study N." (`import-batch`) or "<user> may not s
 N." (`analyze`). On an archived study `import-batch`, `analyze`, and `add-member` stop with the archived sentence
 (see below) and a non-zero exit status; nothing is staged, run, or added. A laboratory or pipeline job can
 call it, or `studies.ingest.import_batch`, with its own batch keys as checkpoints: a retried batch is a no-op and
-a changed one is a conflict. **No automatic feed is configured or tested.** One would need a real source
-contract, credentials kept outside the code, change detection, retries, and visible last-success and failure
-status. Until then, data come in only through manual batches and the command line, and nothing is called "live"
-or "synchronized".
+a changed one is a conflict. **No automatic feed is configured or tested.** Since 2026-12-18 a study can also read
+a file link that an owner saved, but only when an uploader or owner presses "Check the source now" or someone runs
+`fetch-source` (see "Updating a study from a file link"). Checks at set times would still need a real source
+contract, a computer that runs the command beside the study database, retries, and someone who reads the result.
+Nothing is called "live" or "synchronized".
 
 ## Retention, archiving, deletion, backup, restore
 
@@ -930,7 +1069,9 @@ of them: the free hosted instance has no persistent disk, so saved studies stay 
 persistent folder exist, and setting them up is an explicit decision (possibly paid) that was not made. Until then the page says "Saved studies are not set up on
 this server." and the missing variable names appear only in the server log. The steps below were run locally on
 SQLite and a local folder only; **none was tested on a hosted service.** There is no automated or live data feed:
-data enter a study only through the batch form and `manage_studies.py import-batch`.
+data enter a study only through the batch form, `manage_studies.py import-batch` and, since 2026-12-18, a saved
+file link that is read only when an uploader or owner presses "Check the source now" or someone runs `manage_studies.py
+fetch-source`; no schedule is configured.
 
 1. **Database.** Set `STUDY_DATABASE_URL`. Only SQLite was tested; a SQLite file must lie on a persistent disk
    (for example `sqlite:////var/data/studies.db`, four slashes for an absolute path). PostgreSQL
@@ -949,7 +1090,9 @@ data enter a study only through the batch form and `manage_studies.py import-bat
    warning),
    `APP_VERSION` (otherwise the host's `RENDER_GIT_COMMIT` is recorded), and `STUDIES_ENABLED=false` to keep saved
    studies off. Google sign-in (`SSO_*`, with an https `SSO_REDIRECT_BASE`) and `PASSWORD_SIGN_IN` are optional
-   too; they were never set on a host (see "Sign-in"). See "Configuration" above.
+   too; they were never set on a host (see "Sign-in"). `SOURCE_ALLOWED_HOSTS` (since 2026-12-18) limits the hosts a
+   study's source file, its further files and a ticked Nextstrain build may be read from: set the real hosts on a
+   shared server. See "Configuration" above.
 5. **Database migration.** With the same environment (or `--database-url` and `--artifact-dir` before the
    command): `python manage_studies.py migrate`. The server and every `manage_studies.py` command also bring the
    database to the newest schema when they open it; running `migrate` first checks that the URL works.
@@ -987,8 +1130,8 @@ two sessions importing into one study at the same time. Nothing was merged into 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
   findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
   damaged before the commit), the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`), the tests of the simplified
-  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, the tests of the fifth frontend build step of 2026-12-17, and the tests of keeping a one-off analysis of 2026-12-17:
-  `Ran 1809 tests … OK (skipped=1)` (2026-12-17). Study tests: `tests/test_studies.py`,
+  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, the tests of the fifth frontend build step of 2026-12-17, the tests of keeping a one-off analysis of 2026-12-17, and the tests of updating a study from a file link of 2026-12-18:
+  `Ran 1906 tests … OK (skipped=1)` (2026-12-18). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two
@@ -1052,6 +1195,31 @@ two sessions importing into one study at the same time. Nothing was merged into 
   console error, the box and the form hidden in print. The badge on the specimen and "Add or update a batch"
   pages was added after these checks, with a test that failed before; the whole suite (the count above) covers
   it, no browser check does.
+- **Updating a study from a file link (2026-12-18; see that section above).** It was tested locally with the Flask
+  test client, with the reader given its answers by a stand-in (a scripted host on a socket pair, or a replaced
+  fetch), and by independent checkers with an https server on 127.0.0.1 with a test certificate and with headless
+  Chrome against the application on 127.0.0.1, each time with a temporary SQLite database and a local files folder,
+  invented register and scientific files, a labeled synthetic Nextstrain build and password accounts. No test
+  contacts a public address. It is not configured or observed on the hosted site, where saved studies stay switched
+  off; PostgreSQL was not used in these tests. Tests: five modules with 97 test functions,
+  `tests/test_source_fetch.py` (16: the reader against a scripted host), `tests/test_study_sources.py` (35),
+  `tests/test_fetch_source_command.py` (11), `tests/test_nextstrain_build.py` (24) and `tests/test_source_files.py`
+  (11); `tests/fixtures/nextstrain/synthetic_build.json` is a labeled synthetic build. The tests of D2b, D3a, D3b
+  and D4b were written first and seen failing; those of the file reader (D1), the saved address (D2a) and the build
+  reader (D4a) were shown failing on changed code (mutations) instead. Builders and checkers changed the code one
+  place at a time in copies (more than 200 changes); the changes that no test caught are listed in
+  `.claude/specs/accounts/build_D/`, among them where the reader checks the size (the same refusal comes after at
+  most about 1 MB more is read). The independent checks, with a guard that stopped every connection outside
+  127.0.0.1: redirects to private addresses, dripped, endless and cut answers, too large and compressed answers, a
+  wrong certificate; a token planted in the addresses was found only in the owner's settings form and in
+  `study_sources` (and in the database's backups and write-ahead file; see the limits); four requests at once while
+  a source dripped for 60 s were answered; CSRF, roles, a former owner and an archived study. The same files by
+  hand and through the file link gave equal numbers, overview CSV and run files; the pages and downloads of a study
+  without a source, or with the build not ticked, were equal to those before the change apart from times, tokens,
+  result numbers and file checksums (the settings page has the new fields). Headless Chrome at 1440 and 360 px,
+  light and dark: no page wider than the window, no console error, the box closed and not printed, the button
+  reached by Tab. Confirmation after the repairs: 35 modules, 785 tests, OK, and 39 modules, 853 tests in 2,042 s,
+  OK.
 - **Browser.** Headless Chrome on one Windows computer only, saved and served pages at widths 320 to 2560 px: no
   page-level horizontal scrolling on the one-off, study, register-only, settings, batch preview, and filtered
   pages. After the fifth fix round, on the finished tree: 200% browser zoom at 768, 1280, 1440, and 1920 px, 400%
@@ -1113,3 +1281,21 @@ two sessions importing into one study at the same time. Nothing was merged into 
   the expiry keeps its folder until such an upload. An owner who adds a member by user name still learns whether
   that account exists (unchanged, by ruling). With saved studies off and `RENDER` set, the log line "Saved studies
   stay off on this host …" is written once more per run than before.
+- Updating a study from a file link (2026-12-18): no schedule is configured; the Windows Task Scheduler steps and
+  the cron line of the design (`.claude/specs/accounts/design_D_updating.md`, a local record that is not in git;
+  the cron line uses `flock`, which macOS does not have) are instructions that were not run, and a host's separate
+  cron service cannot reach the study disk. Not tried with a real laboratory file or the collaborator's build; no
+  real name lookup beyond the one public read. Not exercised: PostgreSQL, Linux, Docker, gunicorn, several worker
+  processes, the hosted site, a host with 512 MB. Memory: the heaviest build the limits allow needed about 240 MB
+  in the reader and raised the server process by about 275 MB, so a small host needs lower limits before an owner
+  there ticks a build to read (the Zika build needed 6.9 MB); the limits are constants in the code
+  (`FETCH_MAX_BYTES` in `studies/config.py`, `MAX_BRACKETS` and `MAX_SAMPLES` in `studies/nextstrain_build.py`),
+  not settings. One kept read of a build can be up to about 28 MB in the database and in every backup (replaced at
+  each read). A removed address: SQLite overwrites it in the database file (`secure_delete`), but `studies.db-wal`
+  can hold it until SQLite writes over it, and backups made earlier keep it. The name lookup has no time limit of
+  its own. A certificate that names the host only in its common name is accepted. `SOURCE_ALLOWED_HOSTS` set to
+  commas and spaces only means any public host. A process stopped between the commit and the result leaves the
+  header one revision behind until the next check. A study with a register source and a ticked build, no revision
+  yet, whose register check fails: the press says the build was read, and the box appears with the first revision.
+  The header and the "same file" sentence name the register's host only. Browsers other than Chrome, a real screen
+  reader, touch and a real print dialog were not tried. See "Updating a study from a file link".
