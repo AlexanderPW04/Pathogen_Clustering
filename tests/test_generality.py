@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
 from surveillance_fixtures import (COHORT, POOLED_REGISTER, RouteCase, flat, pooled_files,  # noqa: E402
                                    summary_values)
+from test_frontend_build_fresh import stylesheet_source  # noqa: E402
 from test_studies import PASSWORD  # noqa: E402
 from test_study_integration import (BUILD, COHORT_FILES, DATASET, SOURCE, WebCase, csv_table, data,  # noqa: E402
                                     provenance, register_of, text_of)
@@ -1027,7 +1028,8 @@ class AccessRobustnessTest(WebCase):
         for accept in accepts:
             self.assertIn(".gz", accept.split(","), accept)
         settings = self.client.get(f"/studies/{self.study_id}/settings").get_data(as_text=True)
-        self.assertIn(".field-grid > label { align-content: start; }", settings)
+        self.assertIn('<link rel="stylesheet" href="/static/app/app.css">', settings)  # rules: frontend/src/styles/
+        self.assertIn(".field-grid > label { align-content: start; }", stylesheet_source())
 
 
 class CodeVersionTest(unittest.TestCase):

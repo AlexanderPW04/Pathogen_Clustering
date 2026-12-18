@@ -21,6 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
+from test_frontend_build_fresh import stylesheet_source  # noqa: E402
 
 from app import app  # noqa: E402
 from genomics.references import load_reference_fasta  # noqa: E402
@@ -274,7 +275,9 @@ class ResultsDashboardTest(unittest.TestCase):
 
     def test_print_styles_hide_navigation_and_keep_figures_with_captions(self):
         page = self.pages["pooled"]
-        print_css = page[page.index("@media print"):]
+        self.assertIn('<link rel="stylesheet" href="/static/app/app.css">', page)  # rules: frontend/src/styles/
+        css = stylesheet_source()
+        print_css = css[css.index("@media print"):]
         self.assertIn("nav.sections", print_css.split("}")[2])
         self.assertIn("figure, .summary-grid p", print_css)
         self.assertIn("break-inside: avoid", print_css)

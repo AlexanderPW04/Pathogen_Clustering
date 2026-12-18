@@ -27,6 +27,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_mafft import make_fake_mafft  # noqa: E402
+from test_frontend_build_fresh import stylesheet_source  # noqa: E402
 import pandas as pd  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
@@ -559,10 +560,30 @@ class WordingTest(LayoutCase):
         self.assertNotIn('name="example"', uploaded)
 
 
-def style_of(page):
-    """The page's style sheet (one <style> block, templates/_styles.html)."""
+STYLESHEET_LINK = '<link rel="stylesheet" href="/static/app/app.css">'
 
-    return re.search(r"<style>(.*?)</style>", page, re.S).group(1)
+
+def style_of(page):
+    """The style sheet the page links (static/app/app.css), as its source text in frontend/src/styles/: the built
+    file is reformatted, and tests/test_frontend_build_fresh.py ties it to this source."""
+
+    if page.count(STYLESHEET_LINK) != 1:
+        raise AssertionError("the page does not link static/app/app.css exactly once")
+    return stylesheet_source()
+
+
+class StylesheetLinkTest(LayoutCase):
+    def test_every_page_links_the_built_stylesheet_and_favicon_and_has_no_style_block(self):
+        client = web.app.test_client()
+        pages = dict(PAGES, upload=client.get("/").get_data(as_text=True),
+                     studies=client.get("/studies/login").get_data(as_text=True))
+        for name, page in pages.items():
+            self.assertEqual(page.count(STYLESHEET_LINK), 1, name)
+            self.assertEqual(page.count('<link rel="icon" type="image/svg+xml" href="/static/app/favicon.svg">'), 1,
+                             name)
+            # The only <style> left is the upload page's noscript rule (templates/_upload.html).
+            self.assertEqual(page.count("<style"), page.count("<noscript><style>"), name)
+            self.assertNotIn(":root {", page, name)
 
 
 class ResponsiveLayoutTest(LayoutCase):

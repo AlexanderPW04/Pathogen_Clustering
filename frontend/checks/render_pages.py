@@ -1,0 +1,196 @@
+"""Render the real pages with Flask's test client and save them for the style checks (test tooling only).
+
+Usage (Git Bash, from anywhere; MAFFT on PATH for the results pages):
+    export PATH="/c/Tools/mafft-win:$PATH"
+    .venv/Scripts/python.exe -B frontend/checks/render_pages.py <repository folder> <output folder>
+
+It imports the application of <repository folder> read-only (through validation/local_ui_preview.py, which only
+uses synthetic fixtures and never calls NCBI, PubTator, GeoNames or Claude). The application is never changed and
+never imports this file. Everything it writes goes to <output folder>: pages/<name>.html, chartdata/<id>/<name>.json
+(the chart files a results page fetches), pages/index.json, and tmp/ (the TEMP folder of this run, where the app
+stages uploads). The saved-study pages use a temporary SQLite database in tmp/; the signing key is the app's own
+random per-process key (SECRET_KEY is left unset), so it is never stored. The Google sign-in settings used for
+the sign-in page are made-up test words, not real credentials; Google is never contacted. A local .env file is
+never read (see below), and the environment is set as in .claude/specs/run_tests.sh.
+"""
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+REPO = Path(sys.argv[1]).resolve()
+OUT = Path(sys.argv[2]).resolve()
+TMP = OUT / "tmp"
+TMP.mkdir(parents=True, exist_ok=True)
+
+# The environment of .claude/specs/run_tests.sh: keys blank, AI off, saved studies and Google sign-in unset.
+os.environ.update(TEMP=str(TMP), TMP=str(TMP), TMPDIR=str(TMP), ANTHROPIC_API_KEY="", GEONAMES_USERNAME="",
+                  AI_ENRICHMENT_ENABLED="false")
+for name in ("STUDY_DATABASE_URL", "STUDY_ARTIFACT_DIR", "STUDIES_ENABLED", "RENDER", "NEXTSTRAIN_DATASET_URL",
+             "SSO_GOOGLE_CLIENT_ID", "SSO_GOOGLE_CLIENT_SECRET", "SSO_REDIRECT_BASE", "SSO_INVITED_EMAILS",
+             "PASSWORD_SIGN_IN", "SECRET_KEY"):
+    os.environ.pop(name, None)
+tempfile.tempdir = None  # read TEMP again
+sys.path[:0] = [str(REPO), str(REPO / "validation"), str(REPO / "tests")]
+
+import literature.config  # noqa: E402
+
+# The app reads an optional local .env on demand (literature/config.py); a developer's settings must not reach
+# these pages, so it is pointed at a file that does not exist.
+literature.config.ENV_FILE = TMP / "no-local-settings.env"
+
+import local_ui_preview as preview  # noqa: E402  (imports app.py)
+
+web, app = preview.web, preview.app
+PAGES = OUT / "pages"
+PAGES.mkdir(parents=True, exist_ok=True)
+INDEX = {}
+GOOGLE_TEST_SETTINGS = {"SSO_GOOGLE_CLIENT_ID": "render-check-client", "SSO_GOOGLE_CLIENT_SECRET": "render-check",
+                        "SSO_REDIRECT_BASE": "http://127.0.0.1:5058"}
+
+
+def save(name, response, how, client=None):
+    html = response.get_data(as_text=True)
+    (PAGES / f"{name}.html").write_text(html, encoding="utf-8")
+    INDEX[name] = {"how": how, "status": response.status_code, "bytes": len(html.encode()),
+                   "chart_data": save_chart_data(html, client or app.test_client())}
+    return html
+
+
+def save_chart_data(html, client):
+    """Every chart file a results page may fetch, saved under the app's own URL shape. A saved study's results
+    are answered only to a member, so the page's own (signed-in) client fetches them."""
+    saved = []
+    for download_id in sorted(set(re.findall(r'data-results="([^"]+)"', html))):
+        item = web.RESULT_DOWNLOADS.get(download_id)
+        for stored in (item[1] if item else []):
+            if stored.startswith(web.CHART_PREFIX) and stored.endswith(".json"):
+                name = stored[len(web.CHART_PREFIX):]
+                response = client.get(f"/results/{download_id}/chart-data/{name}")
+                target = OUT / "chartdata" / download_id / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(response.get_data())
+                saved.append(f"{download_id}/{name}:{response.status_code}")
+    return saved
+
+
+def quiet(call, *args, **kwargs):
+    with redirect_stdout(io.StringIO()):
+        return call(*args, **kwargs)
+
+
+def one_off_pages(client):
+    save("upload", client.get("/"), "GET /")
+    save("upload_pooled", quiet(client.post, "/back", data={"target": "upload", "intended_mode": "pooled"}),
+         "POST /back target=upload intended_mode=pooled")
+    for state in ("individual", "pooled", "combined", "auto"):
+        _, folder, names, mode = preview.REVIEW_STATES[state]
+        token = preview.stage(names, folder, enrich=False)
+        save(f"review_{state}", quiet(client.post, "/review", data={"token": token, "intended_mode": mode}),
+             f"POST /review with the preview's staged '{state}' files")
+    for state in ("combined", "pooled", "individual", "sprint4"):
+        save(f"results_{state}", quiet(client.get, f"/preview/results/{state}"),
+             f"GET /preview/results/{state} (the real analysis of the synthetic example)")
+
+
+def publication_pages(client):
+    form = {"enrich": "on", "enrich_shown": "1", "intended_mode": "individual"}
+    for state, action in (("before", "/review"), ("one-publication", "/enrich/start"),
+                          ("no-publication", "/enrich/start"), ("eligible", "/enrich/start")):
+        token = preview.stage(preview.FILES, preview.FIXTURES, enrich=True)
+        preview.PREVIEW_TOKENS[token] = "one-publication" if state == "before" else state
+        save(f"publication_{state.replace('-', '_')}", quiet(client.post, action, data={**form, "token": token}),
+             f"POST {action} for the preview state '{state}' (invented articles, offline mock)")
+    save("publication_proposals", quiet(client.get, "/preview/sprint4/eligible/proposals"),
+         "GET /preview/sprint4/eligible/proposals (offline mock answers, no Claude call)")
+
+
+def legacy_pages(client):
+    for path in ("/environmental", "/wastewater", "/wastewater-data"):
+        save("legacy_" + path.strip("/").replace("-", "_"), client.get(path), f"GET {path}")
+
+
+def study_pages():
+    """Saved-study pages: temporary SQLite database, three test users, one study through the real web forms."""
+    import study_views
+    from fake_mafft import make_fake_mafft
+    from studies import auth
+    from studies.models import Membership, Report, Specimen, Study, User
+    from surveillance_fixtures import COHORT, GENOMES, POOLED_CALLS, REFERENCE, REFERENCE_FASTA, SHEET
+
+    with patch.dict(os.environ, {"STUDIES_ENABLED": "false"}):
+        study_views.STATE.update(db=None, store=None, settings=None)
+        save("studies_disabled", app.test_client().get("/studies/"), "GET /studies/ with STUDIES_ENABLED=false")
+    folder = TMP / "studies"
+    folder.mkdir(exist_ok=True)
+    study_views.configure(f"sqlite:///{(folder / 'studies.db').as_posix()}", folder / "artifacts")
+    password = "render-check-password"  # a test account in a throwaway database
+    db = study_views.database()
+    with db.session() as session:
+        owner = User(username="owner", password_hash=auth.hash_password(password))
+        session.add(owner)
+        study = Study(name="Harbor surveillance (synthetic)")
+        session.add(study)
+        session.flush()
+        session.add(Membership(study_id=study.id, user_id=owner.id, role="owner"))
+        study_id = study.id
+
+    save("login_password", app.test_client().get("/studies/login"), "GET /studies/login (password only)")
+    with patch.dict(os.environ, GOOGLE_TEST_SETTINGS):
+        save("login_google_and_password", app.test_client().get("/studies/login"),
+             "GET /studies/login with Google sign-in on (made-up settings) and password sign-in on")
+        with patch.dict(os.environ, {"PASSWORD_SIGN_IN": "off"}):
+            save("login_google_only", app.test_client().get("/studies/login"),
+                 "GET /studies/login with Google sign-in on and PASSWORD_SIGN_IN=off")
+
+    client = app.test_client()
+    token = re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/login").get_data(as_text=True)).group(1)
+    client.post("/studies/login", data={"username": "owner", "password": password, "_csrf": token})
+    token = re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/").get_data(as_text=True)).group(1)
+    base = f"/studies/{study_id}"
+    with patch("align_sequences.shutil.which", return_value="mafft"), \
+            patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(REFERENCE)):
+        save("studies_list", client.get("/studies/"), "GET /studies/ signed in as owner")
+        save("study_batch_new", client.get(f"{base}/batches/new"), "GET /studies/<id>/batches/new")
+        form = {"_csrf": token, "source_namespace": "HARBOR-LIMS", "batch_key": "accessions-feb",
+                "source_snapshot": "2027-03-01", "mode": "delta",
+                "register": (io.BytesIO(COHORT.encode()), "lab_accessions_feb.csv"),
+                "file_fasta": (io.BytesIO(GENOMES.encode()), "isolate_genomes.fasta"),
+                "file_metadata": (io.BytesIO(SHEET.encode()), "isolate_sheet.csv"),
+                "file_reference": (io.BytesIO(REFERENCE_FASTA.encode()), "ref_backbone.fasta"),
+                "file_snv": (io.BytesIO(POOLED_CALLS.encode()), "pool_calls.csv")}
+        location = quiet(client.post, f"{base}/batches/new", data=form,
+                         content_type="multipart/form-data").headers["Location"]
+        batch_url = f"{base}/batches/{int(location.rsplit('/', 1)[1])}"
+        save("study_batch_staged", client.get(batch_url), "GET the staged batch (synthetic harbor cohort)")
+        quiet(client.post, f"{batch_url}/commit", data={"_csrf": token})
+        save("study_batch_committed", client.get(batch_url), "GET the same batch after its commit")
+        save("study_overview_only", client.get(base), "GET /studies/<id> after the commit (overview only)", client)
+        quiet(client.post, f"{base}/analysis", data={"_csrf": token})
+        save("study_results", quiet(client.get, base), "GET /studies/<id> after the detailed analysis (fake MAFFT)",
+             client)
+    with db.session() as session:
+        report_id = session.query(Report).filter_by(study_id=study_id).order_by(Report.id).first().id
+        specimen_id = session.query(Specimen).filter_by(study_id=study_id).order_by(Specimen.id).first().id
+    save("study_history", client.get(f"{base}/history"), "GET /studies/<id>/history")
+    save("study_specimen", client.get(f"{base}/specimens/{specimen_id}"), "GET /studies/<id>/specimens/<first>")
+    save("study_report", client.get(f"{base}/reports/{report_id}"), "GET /studies/<id>/reports/<first>", client)
+    save("study_settings", client.get(f"{base}/settings"), "GET /studies/<id>/settings")
+    study_views.STATE["db"].dispose()
+
+
+started = time.time()
+with app.test_client() as one_off:
+    one_off_pages(one_off)
+    publication_pages(one_off)
+    legacy_pages(one_off)
+study_pages()
+INDEX["_run"] = {"repository": str(REPO), "seconds": round(time.time() - started, 1)}
+(PAGES / "index.json").write_text(json.dumps(INDEX, indent=1), encoding="utf-8")
+print(json.dumps({name: (item.get("status"), item.get("bytes")) for name, item in INDEX.items()}, indent=1))

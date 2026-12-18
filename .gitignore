@@ -29,3 +29,9 @@ validation/final_audit_results/runs/
 demo_files/
 # Local persistent-study database and artifact files (never committed)
 instance/
+# Frontend source (frontend/): installed packages, local outputs and the style checks' output (never committed)
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/checks/output/
+*.tsbuildinfo

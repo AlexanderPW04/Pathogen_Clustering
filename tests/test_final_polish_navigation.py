@@ -88,7 +88,11 @@ class NavigationTest(unittest.TestCase):
         self.assertIn('id="provenance"', page)  # old links to the provenance anchor still land
         # Jump targets inside Sprint 5 are panels, not sections: they need the same offset below the
         # sticky bar, or their heading lands under it (found on staging, 2026-11-16).
-        self.assertIn(".uncertainty-panel[id] { scroll-margin-top: calc(var(--jump-bar-height", page)
+        # The rule is in the linked stylesheet's source (frontend/src/styles/components.css).
+        self.assertIn('<link rel="stylesheet" href="/static/app/app.css">', page)
+        styles = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "styles" / "components.css")
+        self.assertIn(".uncertainty-panel[id] { scroll-margin-top: calc(var(--jump-bar-height",
+                      styles.read_text(encoding="utf-8"))
         self.assertIn('setProperty("--jump-bar-height"', page)
         self.assertLess(page.index("Main findings"), page.index("Genetic Variation</h2>"))
 

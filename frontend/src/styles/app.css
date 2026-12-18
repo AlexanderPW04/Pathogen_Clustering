@@ -1,0 +1,19 @@
+/* The one stylesheet of the site (built to static/app/app.css). Layer order: Tailwind's theme variables, our
+   tokens, the page rules (components), then Tailwind utilities. Tailwind's reset (Preflight) is left out on
+   purpose: it would change markup that has not been restyled (feasibility_tooling_2.md section 2.4).
+   Utilities carry the "tw:" prefix, so no old class word (inline, sticky, hidden, ...) can become a utility, and
+   only the folders named by @source are scanned for them. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "./tokens.css" layer(base);
+@import "./components.css" layer(components);
+@source "../../../templates";
+@source "../";
+
+/* Rules outside every layer, at the very end, written out (not imported). For "!important" a layered rule beats
+   an unlayered one, so inside a layer this rule would beat the unlayered noscript rule of templates/_upload.html
+   (".upload-fields [hidden] { display: block !important; }"), and with JavaScript off the upload fields would
+   stay hidden while the page says they are shown. Unlayered, the later noscript rule wins as before.
+   Line 214 of the former templates/_styles.html, unchanged. */
+  .upload-fields [hidden] { display: none !important; }  /* the grid style must not reveal hidden fields */

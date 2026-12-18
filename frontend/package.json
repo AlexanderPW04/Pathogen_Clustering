@@ -1,0 +1,21 @@
+{
+  "name": "ugs-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Built stylesheet and scripts of the Flask site; the output goes to ../static/app/ and is committed.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "vite build && node build/source-hash.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "playwright-core": "1.65.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

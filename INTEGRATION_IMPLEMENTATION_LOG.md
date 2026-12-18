@@ -897,6 +897,150 @@ memory of one worker process and a restart forgets it; no deletion of accounts
 (deactivate instead); a copied cookie works until sign-out, deactivation or a
 new password, for up to 31 days.
 
+### Frontend overhaul, first build step: build tooling and one built stylesheet (December 7, 2026)
+
+A later change on this branch, made on December 7, 2026 after commit `add09ce`
+and after the visitor-upload and sign-in changes above; not committed, not
+pushed, not deployed. Presentation files only: no Python outside `tests/` and
+the check tools in `frontend/checks/`, and no route, form, calculation,
+threshold, sign-in rule, database file, Python package or deployment file was
+changed. `app.py` (with the Content-Security-Policy text), `Dockerfile`,
+`requirements.txt` and `migrations/` are byte-identical to a copy of the tree
+taken before the step.
+
+Owner's request of December 7, 2026 (a pasted specification; verbatim copy in
+`.claude/specs/frontend/USER_REQUEST.md`): "Implement a complete, professional
+visual and interaction overhaul of our existing integrated genomic surveillance
+website. This is a FRONTEND-ONLY task." It names the tools: TypeScript, React,
+Vite, Tailwind CSS, a small shadcn/ui set, Plotly.js, TanStack Table. Design,
+independent check and rulings: `.claude/specs/frontend/` (`DESIGN.md`,
+`DESIGN_CHECK.md`, `RULINGS.md` F1 to F20; a ruling wins over the design).
+Build records of this step: `.claude/specs/frontend/build_1/` (`progress.md`,
+`verify_boundary_tests.md`, `verify_browser.md`,
+`verify_cascade_consumers.md`, `verify_confirm.md`).
+
+How the overhaul is built (rulings F1 to F19): Flask and the Jinja templates
+keep every route and write every page; the new tools only build the files the
+pages link from `static/app/`. The built files are committed, because the
+Docker image has no Node and copies `static/`. The overhaul has five build
+steps (foundation; header, settings and type; pages; charts; finish). This
+entry is the first half of the foundation. It is meant to change nothing on a
+page, so that every later change of looks can be told apart from the move.
+
+What changed:
+- New folder `frontend/` (the source; `frontend/README.md` explains each file).
+  Five development packages at exact versions, all from registry.npmjs.org,
+  with the install scripts of packages switched off (`.npmrc`): Vite 8.4.1
+  (builds the files), TypeScript 7.0.2 (type check), Tailwind CSS 4.3.5 with
+  its Vite plugin (used with the class prefix `tw:` and without its reset, so
+  no existing class changes meaning) and playwright-core 1.65.2 (drives the
+  installed Chrome for the style checks; not part of the site). `npm audit`
+  reported 0 vulnerabilities on December 7, 2026. React, Plotly and the other
+  named tools are added in the step that first uses them.
+- `frontend/src/styles/`: the 789 lines that were the `<style>` block of
+  `templates/_styles.html`, moved line for line: the `:root` variables to
+  `tokens.css`, the rules to `components.css` in the same order, and one rule,
+  `.upload-fields [hidden] { display: none !important; }`, to the end of
+  `app.css`, outside every cascade layer. Reason: among `!important` rules one
+  inside a layer beats one outside, so inside a layer it would beat the
+  noscript rule of `templates/_upload.html`, and with JavaScript off the upload
+  fields would stay hidden.
+- `static/app/` (built, to be committed together with `frontend/`): `app.css`
+  (about 66 kB), `favicon.svg`, `app.js` (empty until a later step; no page
+  links it) and `build-manifest.txt`.
+- `templates/_styles.html` (included by `templates/index.html` and
+  `templates/studies/_layout.html` as before) now holds two links, the
+  stylesheet and a browser-tab icon, instead of the style block.
+- Build: `cd frontend && npm ci && npm run build` (Node 22.12 or later; tried
+  with Node 22.18.0 and npm 10.9.3). It rewrites `static/app/` only. Tailwind's
+  optimizer and Vite's CSS minifier are switched off: they rewrote rules
+  (`background: transparent` became `background: 0 0`, `max-width` media
+  queries became range syntax), which an independent check found as a
+  difference in computed styles. The built rules are the source rules as
+  written.
+- Tests: new `tests/test_frontend_build_fresh.py` (10 tests, standard library
+  only, no Node): the built files match the source and were not edited by
+  hand, every `tw:` class of a template exists in `app.css`, the noscript
+  override stays outside every layer, the build keeps the rules as written.
+  New `StylesheetLinkTest` in `tests/test_results_layout.py` (every page links
+  the stylesheet and the icon once and has no style block left). Four existing
+  tests read a rule from the page's style block; they now check that the page
+  links the stylesheet and read the same rule text from the source
+  (`style_of` in `tests/test_results_layout.py`, the print test in
+  `tests/test_results_dashboard.py`, one assertion each in
+  `tests/test_generality.py` and `tests/test_final_polish_navigation.py`). No
+  expected text changed.
+- Check tools, not part of the site: `frontend/checks/` (`render_pages.py`
+  renders the real pages with synthetic fixtures, a throwaway database and
+  made-up sign-in settings, and never reads a local `.env`; `serve.py` serves
+  them on 127.0.0.1 under the same Content-Security-Policy; `snapshot.mjs` and
+  `diff_snapshots.mjs` record and compare every computed style).
+
+The one visible change: the browser tab shows the site's mark as its icon (the
+pages had no icon before).
+
+Verified locally (observed on one Windows computer with Chrome 158; the browser
+comparisons were run by two independent checkers of the build, records in
+`verify_browser.md` and `verify_confirm.md`; the coordinator reviewed the
+changes, reran the build-fresh tests with the optimizer switched back on, and
+ran the whole suite):
+- The moved text against the former style block: 789 lines, 0 differ.
+- An independent before-and-after comparison on the running application
+  (baseline copy and changed tree side by side, real headers): 38 page states
+  (upload, review, results, publication review, saved-study pages, the three
+  sign-in variants, legacy pages, 404) in 279 page-and-mode comparisons (1440
+  and 360 px wide, JavaScript on and off, print, forced hover and focus,
+  Plotly blocked), every computed property and the pseudo-elements. After the
+  repair the only differences are the random ids Plotly gives its clip paths.
+  Page heights, failed requests and console errors are equal; 0
+  Content-Security-Policy violations on application routes.
+- With JavaScript off, 16 of 16 hidden upload fields and hints are shown, as
+  before; with JavaScript on, 0 of 16.
+- `/static/app/app.css` is served as `text/css` with `Cache-Control:
+  no-cache`; a page waits for it before painting (tried with a 3 s delay).
+- A clean `npm ci --ignore-scripts && npm run build` in a scratch copy gives
+  `static/app/` byte for byte; CRLF and LF checkouts give the same manifest.
+- The new tests fail when they should (tried): a stale source, a built file
+  edited by hand, an extra built file, a missing manifest, the noscript rule
+  moved into a layer, the minifier or only the optimizer switched back on.
+- The whole suite after this change, with the real MAFFT (December 7, 2026):
+  "Ran 1622 tests in 2521.141s", "OK (skipped=1)".
+
+Not checked:
+- Any browser other than Chrome 158.
+- A build on Linux (other native binaries of the build tools) giving the same
+  bytes; the files in `static/app/` are the ones built on Windows.
+- `/system-status`, `/preview/loading` and the error pages were not in the
+  browser comparison (the error pages and the legacy pages never used the
+  shared stylesheet).
+- The Docker image and the hosted site with this change (not built, not
+  deployed; `tests/test_dockerfile_copies.py` passes).
+
+Known limits and things found:
+- Supported browsers: cascade layers need Chrome or Edge 99, Firefox 97 or
+  Safari 15.4; an older browser would show the pages unstyled (inferred from
+  the feature's support tables, not tried).
+- If `static/app/app.css` is missing or does not load, the pages show
+  unstyled, and the header's mark, which has no size of its own, fills the
+  screen. `static/app/` must be committed with `frontend/`. The mark gets its
+  own size in the header step.
+- A rendered page saved to disk and opened as a file is unstyled now (it links
+  `/static/app/app.css`); no feature of the site does this. Evidence pictures
+  are made through `frontend/checks/serve.py`.
+- Comments that still name `templates/_styles.html` as the home of the rules:
+  `templates/index.html:11`, `templates/_surveillance_overview.html:41`
+  (corrected when those templates are next edited), `genomics/figures.py:34`
+  and `genomics/report_exports.py:287` (Python, left alone in a frontend-only
+  change). Older reports under `docs/` describe the state at their date.
+- Found, not caused by this change (the same before and after): on a saved
+  study's results page the interactive PCoA chart fails with "Cannot read
+  properties of undefined (reading '0')" when its data has empty axes (a
+  study of 3 samples); the static picture shows. It is a defect of the chart
+  script and is planned for the chart step.
+- Not built yet: colors as tokens with a dark set, the Light, Dark and System
+  control, the shared header, the settings dialog, the restyled pages and the
+  shared chart component.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

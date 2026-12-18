@@ -1,0 +1,33 @@
+/* Design tokens (CSS variables): lines 5-36 of the former templates/_styles.html, moved unchanged. */
+  :root {
+    --page: #f4f6f8;
+    --surface: #ffffff;
+    --surface-alt: #f1f5f8;
+    --surface-sunken: #e9eef3;
+    --border: #d9e1e8;
+    --border-strong: #b9c6d2;
+    --ink: #1b2430;
+    --ink-muted: #556270;
+    --heading: #12293f;
+    --accent: #0d6b75;
+    --accent-strong: #0a5860;
+    --accent-soft: #e3f1f2;
+    --individual: #1f7a52;
+    --pooled: #2d64a8;
+    --good-ink: #12603c;
+    --good-bg: #e5f3eb;
+    --warn-ink: #7a4f00;
+    --warn-bg: #fff5dc;
+    --warn-border: #e3c372;
+    --error-bg: #fdeceb;
+    --error-border: #c94a46;
+    --error-ink: #8a1f1c;
+    --neutral-bg: #edf0f3;
+    --sprint4: #0d6b75;
+    --radius: 10px;
+    --radius-small: 6px;
+    --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);
+    --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);
+    --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
+    --measure: 70ch;  /* reading width of prose: about 75 characters a line in this typeface */
+  }
