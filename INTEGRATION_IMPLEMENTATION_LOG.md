@@ -1310,6 +1310,150 @@ Known limits and things found (ruling F24 accepts the first four):
 - Not built yet: the restyled pages, the image-figure dialog, the restyled
   study and legacy pages, and the shared chart component.
 
+### Frontend overhaul, third build step: shared components, the restyled pages, an Expand dialog for image-only figures and the legacy pages on the shared stylesheet (December 10, 2026)
+
+A later change on this branch, built on December 9 and 10, 2026 after the
+second build step above; not committed, not pushed, not deployed. Increments
+5, 6, 7, 8, 12 and 14 of the design. Presentation files only: no Python
+outside `tests/` and the check tools in `frontend/checks/`, and no route,
+form, field, calculation, threshold, sign-in rule, database file, Python
+package or deployment file was changed. `app.py` (with the
+Content-Security-Policy text), `Dockerfile`, `requirements.txt`,
+`migrations/`, `validation/`, `static/charts/`, `static/vendor/`,
+`templates/index.html`, `templates/_header.html`,
+`templates/_surveillance_overview.html` and `templates/_study_header.html` are
+byte-identical to a copy of the tree taken before this step (585 files
+compared by sha256: 26 changed, 14 added, 0 removed). The only template edits
+are `aria-labelledby="upload-title"` in `templates/_upload.html` (it named an
+id no element had), the class `danger` on three buttons of the saved-study
+pages, and the legacy pages' includes, header and `<main>` attributes. Built by
+nine agents: three builders one after another, four independent checkers, a
+repair and an independent confirmation. Ruling:
+`.claude/specs/frontend/RULINGS.md` F25. Build records:
+`.claude/specs/frontend/build_4/` (`progress.md`, four `verify_*.md` notes,
+`verify_confirm.md`, `result_step3.json`; 288 before and after pictures in
+`pictures/final/`, `INDEX.md` first).
+
+What changed:
+- Shared components (`frontend/src/styles/components.css`; table in
+  `frontend/README.md`, "Shared components"): buttons in four kinds (primary,
+  secondary, danger, disabled) with a pressed state; text fields and selects
+  40 px high on a field fill of their own; 18 px checkboxes and radios; labels
+  and notes at 14 px; notices with a 4 px rule on the left; badges without
+  letter spacing; tables with 6 x 8 px cells; boxes that scroll sideways with
+  room inside, where a focused element is scrolled into view whole
+  (`frontend/src/lib/focus-in-view.ts`); the busy banner as wide as its words
+  on a phone (it was a narrow box 180 px tall at 360 px). Three tokens are new:
+  `--accent-active`, `--field-bg` and `--ink-disabled`.
+- Upload, review, publication review and system status (increments 5 and 6):
+  spacing of the forms and of the status panel; the evidence score meter's
+  track has the controls' edge.
+- Results page (increment 7), styles only: every chart image stands on the
+  white figure surface (8 px of white around it, 8 px corners, a stronger edge
+  in dark); a metric's number is 28 px (24 px at 760 px and narrower); a report
+  that could not be prepared is shown as an attention notice. The order of the
+  sections is unchanged.
+- An "Expand" button under each image-only figure (increment 8;
+  `frontend/src/figures/FigureExpand.tsx`, drawn by `app.js`). It opens a
+  dialog with the same image, the same alt text and the caption as text. There
+  is none in the surveillance overview, none beside an interactive chart and
+  none on the retained report. Without JavaScript and in print the figure is
+  the server's, with no gap; while a form is being sent the buttons are dimmed
+  and open nothing.
+- Saved-study pages and sign-in (increment 12): spacing rules scoped to their
+  `<main>`; the three actions that discard or archive ("Discard", "Archive
+  study (read-only)", "Label as simulated records (cannot be undone)") are
+  drawn as danger buttons, with no confirmation step added; a long user name
+  in the study bar wraps instead of widening the page.
+- Legacy pages `/environmental`, `/wastewater` and `/wastewater-data`
+  (increment 14): their own style blocks are deleted; they include the shared
+  stylesheet, scripts and header (skip link, Appearance and Settings), so they
+  follow the light or dark choice. Every word, form, link, table and image
+  stays.
+- Repairs after the four checks: `templates/_header.html` put back to
+  byte-identical (two comment lines had been added); "Unavailable" badges
+  without the notices' left rule; the fields of the advanced-settings
+  fieldsets at the top; radios level with their words; a focus outline no
+  longer cut at the window's lower edge.
+- Tests: new `tests/test_frontend_references.py`,
+  `tests/test_frontend_zero_and_missing.py`, `tests/test_frontend_results.py`,
+  `tests/test_frontend_study_pages.py` and `tests/test_frontend_components.py`.
+  The frontend's own tests are now 101 in 8 files
+  (`cd frontend && npx tsc --noEmit && npx vitest run`; the Python command
+  does not run them).
+- Existing tests changed, meaning kept: `tests/test_frontend_tokens.py`
+  records the light values of the three new tokens (no existing value
+  changed); `tests/test_frontend_header.py`, `tests/test_frontend_appearance.py`,
+  `tests/test_frontend_build_fresh.py` and `tests/test_frontend_type.py` now
+  cover the legacy pages too (stricter, not weaker).
+- Check tools in `frontend/checks/`: new `upload_modes.mjs`,
+  `figure_expand.mjs`, `results_page.mjs`, `study_roles.mjs` and `study_app.py`
+  (the live application with a throwaway study database); `render_pages.py`
+  now renders 59 pages; `focus_seen.mjs` also fails on a cut outline.
+
+Verified locally (observed in headless Chrome on one Windows computer by the
+builders, the checkers, the repair and the confirmation; the coordinator
+compared every file by sha256 with the tree before the step and read every
+changed template line):
+- Every heading, link, form, field, form token field, table cell, image alt
+  and visible text of the 59 rendered pages equals the page before the step,
+  apart from the upload pages' corrected reference and the legacy pages' added
+  header lines (skip link, site name, lead sentence, "New one-off analysis",
+  `#main`).
+- A clean `npm ci --ignore-scripts && npm run build` (0 vulnerabilities) gives
+  the 13 files of `static/app/` byte for byte, and a second build the same;
+  `npx tsc --noEmit` exits 0; `npx vitest run`: 101 tests in 8 files passed.
+- The 36 guard modules and the five new test modules in two runs:
+  "Ran 492 tests", "OK" and "Ran 391 tests", "OK".
+- Chrome checks: first paint 264 checks, 0 failed; Appearance control 522 of
+  522; header 568 of 568; Settings dialog 774 of 774; chart focus 2 of 2;
+  upload data types 732 of 732; figure Expand 328 checks, 0 failed; results
+  page 252 checks, 0 failed; contrast sweep in light and in dark: 118 page
+  pictures, 0 with failures, 0 Content-Security-Policy violations; 354 page
+  views with 5526 disclosures opened, 0 scrolling sideways; 708 page views at
+  six widths in light and dark, 0 scrolling sideways (the legacy pages' 15 px
+  and 1 px are gone); Tab walk over 295 page views and 10180 stops, 0 without
+  an outline, 0 covered, 0 cut; 0 kinds of text off the type scale.
+- Four roles (owner, viewer, uploader, a user without a study) signed in
+  through the real form: the forms and button-links each sees on 27 pages
+  equal the record made before the step.
+- The new tests fail when they should (mutations of the figure images, the
+  danger buttons and the four repaired rules were caught).
+- The whole suite after this change (2026-12-10):
+  "Ran 1723 tests in 3101.507s", "OK (skipped=1)".
+
+Not checked:
+- Any browser other than Chrome; a screen reader; touch input; a phone; a real
+  print dialog.
+- Pages the check harness cannot render: error pages, an archived study, a
+  flash message after a redirect, the upload page with `RENDER` set, the
+  overview's scope filter with no match, a report without a detailed analysis.
+- All 288 final pictures by eye (the confirmation opened 14 and checked the
+  sizes and dates of all).
+- A build on Linux, the Docker image and the hosted site with this change.
+
+Known limits and things found (ruling F25):
+- Accepted: the legacy pages have two `h1` (the header's site name and the
+  page's own title) and two links to `/`; the page title is 24 px where a page
+  has a title of its own (upload, legacy pages) and elsewhere the first heading
+  is a section heading or the synthetic-example banner; numbers in server
+  tables are not right-aligned (every cell keeps tabular numbers); tables keep
+  6 x 8 px cells and small buttons are 2.2rem; the publication review's current
+  step is an inverse pill in dark; the SYNTHETIC note of the enrichment report
+  keeps its inline style; the Expand buttons are dimmed while a form is being
+  sent; two print rules for the legacy pages were added in this step.
+- For the chart step (step 4): a Tab stop now and then under the jump bar
+  while a chart loads above it; the seven browser charts and their dark set.
+- For the finishing step (step 5): after the skip link the first Tab stops'
+  outline is 3.4 to 4.4 px above the window's top edge (already so before,
+  now also on the legacy pages); printed legacy pages lose their form and the
+  note inside it; print at 360 px still scrolls sideways (76 px); the 8 px of
+  white around figures stays in print; long word values in summary tiles are
+  drawn at the number size; `table.score-components` has no header cells (a
+  template edit for the accessibility pass); page-title sizes looked at again.
+- Not built yet: the shared chart component (step 4) and the print and
+  finishing pass (step 5).
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

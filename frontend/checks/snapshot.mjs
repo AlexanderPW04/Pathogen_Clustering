@@ -17,6 +17,8 @@
 //     --modes print,nojs   only these modes
 //     --scheme dark        the system setting the browser reports (default light)
 //     --store dark         a saved appearance choice ("ugs.appearance"), put in place before the page's scripts run
+//     --shots              a picture (JPEG, the window only) of each page with JavaScript on, and at the first width
+//                          also with JavaScript off and in print
 import { chromium } from 'playwright-core'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
@@ -121,7 +123,8 @@ try {
       // What the init script set on <html> (null when it did not run), so a run can show which theme it measured.
       const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
       writeFileSync(path.join(outDir, file + '.json'), JSON.stringify({ page: name, mode, width, scheme: SCHEME, stored: STORED, theme, ...snap, charts, csp, consoleErrors, failed }))
-      if (SHOTS && mode === 'js') await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70 })
+      // Pictures: JavaScript on at every width; JavaScript off and print at the first width (build step 3).
+      if (SHOTS && (mode === 'js' || (width === WIDTHS[0] && (mode === 'nojs' || mode === 'print')))) await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70 })
       summary[file] = { elements: snap.count, height: snap.height, sideways: snap.scrollWidth - snap.clientWidth, theme, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
       console.log(file, JSON.stringify(summary[file]))
       await context.close()

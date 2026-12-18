@@ -267,7 +267,7 @@ class StylesheetSourceTest(unittest.TestCase):
                          ["""<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='app/theme-init.js') }}">"""])
         self.assertTrue((BUILT / "theme-init.js").is_file())
         self.assertTrue((BUILT / "favicon.svg").is_file())
-        for page in ("index.html", "studies/_layout.html"):
+        for page in ("index.html", "studies/_layout.html", "environmental.html", "wastewater.html"):
             self.assertEqual((TEMPLATES / page).read_text(encoding="utf-8").count('{% include "_styles.html" %}'), 1,
                              page)
 

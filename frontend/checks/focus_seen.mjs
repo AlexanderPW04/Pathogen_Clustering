@@ -1,7 +1,7 @@
 // Can the reader see where the keyboard is, at every stop of the Tab key? (test tooling; never shipped)
-// Usage: node checks/focus_seen.mjs <render output folder> [--base URL] [--only a,b] [--widths 1440,360] [--cut] [--counts]
+// Usage: node checks/focus_seen.mjs <render output folder> [--base URL] [--only a,b] [--widths 1440,360] [--counts]
 //   Reads <render output folder>/pages/index.json for the page names; the pages must be served by serve.py
-//   (default base http://127.0.0.1:5941). On every page of the site (not the three legacy pages), at 1440, 1100,
+//   (default base http://127.0.0.1:5941). On every page of the site (the legacy pages too), at 1440, 1100,
 //   900, 641 and 360 px in light (the layout does not depend on the theme), the Tab key is pressed until it comes
 //   round again. The browser brings each stop into view by itself; then, at every stop:
 //     outline  the focused element shows the focus outline (2 px or more). contrast_sweep.mjs measures its colour
@@ -10,12 +10,12 @@
 //     covered  the middle of the element is the element itself, not something that sticks to the window or is
 //              fixed over it (the action bar at the bottom of the review and publication pages). WCAG 2.2,
 //              2.4.11 "Focus Not Obscured"; components.css keeps the room free with "scroll-padding-bottom"
-//   A stop that fails one of the two is printed, and the exit code is 1.
-//   Counted, and decides nothing yet: "cut", a stop whose outline a box that scrolls sideways cuts off at one
-//   side (--cut prints each). Chrome does not scroll a partly visible element sideways into view, so the last
-//   visible link of the results pages' section bar, and "File details" in the files table at 360 px, can stand
-//   at the edge of their box with part of the outline (or of themselves) out of sight. Known before this check;
-//   left for the increments that restyle those pages.
+//   A stop that fails one of the three is printed, and the exit code is 1.
+//     cut      (build step 3) the outline is not cut off by a box around the element that scrolls or hides its
+//              overflow (ruling F23 item 9): on any side where such a box clips, the outline (its width and offset
+//              outside the element) must lie inside the box's padding edge. Chrome does not scroll a partly
+//              visible element into view by itself; app.js does it inside a table's box (.scroll) and the
+//              results pages' section bar (nav.sections), src/lib/focus-in-view.ts. A stop is read after that
 //   "Reduce motion" is asked for, so the page's smooth scrolling has ended when a stop is read. Charts are
 //   loaded before the walk (each is brought into view once), so their controls are stops on every run.
 //   --counts prints the number of stops of each page view.
@@ -29,7 +29,7 @@ const BASE = option('--base', 'http://127.0.0.1:5941')
 const only = option('--only', '')
 const WIDTHS = option('--widths', '1440,1100,900,641,360').split(',').map(Number)
 const names = Object.keys(JSON.parse(readFileSync(path.join(renderDir, 'pages', 'index.json'), 'utf8')))
-  .filter((n) => !n.startsWith('_') && !n.startsWith('legacy_') && (!only || only.split(',').includes(n)))
+  .filter((n) => !n.startsWith('_') && (!only || only.split(',').includes(n)))  // the legacy pages too, since build step 3
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
 const MOST_STOPS = 800
@@ -62,16 +62,20 @@ const STOP = () => {
       if (/sticky|fixed/.test(getComputedStyle(el).position)) { problems.push(`covered by ${label(el)}`); break }
     }
   }
-  // cut: an outline drawn outside the element (offset 0 or more) reaches "grow" px beyond it
-  const grow = offset + width
-  if (width >= 2 && offset >= 0) {
+  // cut: an outline drawn outside the element (offset 0 or more) reaches "grow" px beyond it; one drawn inside
+  // (negative offset) is cut only where the element itself is
+  const grow = Math.max(offset + width, 0)
+  if (width >= 2) {
     for (let el = shown.parentElement; el && el !== document.body; el = el.parentElement) {
       const es = getComputedStyle(el)
-      if (es.overflowX === 'visible') continue
+      const clipsX = es.overflowX !== 'visible', clipsY = es.overflowY !== 'visible'
+      if (!clipsX && !clipsY) continue
       const b = el.getBoundingClientRect()
       const sides = []
-      if (box.left - grow < b.left + parseFloat(es.borderLeftWidth) - 0.5) sides.push('left')
-      if (box.right + grow > b.right - parseFloat(es.borderRightWidth) + 0.5) sides.push('right')
+      if (clipsX && box.left - grow < b.left + parseFloat(es.borderLeftWidth) - 0.5) sides.push('left')
+      if (clipsX && box.right + grow > b.right - parseFloat(es.borderRightWidth) + 0.5) sides.push('right')
+      if (clipsY && box.top - grow < b.top + parseFloat(es.borderTopWidth) - 0.5) sides.push('top')
+      if (clipsY && box.bottom + grow > b.bottom - parseFloat(es.borderBottomWidth) + 0.5) sides.push('bottom')
       if (sides.length) { problems.push(`outline cut at the ${sides.join(' and ')} by ${label(el)}`); break }
     }
   }
@@ -117,7 +121,7 @@ for (const width of WIDTHS) {
       for (const problem of stop.problems) {
         const kind = problem.startsWith('no outline') ? 'outline' : problem.startsWith('covered') ? 'covered' : 'cut'
         counts[kind]++
-        if (kind !== 'cut' || rest.includes('--cut')) console.log(`${name} at ${width} px: stop ${i + 1} ${stop.what} "${stop.text}" (y ${stop.top} to ${stop.bottom}): ${problem}`)
+        console.log(`${name} at ${width} px: stop ${i + 1} ${stop.what} "${stop.text}" (y ${stop.top} to ${stop.bottom}): ${problem}`)
       }
     }
     if (rest.includes('--counts')) console.log(`${name} at ${width} px: ${counts.stops - stopsBefore} stops`)
@@ -126,6 +130,5 @@ for (const width of WIDTHS) {
   await context.close()
 }
 await browser.close()
-console.log(`${counts.views} page views (${names.length} pages, ${WIDTHS.length} widths), ${counts.stops} Tab stops; ${counts.outline} without an outline, ${counts.covered} covered by something that sticks to the window`)
-console.log(`counted, not a failure: ${counts.cut} stops with the outline cut at a side by a box that scrolls sideways`)
-process.exit(counts.outline + counts.covered ? 1 : 0)
+console.log(`${counts.views} page views (${names.length} pages, ${WIDTHS.length} widths), ${counts.stops} Tab stops; ${counts.outline} without an outline, ${counts.covered} covered by something that sticks to the window, ${counts.cut} with the outline cut by a box that scrolls or clips`)
+process.exit(counts.outline + counts.covered + counts.cut ? 1 : 0)

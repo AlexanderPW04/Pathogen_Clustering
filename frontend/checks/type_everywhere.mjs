@@ -1,7 +1,7 @@
 // Is every text of every page set in the site's fonts, sizes and weights? (test tooling; never shipped)
 // Usage: node checks/type_everywhere.mjs <render output folder> [--base URL] [--only a,b] [--widths 1440,360]
 //   Reads <render output folder>/pages/index.json for the page names; the pages must be served by serve.py
-//   (default base http://127.0.0.1:5941). On every page of the site (not the three legacy pages), at 1440 and
+//   (default base http://127.0.0.1:5941). On every page of the site (the legacy pages too), at 1440 and
 //   360 px in light, with every disclosure opened, every element that shows text of its own and every form
 //   control is read from Chrome's computed style:
 //     family  the first font named is IBM Plex Sans or IBM Plex Mono; also for the button a file field draws
@@ -25,7 +25,7 @@ const BASE = option('--base', 'http://127.0.0.1:5941')
 const only = option('--only', '')
 const WIDTHS = option('--widths', '1440,360').split(',').map(Number)
 const names = Object.keys(JSON.parse(readFileSync(path.join(renderDir, 'pages', 'index.json'), 'utf8')))
-  .filter((n) => !n.startsWith('_') && !n.startsWith('legacy_') && (!only || only.split(',').includes(n)))
+  .filter((n) => !n.startsWith('_') && (!only || only.split(',').includes(n)))  // the legacy pages too, since build step 3
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
 

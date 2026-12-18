@@ -126,7 +126,7 @@
   {% if batch.status == 'staged' and can_upload %}
     <div class="form-actions">
       <form method="post" action="{{ url_for('studies.commit', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit">Commit this batch</button></form>
-      <form method="post" action="{{ url_for('studies.discard', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary">Discard</button></form>
+      <form method="post" action="{{ url_for('studies.discard', study_id=study.id, batch_id=batch.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary danger">Discard</button></form>
     </div>
     <p class="help">The commit checks the preview again against the study as it is then; if someone else imported in the meantime and the effect of this batch changed, nothing is imported and you are asked to stage it again.</p>
   {% else %}

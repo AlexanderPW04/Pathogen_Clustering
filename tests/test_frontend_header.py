@@ -248,10 +248,11 @@ class SharedHeaderTemplatesTest(unittest.TestCase):
     def source(self, name):
         return (TEMPLATES / name).read_text(encoding="utf-8")
 
-    def test_two_templates_include_the_header_and_write_none_of_their_own(self):
+    def test_the_page_templates_include_the_header_and_write_none_of_their_own(self):
         including = [template.relative_to(TEMPLATES).as_posix() for template in sorted(TEMPLATES.rglob("*.html"))
                      if '{% include "_header.html" %}' in template.read_text(encoding="utf-8")]
-        self.assertEqual(including, ["index.html", "studies/_layout.html"])
+        # Build step 3, increment 14 (ruling F14): the two legacy page templates include it too.
+        self.assertEqual(including, ["environmental.html", "index.html", "studies/_layout.html", "wastewater.html"])
         for name in including:
             text = self.source(name)
             self.assertEqual(text.count('{% include "_header.html" %}'), 1)

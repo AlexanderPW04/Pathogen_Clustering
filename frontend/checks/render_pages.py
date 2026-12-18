@@ -12,6 +12,15 @@ stages uploads). The saved-study pages use a temporary SQLite database in tmp/; 
 random per-process key (SECRET_KEY is left unset), so it is never stored. The Google sign-in settings used for
 the sign-in page are made-up test words, not real credentials; Google is never contacted. A local .env file is
 never read (see below), and the environment is set as in .claude/specs/run_tests.sh.
+
+Build step 3 added the other states of the pages it restyles (59 pages in all; pages/index.json says how each was
+made): the upload page in each mode, with the info notice and with an error; review pages with problems, with a
+missing file and with the server busy; the system status page (the diagnostics answer made-up results, nothing is
+contacted); the publication review's cost confirmation, its running page (it refreshes itself; the run is never
+started) and its applied state; a results page with the enrichment report; the legacy pages with an error and with
+a result; sign-in with an error and inside the wait; my studies without a study; a saved study, a batch and the
+history as a viewer and as an uploader. The two before/after tables of the publication review get one stress row
+(a zero and missing values; see with_zero_and_missing), because no synthetic example changes a pair.
 """
 import io
 import json
@@ -99,6 +108,52 @@ def one_off_pages(client):
              f"GET /preview/results/{state} (the real analysis of the synthetic example)")
 
 
+# Build step 3 (increment 5): the other states of the upload and review steps and the system status page.
+def more_workflow_pages(client):
+    for mode in ("individual", "combined"):
+        save(f"upload_{mode}", quiet(client.post, "/back", data={"target": "upload", "intended_mode": mode}),
+             f"POST /back target=upload intended_mode={mode}")
+    save("upload_info", quiet(client.post, "/back", data={"target": "review", "intended_mode": "auto",
+                                                          "previous_file": ["synthetic_pooled_snvs.csv",
+                                                                            "synthetic_reference.fasta"]}),
+         "POST /back target=review with two previous_file names and no staged files (the info notice)")
+    save("upload_error", quiet(client.post, "/review", data={"intended_mode": "auto"}),
+         "POST /review without a file (the error box)")
+    # A review with problems: one file the application does not recognize, and one mode that misses its files.
+    odd = TMP / "odd_files"
+    odd.mkdir(exist_ok=True)
+    (odd / "freezer_inventory.csv").write_text("Box,Shelf,Comment\nA1,3,synthetic row\nA2,4,second row\n",
+                                               encoding="utf-8")
+    token = preview.stage(["freezer_inventory.csv"], odd, enrich=False)
+    save("review_problems", quiet(client.post, "/review", data={"token": token, "intended_mode": "auto"}),
+         "POST /review with one staged synthetic CSV that is no recognized input (freezer_inventory.csv)")
+    token = preview.stage(["synthetic_individual_metadata.csv"], preview.INTEGRATED, enrich=False)
+    save("review_missing", quiet(client.post, "/review", data={"token": token, "intended_mode": "individual"}),
+         "POST /review intended_mode=individual with the metadata CSV alone (the FASTA is missing)")
+    _, folder, names, mode = preview.REVIEW_STATES["combined"]
+    token = preview.stage(names, folder, enrich=False)
+    web.ANALYSIS_SLOT.acquire()  # another analysis "is running": POST /run answers with the review and a notice
+    try:
+        save("review_busy", quiet(client.post, "/run", data={"token": token, "intended_mode": mode}),
+             "POST /run while the one analysis slot is taken (the server-busy notice on the review page)")
+    finally:
+        web.ANALYSIS_SLOT.release()
+    # The system status page: the three diagnostics answer made-up results, so nothing is contacted.
+    checked = {"mafft": {"status": "Available", "message": "MAFFT was found on this computer.",
+                         "version": "v7.526 (synthetic check)"},
+               "geonames": {"status": "Not configured", "message": "No GeoNames account is set up (synthetic check)."},
+               "pubtator": {"status": "Reachable", "message": "PubTator3 answered (synthetic check)."}}
+    with patch.object(web, "get_system_status", return_value=(checked, False)):
+        save("system_status", client.post("/system-status"),
+             "POST /system-status with the diagnostics replaced by made-up results (nothing contacted)")
+        configured = {"status": "Configured", "message": "A key is set (synthetic check; no key is used)."}
+        with patch.object(web, "ai_status", return_value=configured), \
+                patch.object(web, "check_claude", return_value={"status": "Not checked",
+                                                                "message": "Synthetic check: nothing was sent."}):
+            save("system_status_claude", client.post("/system-status/claude", data={"access_code": ""}),
+                 "POST /system-status/claude with Claude shown as configured and its check replaced (no request)")
+
+
 def publication_pages(client):
     form = {"enrich": "on", "enrich_shown": "1", "intended_mode": "individual"}
     for state, action in (("before", "/review"), ("one-publication", "/enrich/start"),
@@ -111,9 +166,111 @@ def publication_pages(client):
          "GET /preview/sprint4/eligible/proposals (offline mock answers, no Claude call)")
 
 
+def literature_token(page):
+    return re.search(r'action="/literature/analyze"[^>]*>\s*<input type="hidden" name="token" value="([^"]+)"',
+                     page).group(1)
+
+
+def review_form(page):
+    """The fields of the proposal form (#review-form) with every proposal approved where it can be."""
+    form = re.search(r'<form method="post" id="review-form" action="([^"]+)">(.*?)</form>', page, re.S)
+    data = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form.group(2)))
+    for name in set(re.findall(r'name="(review_[^"]+)"', form.group(2))):
+        values = re.findall(rf'name="{re.escape(name)}" value="([^"]+)"', form.group(2))
+        data[name] = "approve" if "approve" in values else values[0]
+    return form.group(1), data
+
+
+def with_zero_and_missing(real):
+    """The real before/after screening table with its first row shown as changed and holding a zero and missing
+    values: a stress input for the two tables that print them (a zero must print 0, a missing value the dash).
+    The synthetic examples change no pair, so without this the tables would not be on any page."""
+    def rescreen(*args, **kwargs):
+        table, summary = real(*args, **kwargs)
+        if len(table):
+            table = table.astype(object)
+            first = table.index[0]
+            table.loc[first, ["Days_Apart_Before", "Km_Apart_Before"]] = [0, 0.0]
+            table.loc[first, ["Km_Apart_After", "Same_Location_Before"]] = [None, None]
+            table.loc[first, "Change"] = "Values changed; screening result unchanged"
+        return table, summary
+    return rescreen
+
+
+# Build step 3 (increment 6): the cost confirmation, the page that refreshes itself while the publication
+# analysis runs, the applied review and a results page with the enrichment report.
+def more_publication_pages(client):
+    import literature.preanalysis
+    import literature.workflow
+    form = {"enrich": "on", "enrich_shown": "1", "intended_mode": "individual"}
+    token = preview.stage(preview.FILES, preview.FIXTURES, enrich=True)
+    preview.PREVIEW_TOKENS[token] = "eligible"
+    page = quiet(client.post, "/enrich/start", data={**form, "token": token}).get_data(as_text=True)
+    lit = literature_token(page)
+    save("publication_confirm", quiet(client.post, "/literature/analyze", data={"token": lit, "batch": "1"}),
+         "POST /literature/analyze without confirm=1 for the preview state 'eligible' (the cost confirmation)")
+
+    def started_only(session, provider, inline=False, batch=None):  # the run is shown as running, never run
+        session["run"] = {"state": "running", "progress": "Reading passage 1 of 1 (synthetic)", "messages": []}
+
+    with patch.object(web, "start", started_only):
+        save("publication_running", quiet(client.post, "/literature/analyze", follow_redirects=True,
+                                          data={"token": lit, "batch": "1", "confirm": "1"}),
+             "POST /literature/analyze confirm=1 with the run start replaced, then GET /literature/session "
+             "(running: the page refreshes itself)")
+    with patch.object(literature.preanalysis, "rescreen", with_zero_and_missing(literature.preanalysis.rescreen)), \
+            patch.object(literature.workflow, "rescreen", with_zero_and_missing(literature.workflow.rescreen)):
+        # Before the analysis: approve every proposal and run (the results page with the enrichment report).
+        token = preview.stage(preview.FILES, preview.FIXTURES, enrich=True)
+        preview.PREVIEW_TOKENS[token] = "eligible"
+        page = quiet(client.post, "/enrich/start", data={**form, "token": token}).get_data(as_text=True)
+        page = proposals_after(client, literature_token(page))
+        action, data = review_form(page)
+        save("results_enriched", quiet(client.post, action, data=data),
+             "POST /enrich/run with every proposal of the preview state 'eligible' approved; the before/after "
+             "table has a zero and missing values in its first changed row (stress input)")
+        # After an analysis: the synthetic literature example's own review, opened from its results page.
+        preview.RESULT_CACHE.pop("sprint4", None)  # a fresh run: the app keeps a few publication reviews only
+        results = quiet(client.get, "/preview/results/sprint4").get_data(as_text=True)
+        found = re.search(r'action="/literature/find">\s*<input type="hidden" name="token" value="([^"]+)"',
+                          results).group(1)
+        page = quiet(client.post, "/literature/find", data={"token": found}).get_data(as_text=True)
+        action, data = review_form(proposals_after(client, literature_token(page)))
+        save("publication_applied", quiet(client.post, action, data=data),
+             "POST /literature/apply with every proposal of the synthetic literature example approved, after "
+             "its own search and offline mock review; the before/after table's first row is the stress input")
+
+
+def proposals_after(client, lit):
+    """Run the offline mock analysis of a publication review and return its finished page."""
+    page = quiet(client.post, "/literature/analyze", data={"token": lit, "confirm": "1", "batch": "1"},
+                 follow_redirects=True).get_data(as_text=True)
+    for _ in range(80):
+        if 'http-equiv="refresh"' not in page:
+            break
+        time.sleep(0.25)
+        page = client.get("/literature/session").get_data(as_text=True)
+    return page
+
+
 def legacy_pages(client):
     for path in ("/environmental", "/wastewater", "/wastewater-data"):
         save("legacy_" + path.strip("/").replace("-", "_"), client.get(path), f"GET {path}")
+
+
+# Build step 3: the legacy pages with an error and with a result (synthetic example files of the repository).
+def more_legacy_pages(client):
+    for path in ("/environmental", "/wastewater"):
+        save("legacy_" + path.strip("/") + "_error", quiet(client.post, path, data={}),
+             f"POST {path} without a file (the error)")
+    save("legacy_environmental_result", quiet(client.post, "/environmental", data={"run_example": "yes"}),
+         "POST /environmental run_example=yes (the bundled synthetic measurements)")
+    save("legacy_wastewater_data_result", quiet(client.post, "/wastewater-data", data={"run_example": "yes"}),
+         "POST /wastewater-data run_example=yes (the bundled synthetic measurements)")
+    snvs = (preview.INTEGRATED / "synthetic_pooled_snvs.csv").read_bytes()
+    save("legacy_wastewater_result", quiet(client.post, "/wastewater", content_type="multipart/form-data",
+                                           data={"snv_file": (io.BytesIO(snvs), "synthetic_pooled_snvs.csv")}),
+         "POST /wastewater with examples/integrated/synthetic_pooled_snvs.csv")
 
 
 def study_pages():
@@ -140,6 +297,13 @@ def study_pages():
         session.flush()
         session.add(Membership(study_id=study.id, user_id=owner.id, role="owner"))
         study_id = study.id
+        # Build step 3: one test user per other role, and one without any study.
+        for name, role in (("viewer", "viewer"), ("uploader", "uploader"), ("newcomer", None)):
+            user = User(username=name, password_hash=auth.hash_password(password))
+            session.add(user)
+            session.flush()
+            if role:
+                session.add(Membership(study_id=study.id, user_id=user.id, role=role))
 
     save("login_password", app.test_client().get("/studies/login"), "GET /studies/login (password only)")
     with patch.dict(os.environ, GOOGLE_TEST_SETTINGS):
@@ -182,7 +346,40 @@ def study_pages():
     save("study_specimen", client.get(f"{base}/specimens/{specimen_id}"), "GET /studies/<id>/specimens/<first>")
     save("study_report", client.get(f"{base}/reports/{report_id}"), "GET /studies/<id>/reports/<first>", client)
     save("study_settings", client.get(f"{base}/settings"), "GET /studies/<id>/settings")
+    more_study_pages(base, batch_url, password)
     study_views.STATE["db"].dispose()
+
+
+def signed_in(name, password):
+    client = app.test_client()
+    token = re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/login").get_data(as_text=True)).group(1)
+    client.post("/studies/login", data={"username": name, "password": password, "_csrf": token})
+    return client
+
+
+# Build step 3 (increment 12): sign-in with an error and inside the wait, my studies without a study, and the
+# saved study as a viewer and as an uploader (the owner's pages are above).
+def more_study_pages(base, batch_url, password):
+    from studies import auth
+    client = app.test_client()
+    token = re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/login").get_data(as_text=True)).group(1)
+    save("login_error", client.post("/studies/login", data={"username": "owner", "password": "wrong",
+                                                            "_csrf": token}),
+         "POST /studies/login with a wrong password")
+    with patch.object(auth, "clock", return_value=1_000_000.0):  # a fixed clock, so the wait is always the same
+        for _ in range(auth.FREE_FAILURES + 1):
+            client.post("/studies/login", data={"username": "nobody", "password": "x", "_csrf": token})
+        save("login_wait", client.post("/studies/login", data={"username": "nobody", "password": "x",
+                                                               "_csrf": token}),
+             "POST /studies/login for an unknown name after four failures (HTTP 429, the wait sentence)")
+    auth.clear_failures("nobody")
+    save("studies_list_empty", signed_in("newcomer", password).get("/studies/"),
+         "GET /studies/ signed in as a user without any study")
+    for role in ("viewer", "uploader"):
+        member = signed_in(role, password)
+        save(f"study_results_{role}", quiet(member.get, base), f"GET /studies/<id> signed in as {role}", member)
+        save(f"study_batch_{role}", member.get(batch_url), f"GET the committed batch signed in as {role}")
+        save(f"study_history_{role}", member.get(f"{base}/history"), f"GET /studies/<id>/history as {role}")
 
 
 started = time.time()
@@ -190,6 +387,9 @@ with app.test_client() as one_off:
     one_off_pages(one_off)
     publication_pages(one_off)
     legacy_pages(one_off)
+    more_workflow_pages(one_off)
+    more_publication_pages(one_off)
+    more_legacy_pages(one_off)
 study_pages()
 INDEX["_run"] = {"repository": str(REPO), "seconds": round(time.time() - started, 1)}
 (PAGES / "index.json").write_text(json.dumps(INDEX, indent=1), encoding="utf-8")

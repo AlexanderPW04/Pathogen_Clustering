@@ -70,6 +70,10 @@
     --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-num: 1.75rem;
     --line-xs: 1rem; --line-sm: 1.25rem; --line-md: 1.5rem; --line-xl: 1.75rem; --line-2xl: 2rem; --line-num: 2.25rem;
     --space-7: 3rem;                                 /* the next step after --space-6, for the page increments */
+    /* Build step 3: the shared components of DESIGN.md 2.6 (the design's values). */
+    --accent-active: #08474e;                        /* a primary button while it is pressed */
+    --field-bg: #ffffff;                             /* the fill of text fields and selects: the surface in light, the sunken fill in dark */
+    --ink-disabled: #7d8a97;                         /* the value inside a disabled field only (contrast exempt, WCAG 1.4.3) */
   }
 
 /* The dark set (increment 1c). The init script (src/theme-init.ts) puts data-theme on <html> before the first
@@ -125,5 +129,8 @@
     --surface-raised: #1d2935;
     --overlay-scrim: rgba(0, 0, 0, 0.6);
     --focus-color: #7fd4db;
+    --accent-active: #3ba3ac;
+    --field-bg: #0b1117;
+    --ink-disabled: #6f7d8b;
   }
 }

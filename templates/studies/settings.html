@@ -73,7 +73,7 @@
     <p class="statement">This study is labeled as holding simulated (synthetic) records. Its pages and reports say so. The label cannot be removed: a study that holds simulated records can never be presented as real data.</p>
   {% else %}
     <p class="help">Label the study if any of its records are simulated. Its pages and the reports made afterwards then say so. The label can be switched on and never off.</p>
-    <form method="post" action="{{ url_for('studies.mark_synthetic', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Label as simulated records (cannot be undone)</button></form>
+    <form method="post" action="{{ url_for('studies.mark_synthetic', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small danger">Label as simulated records (cannot be undone)</button></form>
   {% endif %}
 </section>
 

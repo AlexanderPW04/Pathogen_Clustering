@@ -8,7 +8,10 @@
 //     LINKS      every <a href>: the href as written, and its text
 //     FORMS      every <form>: method, action, enctype, whether it holds the _csrf field, then every field
 //                (tag, type, name, value, and the words checked, required, disabled, multiple when set)
-//     TABLES     every <table>: its header cells and its number of rows
+//     TABLES     every <table>: its header cells and its number of rows, then every row's cells (build step 3)
+//     IMAGES     every <img>: its address (a data address as its kind only) and its alt text (build step 3)
+//     REFERENCES every label "for", aria-labelledby, -describedby, -controls, -owns and in-page link: the id it
+//                names and the tag of the element with that id, or MISSING (build step 3)
 //     VISIBLE TEXT at 1440 px and at 360 px   what Chrome shows (innerText), one line per line
 //     ALL TEXT   every piece of text in <body>, also inside closed or hidden parts (scripts and styles left out)
 //   Compare two fact folders with any text diff (for example "diff -r before after").
@@ -35,6 +38,7 @@ const FACTS = `(() => {
   // A result's address holds a random id: /results/<id>/..., /literature/status/<id>, ?token=<id>
   const address = (value) => value === null ? '(none)' : value
     .replace(/(\\/results\\/)[A-Za-z0-9_-]{8,}/g, '$1<id>')
+    .replace(/(\\/download\\/)[A-Za-z0-9_-]{8,}/g, '$1<id>')  /* the legacy pages' downloads (build step 3) */
     .replace(/(\\/(?:status|progress)\\/)[A-Za-z0-9_-]{8,}/g, '$1<id>')
     .replace(/([?&]token=)[A-Za-z0-9_-]{8,}/g, '$1<id>')
   const VOLATILE = new Set(['_csrf', 'token', 'progress_id'])
@@ -72,6 +76,26 @@ const FACTS = `(() => {
   for (const table of document.querySelectorAll('table')) {
     number += 1
     lines.push('table ' + number + ': ' + table.rows.length + ' rows; headers: ' + [...table.querySelectorAll('th')].map((th) => clean(th.textContent)).join(' | '))
+    for (const row of table.rows) lines.push('  | ' + [...row.cells].map((cell) => clean(cell.textContent)).join(' | '))
+  }
+  // Build step 3: every image with its alternative text, and every id that a label, an aria attribute or an
+  // in-page link points at, with whether an element of that id exists.
+  lines.push('== IMAGES')
+  for (const img of document.querySelectorAll('img')) {
+    const src = img.getAttribute('src') || ''
+    lines.push('img ' + (src.startsWith('data:') ? src.slice(0, src.indexOf(',') + 1) + '...' : address(src)) +
+      ' alt=' + (img.hasAttribute('alt') ? JSON.stringify(img.getAttribute('alt')) : '(none)'))
+  }
+  lines.push('== REFERENCES')
+  const target = (id) => { const found = document.getElementById(id); return found ? found.tagName.toLowerCase() : 'MISSING' }
+  for (const el of document.querySelectorAll('label[for], [aria-labelledby], [aria-describedby], [aria-controls], [aria-owns], a[href^="#"]')) {
+    const name = el.tagName.toLowerCase()
+    if (el.matches('label[for]')) lines.push(name + ' for=' + el.htmlFor + ' -> ' + target(el.htmlFor))
+    for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns']) {
+      for (const id of (el.getAttribute(attr) || '').split(/\\s+/).filter(Boolean)) lines.push(name + ' ' + attr + '=' + id + ' -> ' + target(id))
+    }
+    const href = el.getAttribute('href')
+    if (href && href.startsWith('#') && href.length > 1) lines.push(name + ' href=' + href + ' -> ' + target(decodeURIComponent(href.slice(1))))
   }
   lines.push('== ALL TEXT')
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)

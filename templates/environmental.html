@@ -4,31 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page_title }}</title>
-  <style>
-    body { background: #f3f5f7; color: #1f2937; font-family: Arial, sans-serif; line-height: 1.5; margin: 0; }
-    main { margin: 2rem auto; max-width: 1050px; padding: 0 1rem; }
-    section { background: white; border: 1px solid #d8dee6; border-radius: 8px; margin-bottom: 1rem; padding: 1.25rem; }
-    h1, h2 { color: #173f5f; }
-    form { display: grid; gap: 1rem; }
-    label { display: grid; font-weight: bold; gap: 0.35rem; }
-    input, button { box-sizing: border-box; font: inherit; padding: 0.65rem; }
-    input { max-width: 100%; }
-    button, .download { background: #1f5f8b; border: 0; border-radius: 4px; color: white; cursor: pointer; font-weight: bold; padding: 0.7rem; text-decoration: none; }
-    .note { color: #52606d; }
-    .error { background: #fff1f1; border-color: #cf5b5b; color: #7f1d1d; }
-    .synthetic { background: #fff8e6; border-color: #e6c77a; }
-    .metrics { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-    .metrics p { background: #edf4f8; margin: 0; padding: 0.75rem; }
-    .scroll { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid #d8dee6; padding: 0.45rem; text-align: left; white-space: nowrap; }
-    th { background: #edf4f8; }
-    img { height: auto; max-width: 100%; }
-    .button-form { margin-top: 1rem; }
-  </style>
+  {% include "_styles.html" %}
+  {% include "_app_scripts.html" %}
 </head>
 <body>
-  <main>
+  {% set header_kind = 'legacy' %}
+  {% include "_header.html" %}
+  <main id="main" class="legacy-page" tabindex="-1">
     <p><a href="{{ url_for('index') }}">← Individual-genome cluster analysis</a></p>
     <h1>{{ page_title }}</h1>
     <p>This page explores previously processed measurements by sample, feature, date, and location. It is descriptive data analysis only; it is not a diagnostic or outbreak-confirmation tool and does not process raw sequences.</p>

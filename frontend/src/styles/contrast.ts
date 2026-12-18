@@ -93,6 +93,15 @@ export const PAIRS: Array<[string, string, number]> = [
   // on --surface-alt when pointed at), the chosen segment (--on-accent on --accent, and --accent against
   // --surface-raised around it) and the focus outline (--focus-color).
   ['--heading', '--surface-raised', TEXT],
+  // build step 3, the shared components (DESIGN.md 2.6): a pressed primary button; text fields on their own fill
+  // (their value, the muted placeholder, their edge and the focus outline); the danger button's text on its fill
+  // when pointed at is --error-ink on --error-bg, listed above
+  ['--on-accent', '--accent-active', TEXT],
+  ['--ink', '--field-bg', TEXT], ['--ink-muted', '--field-bg', TEXT],
+  ['--control-border', '--field-bg', EDGE], ['--focus-color', '--field-bg', EDGE],
+  // the evidence score meter's track has the controls' edge, so its length shows also where the bar is short
+  // (increment 6; the track's fill alone is 1.17:1 on white)
+  ['--control-border', '--surface-sunken', EDGE],
 ]
 
 /** Pairs below their ratio in LIGHT, with the ratio measured. Empty since increment 4, which fixed the eleven

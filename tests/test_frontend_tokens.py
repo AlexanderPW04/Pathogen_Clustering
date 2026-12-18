@@ -120,6 +120,10 @@ LIGHT_VALUES = {
     "--line-2xl": "2rem",
     "--line-num": "2.25rem",
     "--space-7": "3rem",
+    # build step 3: the shared components (DESIGN.md 2.6): pressed primary button, field fill, disabled value
+    "--accent-active": "#08474e",
+    "--field-bg": "#ffffff",
+    "--ink-disabled": "#7d8a97",
 }
 
 # The one place where a stylesheet other than tokens.css gives a token a value: (file, its line, why).

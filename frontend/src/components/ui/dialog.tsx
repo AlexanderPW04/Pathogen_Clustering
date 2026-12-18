@@ -16,21 +16,32 @@ import { Button } from './button'
 export const Dialog = RadixDialog.Root
 export const DialogTrigger = RadixDialog.Trigger
 
-type DialogContentProps = { title: string; description: string; bodyLabel: string; children: ReactNode }
+type DialogContentProps = {
+  title: string
+  /** One sentence under the title. Without it the dialog is described by describedBy (an id inside the body). */
+  description?: string
+  describedBy?: string
+  bodyLabel: string
+  /** A class added to the box (the figure dialog is wider: components.css). */
+  className?: string
+  children: ReactNode
+}
 
 /** The dimmed layer and the box: a title row that stays in view (title, one sentence, the close button), then
  *  the content, which scrolls when the box is taller than the window. The content is a region with a name of
  *  its own (bodyLabel) and a Tab stop (tabIndex 0, no handler): with the focus on it, the browser's own arrow,
  *  Page, Home and End keys scroll it. Controls inside it keep their own keys. */
-export function DialogContent({ title, description, bodyLabel, children }: DialogContentProps) {
+export function DialogContent({ title, description, describedBy, bodyLabel, className, children }: DialogContentProps) {
+  // Radix names the description itself when there is one; otherwise the given id (or none) is passed on.
+  const described = description === undefined ? { 'aria-describedby': describedBy } : {}
   return (
     <>
       <RadixDialog.Overlay className="shell-scrim" />
-      <RadixDialog.Content className="shell-dialog">
+      <RadixDialog.Content className={className ? `shell-dialog ${className}` : 'shell-dialog'} {...described}>
         <div className="shell-dialog-head tw:flex tw:items-start tw:justify-between tw:gap-3 tw:px-4 tw:py-3">
           <div>
             <RadixDialog.Title className="tw:m-0 tw:text-xl tw:font-semibold tw:text-heading">{title}</RadixDialog.Title>
-            <RadixDialog.Description className="tw:m-0 tw:text-sm tw:text-ink-muted">{description}</RadixDialog.Description>
+            {description !== undefined && <RadixDialog.Description className="tw:m-0 tw:text-sm tw:text-ink-muted">{description}</RadixDialog.Description>}
           </div>
           <RadixDialog.Close asChild>
             {/* an icon alone, so the button carries its name itself */}

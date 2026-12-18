@@ -237,8 +237,8 @@ class TypeScaleTest(unittest.TestCase):
         # by the browser). The deepest heading the templates write is h5: a table's title under an h4, written
         # as <h{{ level }}> by the macro show_table of index.html.
         rules = source("components.css")
-        templates = "".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "templates").rglob("*.html"))
-                            if path.name not in ("environmental.html", "wastewater.html"))  # the legacy pages: own stylesheet
+        # Every template, the legacy pages included (they use the shared stylesheet since build step 3, increment 14).
+        templates = "".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "templates").rglob("*.html")))
         written = set(re.findall(r"<h([1-6])[\s>]", templates))
         written |= set(re.findall(r"show_table\([^)]*level=([1-6])\)", templates))  # the levels asked of <h{{ level }}>
         self.assertIn("<h{{ level }}>", templates)

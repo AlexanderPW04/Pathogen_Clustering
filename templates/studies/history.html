@@ -42,7 +42,7 @@
       <button type="submit" class="secondary small">Add or change member</button>
     </form>{% else %}<p class="help">The study is archived, so its members can no longer be changed.</p>{% endif %}
     <p class="help">Declared context, the Nextstrain connection, the simulated-records label and the retention period are in the <a href="{{ url_for('studies.study_settings_page', study_id=study.id) }}">study settings</a>.</p>
-    {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.archive', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small">Archive study (read-only)</button></form>{% endif %}
+    {% if not study.archived_at %}<form method="post" action="{{ url_for('studies.archive', study_id=study.id) }}" class="inline-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button type="submit" class="secondary small danger">Archive study (read-only)</button></form>{% endif %}
   {% endif %}
   <h3>Retention</h3>
   <p class="help">{% if study.retention_days %}Retention policy recorded for this study: {{ study.retention_days }} days.{% else %}No retention period is recorded for this study.{% endif %} Nothing is deleted automatically: every import batch, its uploaded files (linked from each batch above), and every report stay until the server administrator removes the study after a backup.</p>

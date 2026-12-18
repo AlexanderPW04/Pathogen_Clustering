@@ -35,6 +35,9 @@
   /* The calendar button inside a date field is a stop of the Tab key that :focus-visible does not reach; the
      field shows the outline for it. */
   input[type="date"]:focus-within { outline: 2px solid var(--focus-color); outline-offset: 1px; }
+  /* The browser brings a focused element's box, not its outline, into view: 8px of room below it keeps the whole
+     outline (2px and its offset) in the window. */
+  :is(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-bottom: 0.5rem; }
   /* The browser brings a focused element into view by itself. On a page with a bar that sticks to the bottom of
      the window it then keeps that much of the window free, so the focus is never under the bar: 12rem is the
      tallest such bar measured (168px: the publication review's buttons on three lines, 641 to 700px wide) with
@@ -73,11 +76,17 @@
   section, .card, .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-4); overflow-wrap: anywhere; padding: var(--space-5); }
   section section, .panel .card { box-shadow: none; }
   .grid-2 { display: grid; gap: var(--space-4) var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-  .note, .help { color: var(--ink-muted); }
-  .help { display: block; font-size: var(--text-sm); font-weight: normal; line-height: var(--line-sm); }
+  /* Notes and help are compact text (DESIGN 2.3: 14px with a 20px line), muted; a note stays inline where it is a span. */
+  .note, .help { color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--line-sm); }
+  .help { display: block; font-weight: normal; }
   .inline-help { display: inline; }
   .purpose { color: var(--ink-muted); margin-top: -0.35rem; max-width: var(--measure); }
-  .error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); white-space: pre-wrap; }
+  /* Notices (DESIGN 2.6): a pale fill of their kind, a 4px rule on the left in the kind's colour, small corners.
+     The first words of each say what it is; the colour is never the only sign. Kinds: information (.notice-box,
+     the flashed messages), limited (.synthetic-note, .warn), attention (.error, and the sign-in error p.problem). */
+  .notice-box, .error, .synthetic-note, .warn, p.problem { border-left-width: 4px; border-radius: var(--radius-small); }
+  .error, p.problem { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); white-space: pre-wrap; }
+  p.problem { border-style: solid; border-width: 1px 1px 1px 4px; padding: var(--space-2) var(--space-3); }
   .synthetic-note, .warn { background: var(--warn-bg); border-color: var(--warn-border); }
   .synthetic-note h2 { font-size: var(--text-md); line-height: var(--line-md); margin-bottom: var(--space-2); }
   .compact-note { padding: var(--space-3) var(--space-4); }
@@ -90,43 +99,70 @@
   .results-page .compact-note details { flex-basis: 100%; }
   .notice-panel { padding: var(--space-3) var(--space-4); }
   .notice-panel > summary { color: var(--heading); }
-  .notice-box { background: var(--accent-soft); border-color: var(--accent-soft-border); }
-  .statement, .unavailable { background: var(--surface-alt); border-left: 4px solid var(--border-strong); border-radius: var(--radius-small); margin: var(--space-2) 0 var(--space-4); padding: 0.6rem 0.85rem; }
+  .notice-box { background: var(--accent-soft); border: 1px solid var(--accent-soft-border); border-left: 4px solid var(--accent); }
+  div.notice-box:not(.panel) { padding: var(--space-2) var(--space-3); }  /* a flashed message inside the study header */
+  .statement, .unavailable { background: var(--surface-alt); border-left: 4px solid var(--control-border); border-radius: var(--radius-small); margin: var(--space-2) 0 var(--space-4); padding: 0.6rem 0.85rem; }
 
   /* Forms and buttons ------------------------------------------------------------------------ */
   form { display: grid; gap: var(--space-4); }
   form > * { min-width: 0; }  /* a part of a form may be narrower than the widest thing inside it: a wide table in an opened disclosure scrolls in its own box (.scroll) and does not widen the form and the page */
-  fieldset { border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: var(--space-2); margin: 0; min-width: 0; padding: var(--space-4); }
+  form > button { justify-self: start; }  /* a button directly in a form is as wide as its words, not the form's whole width */
+  fieldset { align-content: start; border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: var(--space-2); margin: 0; min-width: 0; padding: var(--space-4); }  /* a fieldset stretched to its row's height keeps its fields together at the top */
   legend { color: var(--heading); font-weight: 600; padding: 0 0.35rem; }
-  label { display: grid; font-weight: 600; gap: 0.3rem; }
-  label.check { align-items: baseline; display: flex; font-weight: normal; gap: 0.55rem; }
+  /* A label is compact text in 600 (DESIGN 2.3); the field inside it keeps the body size and weight (below). */
+  label { display: grid; font-size: var(--text-sm); font-weight: 600; gap: 0.3rem; line-height: var(--line-sm); }
+  /* A checkbox row: the 18px box level with the first line of its 20px text. */
+  label.check { align-items: flex-start; display: flex; font-weight: normal; gap: 0.55rem; }
+  label.check > input { flex: none; margin: 0.0625rem 0 0; }
+  /* A radio or checkbox written before its words inside a label's <span> (analysis settings, Approve / Reject): its
+     middle level with the middle of the words (on the baseline it stood 4px higher). */
+  label > span > :is(input[type="radio"], input[type="checkbox"]) { margin-block: 0; vertical-align: -0.25em; }
   input, button, select, textarea { font: inherit; }
-  input[type="number"], input[type="text"], input[type="password"], input[type="url"], input[type="date"], select { background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink); min-height: 2.4rem; padding: 0.45rem 0.6rem; width: 100%; }
-  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); height: 1.05rem; width: 1.05rem; }
-  input[type="file"] { background: var(--surface-alt); border: 1.5px dashed var(--control-border); border-radius: var(--radius-small); cursor: pointer; padding: 0.7rem; width: 100%; }
-  input[type="file"]:hover { border-color: var(--accent); }
+  /* Text fields and selects (DESIGN 2.6): 40px high, the field fill (white in light, the sunken fill in dark), the
+     controls' edge; pointed at, a darker edge; disabled, a grey fill and a faint value; read-only, the pale fill. */
+  input[type="number"], input[type="text"], input[type="password"], input[type="url"], input[type="date"], input[type="search"], input[type="email"], select, textarea { background: var(--field-bg); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink); font-weight: 400; min-height: 2.5rem; padding: 0.375rem 0.625rem; width: 100%; }
+  label :is(input, select, textarea) { font-size: var(--text-md); }  /* the value keeps the body size inside a 14px label */
+  :is(input, select, textarea):not(:disabled):hover { border-color: var(--ink-muted); }
+  input[type="file"]:not(:disabled):hover { border-color: var(--accent); }
+  :is(input, select, textarea):disabled { background: var(--disabled-fill); border-color: var(--border-strong); color: var(--ink-disabled); cursor: not-allowed; }
+  :is(input, textarea)[readonly] { background: var(--surface-alt); }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); height: 1.125rem; width: 1.125rem; }
+  input[type="file"] { background: var(--surface-alt); border: 1.5px dashed var(--control-border); border-radius: var(--radius-small); cursor: pointer; font-size: var(--text-sm); padding: 0.7rem; width: 100%; }
+  input[type="file"]:disabled { border-style: dashed; }
   /* "Choose Files" is a part the browser draws; it does not take the field's font by itself (it was Arial). */
-  input[type="file"]::file-selector-button { background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--heading); cursor: pointer; font: inherit; font-weight: 600; margin-right: 0.75rem; padding: 0.35rem 0.8rem; }
+  input[type="file"]::file-selector-button { background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--heading); cursor: pointer; font: inherit; font-weight: 600; margin-right: 0.75rem; min-height: 2.2rem; padding: 0.35rem 0.8rem; }
+  input[type="file"]:not(:disabled):hover::file-selector-button { background: var(--surface-alt); border-color: var(--accent); color: var(--accent-strong); }
   td select { min-width: 14rem; }
-  button { background: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-small); color: var(--on-accent); cursor: pointer; font-weight: 600; min-height: 2.5rem; padding: 0.5rem 1rem; }
+  /* Buttons (DESIGN 2.6). Primary: the accent fill, 40px; pointed at, the strong accent; pressed, the darkest.
+     Secondary (also a link drawn as a button): the surface with the controls' edge. Danger: the attention colours
+     on the surface, for the three actions that discard or archive (a kind of button, not a status; ruling F18).
+     Small buttons are 2.2rem (35.2px), the height of the header's buttons beside them (ruling F23 item 4). */
+  button { background: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-small); color: var(--on-accent); cursor: pointer; font-weight: 600; line-height: var(--line-sm); min-height: 2.5rem; padding: 0.5rem 1rem; }
   button:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+  button:active { background: var(--accent-active); border-color: var(--accent-active); }
   button.secondary, a.button-link { background: var(--surface); border: 1px solid var(--control-border); color: var(--heading); }
   button.secondary:hover, a.button-link:hover { background: var(--surface-alt); border-color: var(--accent); color: var(--accent-strong); }
-  button.big { font-size: var(--text-md); padding: 0.65rem 1.4rem; }
-  button.small, a.button-link { font-size: var(--text-sm); min-height: 2.2rem; padding: 0.35rem 0.8rem; }
+  button.secondary:active, a.button-link:active { background: var(--surface-sunken); border-color: var(--accent); color: var(--accent-strong); }
+  button.danger { background: var(--surface); border-color: var(--error-border); color: var(--error-ink); }
+  button.danger:hover { background: var(--error-bg); border-color: var(--error-border); color: var(--error-ink); }
+  button.danger:active { background: var(--error-bg); border-color: var(--error-ink); color: var(--error-ink); }
+  button.big { font-size: var(--text-md); min-height: 3rem; padding: 0.65rem 1.4rem; }
+  button.small, a.button-link { font-size: var(--text-sm); min-height: 2.2rem; line-height: var(--line-sm); padding: 0.35rem 0.8rem; }  /* the first two as tests/test_frontend_appearance.py pins them: the header's buttons have this height */
   a.button-link { align-items: center; border-radius: var(--radius-small); display: inline-flex; font-weight: 600; text-decoration: none; }
   button:disabled, button:disabled:hover { background: var(--disabled-fill); border-color: var(--border-strong); color: var(--ink-muted); cursor: not-allowed; }
   .button-row { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .form-actions { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-3); }
   .inline-form { display: inline-block; margin: 0; }
-  .is-busy { cursor: progress; opacity: 0.55; }
+  .is-busy { cursor: progress; opacity: 0.55; }  /* the page's script marks the buttons while a form is sent (no progress is shown or invented) */
 
   /* Status chips ----------------------------------------------------------------------------- */
-  .badge, .level, .state { border-radius: 999px; display: inline-block; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.01em; line-height: 1.5; padding: 0.05rem 0.6rem; white-space: nowrap; }
+  /* Badges: pills of 12px text on an 18px line; the word is always the label, the colour only repeats it. */
+  .badge, .level, .state { border-radius: 999px; display: inline-block; font-size: var(--text-xs); font-weight: 600; line-height: 1.125rem; padding: 0.05rem 0.6rem; white-space: nowrap; }
   .badge { background: var(--neutral-bg); color: var(--ink-muted); }
   .badge.run, .badge.will-run, .badge.completed, .badge.available { background: var(--good-bg); color: var(--good-ink); }
   .badge.limited, .badge.not-evaluable, .badge.partly-completed, .badge.partially-available, .badge.could-not-run { background: var(--warn-bg); color: var(--warn-ink); }
   .badge.skipped, .badge.unavailable, .badge.refused, .badge.not-part-of-this-analysis, .badge.chart-not-shown { background: var(--neutral-bg); color: var(--ink-muted); }
+  .badge.unavailable { border-left: 0; margin: 0; }  /* the notice rule ".unavailable" (above) is not for a badge with the same word */
   .badge.needs { background: var(--error-bg); color: var(--error-ink); }
   .badge.experimental { background: var(--surface); border: 1px dashed var(--neutral-border); color: var(--ink-muted); }
   .badge.origin { background: var(--surface-alt); color: var(--ink-muted); font-weight: 400; white-space: normal; }
@@ -138,21 +174,29 @@
   .level.optional { background: var(--neutral-bg); color: var(--ink-muted); }
 
   /* Tables and disclosure -------------------------------------------------------------------- */
-  .scroll { overflow-x: auto; overflow-wrap: normal; }
+  /* A box that scrolls sideways (a wide table): 4px of room inside its edges, so the focus outline of a link or
+     field at the table's edge is not cut off by the box (ruling F23 item 9); its own outline is drawn inside it. */
+  .scroll { overflow-x: auto; overflow-wrap: normal; padding: var(--space-1); }
+  .scroll:focus-visible { outline-offset: -2px; }
+  /* When the focus arrives inside it, app.js scrolls the box to show the element whole (src/lib/focus-in-view.ts);
+     this is the room it leaves for the outline (2px wide, 2px away). */
+  :is(.scroll, nav.sections) :focus-visible { scroll-margin: 0.375rem; }
   .scroll th, .scroll td { min-width: 5.5rem; }
   /* A long table inside a disclosure: every row in one box that also scrolls down, with the headings in view. */
   .scroll.tall { max-height: 30rem; overflow-y: auto; }
   table { border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; line-height: var(--line-sm); width: 100%; }
   caption { caption-side: top; color: var(--heading); font-weight: 600; padding: 0 0 0.35rem; text-align: left; }
-  th, td { border-bottom: 1px solid var(--border); padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
+  th, td { border-bottom: 1px solid var(--border); padding: 0.375rem 0.5rem; text-align: left; vertical-align: top; }
   th { background: var(--surface-alt); color: var(--heading); font-weight: 600; position: sticky; top: 0; }
   tbody tr:hover td { background: var(--row-hover); }
   details summary { cursor: pointer; font-weight: 600; }
+  details summary:hover { color: var(--accent-strong); }
   details.more, details.more-detail { border-top: 1px solid var(--border); margin-top: var(--space-3); padding-top: var(--space-2); }
   details.more > summary, details.more-detail > summary { color: var(--heading); padding: 0.2rem 0; }
   details.more[open] > summary { margin-bottom: var(--space-2); }
   details.guide > summary, details.field-help > summary, details.cell-details > summary { color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
   details.cell-details { margin-top: 0.2rem; }
+  details.cell-details > summary { width: fit-content; }  /* as wide as its words: in a wide table on a phone it is then in view whole, with its focus outline */
   details.cell-details p { margin: 0.2rem 0; }
   details.finding-details { display: inline; margin-left: 0.25rem; }
   details.finding-details > summary { color: var(--accent); cursor: pointer; display: inline; font-size: var(--text-sm); font-weight: 600; }
@@ -165,7 +209,7 @@
 
   /* Homepage --------------------------------------------------------------------------------- */
   fieldset.modes { border: 0; padding: 0; }
-  .question { color: var(--heading); font-size: var(--text-2xl); font-weight: 600; line-height: var(--line-2xl); margin-bottom: var(--space-3); padding: 0; }  /* the page's title */
+  .question { color: var(--heading); font-size: var(--text-2xl); font-weight: 600; line-height: var(--line-2xl); margin-bottom: 0; padding: 0; }  /* the page's title; the form's row gap is the space under it */
   .run-list { columns: 2 18rem; margin: 0 0 var(--space-3); padding-left: 1.2rem; }
   .run-list li { break-inside: avoid; margin-bottom: 0.2rem; }
   .state-tag { background: var(--surface-alt); border-radius: var(--radius-small); color: var(--ink-muted); font-size: var(--text-xs); padding: 0 0.35rem; }
@@ -182,6 +226,7 @@
   .exclusion-notice > p { margin: 0 0 0.2rem; }
   .report-status button { margin-left: 0.4rem; }
   .upload-lead { color: var(--ink-muted); margin: 0 0 var(--space-3); }
+  form + .note { margin-top: var(--space-3); }  /* a note under a form (upload page: data suitability) does not touch its buttons */
   .mode-switch { border: 1px solid var(--control-border); border-radius: var(--radius-small); display: inline-flex; justify-self: start; flex-wrap: wrap; overflow: hidden; }
   .mode-option { cursor: pointer; margin: 0; position: relative; }
   .mode-option input { opacity: 0; position: absolute; }
@@ -209,7 +254,7 @@
   .field-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
   .field-grid > label { align-content: start; }  /* a field without a hint stays level with its neighbors */
   /* Fields of one row share a top line and a height; a grid whose selects have long options gets wider columns. */
-  .field-grid :is(input[type="text"], input[type="password"], input[type="url"], input[type="date"], input[type="number"], select) { height: 2.6rem; }
+  .field-grid :is(input[type="text"], input[type="password"], input[type="url"], input[type="date"], input[type="number"], select) { height: 2.5rem; }
   .field-grid.roomy { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
   .upload-field { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 0.4rem; padding: 0.75rem 0.85rem; }
   .field-head { align-items: center; display: flex; gap: var(--space-2); justify-content: space-between; }
@@ -229,7 +274,9 @@
   details.settings > summary { color: var(--heading); }
 
   /* Review page ------------------------------------------------------------------------------ */
-  .review-status { border: 1px solid var(--border); border-left: 5px solid var(--good-ink); border-radius: var(--radius); margin: 0 0 var(--space-3); padding: 0.75rem 1rem; }
+  /* The review's outcome is a notice (DESIGN 2.6): "Ready to analyze" in the good kind, "needs your attention" in the
+     attention kind; its heading says which. */
+  .review-status { border: 1px solid var(--border); border-left: 4px solid var(--good-ink); border-radius: var(--radius-small); margin: 0 0 var(--space-3); padding: 0.75rem 1rem; }
   .review-status.ready { background: var(--good-bg); }
   .review-status.needs { background: var(--error-bg); border-left-color: var(--error-border); }
   .review-status h3 { margin: 0 0 0.3rem; }
@@ -288,6 +335,8 @@
   .dot.s23 { background: linear-gradient(90deg, var(--individual) 50%, var(--pooled) 50%); }
   .status-panel { box-shadow: none; }
   .status-table td { min-width: 9rem; }
+  .status-panel form { margin-top: var(--space-3); }                 /* the two check buttons stand apart from the table and each other */
+  .status-panel input[type="text"] { max-width: 24rem; }             /* the access code is short */
   details.about { background: transparent; border: 0; box-shadow: none; color: var(--ink-muted); padding: 0 var(--space-2); }
 
   /* Publication review ----------------------------------------------------------------------- */
@@ -325,7 +374,10 @@
   .proposal-change .from { color: var(--ink-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
   .proposal-change .to { color: var(--heading); font-weight: 600; }
   .score { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; }
-  .score-meter { background: var(--surface-sunken); border-radius: 999px; height: 0.55rem; overflow: hidden; width: 9rem; }
+  /* The evidence score meter: the track is the sunken fill with the controls' edge, so its full length shows next to
+     a short bar; each of the three bands is 3:1 or more against the track in both themes (ruling F17 item 2;
+     src/styles/contrast.ts). The band's word and the number stand beside it. */
+  .score-meter { background: var(--surface-sunken); border: 1px solid var(--control-border); border-radius: 999px; height: 0.625rem; overflow: hidden; width: 9rem; }
   .score-meter span { background: var(--accent); display: block; height: 100%; }
   .score.band-moderate .score-meter span { background: var(--score-moderate); }
   .score.band-low .score-meter span, .score.band-very-low .score-meter span { background: var(--score-low); }
@@ -339,7 +391,7 @@
   .component-state.missing { color: var(--ink-muted); }
   .component-state.contradicts { color: var(--error-ink); }
   .decision { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
-  .decision label { font-weight: normal; }
+  .decision label { align-items: center; display: inline-flex; font-weight: normal; gap: 0.4rem; }  /* the radio level with its word */
   .quote { border-left: 3px solid var(--border-strong); color: var(--ink); font-style: italic; margin: 0.3rem 0; padding: 0.2rem 0.7rem; }
   .review-table td label { font-weight: normal; white-space: nowrap; }
 
@@ -385,6 +437,9 @@
   a.button-link.primary-download { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-size: var(--text-md); padding: 0.5rem 1rem; }
   a.button-link.primary-download:hover { background: var(--accent-strong); color: var(--on-accent); }
   .metric-detail { color: var(--ink-muted); font-size: var(--text-xs); line-height: 1.3; margin-top: 0.15rem; }
+  /* On the results pages a metric's number is the metric size of the overview's tiles (DESIGN 2.3); the review page
+     keeps 24px. A value the server writes as words keeps its words (.small). */
+  .results-page .metric-value:not(.small) { font-size: var(--text-num); line-height: var(--line-num); }
   .key-facts { color: var(--ink-muted); display: flex; flex-wrap: wrap; font-size: var(--text-sm); gap: 0.2rem 1.5rem; list-style: none; margin: 0 0 var(--space-3); padding: 0; }
   .key-facts li { margin: 0; }
   .key-metrics { display: grid; gap: 0.3rem 1.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); margin: 0.6rem 0 0.5rem; padding-left: 1.1rem; }
@@ -405,10 +460,19 @@
   .summary-grid p.na { background: var(--surface); border: 1px dashed var(--border); color: var(--ink-muted); font-size: var(--text-md); font-style: italic; }
   p.stat { font-weight: 600; }
   figure { border-top: 1px solid var(--surface-sunken); margin: var(--space-4) 0; padding-top: var(--space-3); }
-  figure img { background: var(--figure-surface); border: 1px solid var(--border); border-radius: var(--radius-small); height: auto; max-width: 100%; }
+  /* The figure surface (DESIGN 5.7): a chart image sits on white with 8px of white around it, in both themes (the
+     PNGs are drawn in light colours; nothing is inverted). Title, caption and links stay on the page's surface. */
+  figure img { background: var(--figure-surface); border: 1px solid var(--border); border-radius: var(--radius); height: auto; max-width: 100%; padding: var(--space-2); }
   .wide-figure img { max-width: none; }
   .figure-title { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.5rem; }
   .figure-title strong { color: var(--heading); font-size: var(--text-md); }
+  /* The row app.js adds under an image-only figure for its "Expand" button (src/figures/FigureExpand.tsx), and its
+     dialog: wider than the Settings dialog on a large screen, a full-window sheet at 640px and below (shell.css). */
+  .figure-tools { margin: var(--space-2) 0 0; }
+  @media screen and (min-width: 641px) { .shell-dialog.figure-dialog { width: min(72rem, calc(100vw - 32px)); } }
+  .figure-dialog-image { display: block; max-height: 75vh; object-fit: contain; width: 100%; }
+  .figure-dialog-caption { color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--line-sm); margin-top: var(--space-3); }
+  .figure-dialog-caption p { margin: 0 0 var(--space-2); }
   figcaption { color: var(--ink-muted); font-size: var(--text-sm); max-width: 62rem; }
   figcaption p { margin: 0.35rem 0; }
   .finding { color: var(--ink); margin: 0.4rem 0; }
@@ -446,17 +510,20 @@
   .downloads { columns: 2 260px; }
   .downloads-bar { border-top: 4px solid var(--accent); }
   .report-status { display: block; font-size: var(--text-sm); margin-top: 0.3rem; }
-  .report-status.failed { color: var(--error-ink); }
+  /* "could not be prepared": an attention notice, with its "Try again" button (the page's script writes both). */
+  .report-status.failed { background: var(--error-bg); border: 1px solid var(--error-border); border-left-width: 4px; border-radius: var(--radius-small); color: var(--error-ink); margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); }
   .revisit, .revisit-line { align-items: center; display: flex; flex-wrap: wrap; gap: 0.75rem; }
   .print-only { display: none; }
   .section-downloads { font-size: var(--text-sm); }
 
   /* Busy banner ------------------------------------------------------------------------------ */
-  #working { align-items: flex-start; background: var(--inverse-bg); border-radius: var(--radius); bottom: 1rem; box-shadow: var(--shadow-2); color: var(--inverse-ink); display: flex; gap: 0.75rem; left: 50%; max-width: min(40rem, 92vw); padding: 0.85rem 1.1rem; position: fixed; transform: translateX(-50%); z-index: 20; }
+  /* Centred by its two side insets and auto margins (no transform): with "left: 50%" the box could take only half
+     the window, a narrow tall box on a phone (found in build step 1). */
+  #working { align-items: flex-start; background: var(--inverse-bg); border-radius: var(--radius); bottom: 1rem; box-shadow: var(--shadow-2); color: var(--inverse-ink); display: flex; gap: 0.75rem; left: 0; margin: 0 auto; max-width: min(40rem, calc(100vw - 1.5rem)); padding: 0.85rem 1.1rem; position: fixed; right: 0; width: max-content; z-index: 20; }
   #working[hidden] { display: none; }
   #working p { margin: 0.1rem 0; }
   #working .working-help { font-size: var(--text-sm); opacity: 0.9; }
-  .spinner { animation: spin 1s linear infinite; border: 3px solid var(--inverse-track); border-radius: 50%; border-top-color: var(--inverse-ink); flex: 0 0 auto; height: 1.3rem; margin-top: 0.15rem; width: 1.3rem; }
+  .spinner { animation: spin 1s linear infinite; border: 3px solid var(--inverse-track); border-radius: 50%; border-top-color: var(--inverse-ink); flex: 0 0 auto; height: 1.25rem; margin-top: 0.15rem; width: 1.25rem; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Responsive ------------------------------------------------------------------------------- */
@@ -495,6 +562,9 @@
     .toolbar a.button-link, .toolbar button { font-size: var(--text-sm); min-height: 2rem; padding: 0.3rem 0.6rem; }
     .analysis-list .state { flex-basis: auto; }
     .pub-facts { grid-template-columns: 1fr; }
+    /* The figure dialog is a full-window sheet here: the image keeps a legible size and its part of the dialog
+       scrolls sideways (the dialog's body is a named Tab stop, so the keyboard scrolls it too). */
+    .figure-dialog-image { max-height: none; max-width: none; width: 40rem; }
   }
   @media screen and (max-width: 340px) { .steps { flex-wrap: wrap; } }  /* four steps do not fit one line on the narrowest phones */
 
@@ -529,7 +599,7 @@
   /* Scope filter of a saved-study overview: one compact row that wraps; each control takes the full width on a phone. */
   .sv-filter { align-items: end; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
   .sv-filter label { font-size: var(--text-sm); gap: 0.15rem; max-width: 100%; min-width: 0; }
-  .sv-filter select, .sv-filter input[type="date"] { background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink); max-width: 100%; min-height: 2.2rem; min-width: 0; padding: 0.3rem 0.5rem; width: auto; }
+  .sv-filter select, .sv-filter input[type="date"] { background: var(--field-bg); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink); font-size: var(--text-sm); max-width: 100%; min-height: 2.2rem; min-width: 0; padding: 0.3rem 0.5rem; width: auto; }
   .sv-filter-actions { align-items: center; display: flex; gap: var(--space-3); }
   .sv-filter-note, .sv-export-note { margin: 0 0 var(--space-2); }
   @media screen and (max-width: 560px) { .sv-filter label, .sv-filter select, .sv-filter input[type="date"] { width: 100%; } }
@@ -594,7 +664,7 @@
     .findings-row { align-items: start; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
     .findings-row > .limits { margin-top: var(--space-4); }
   }
-  @media screen and (max-width: 760px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-value { font-size: var(--text-2xl); line-height: var(--line-2xl); } }
+  @media screen and (max-width: 760px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sv-value, .results-page .metric-value:not(.small) { font-size: var(--text-2xl); line-height: var(--line-2xl); } }
   @media screen and (max-width: 520px) {
     /* A chart shrunk to a phone's width is unreadable: it keeps a legible size and scrolls inside its own box. */
     .sv-chart img { min-width: 27rem; }
@@ -606,6 +676,7 @@
 
   /* Persistent studies ---------------------------------------------------------------------------- */
   .study-header { border-left: 4px solid var(--accent); padding-bottom: var(--space-4); padding-top: var(--space-4); }
+  .study-header > .notice-box { margin-bottom: var(--space-3); }  /* a flashed message stands apart from the study's name */
   .study-head { align-items: flex-start; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); justify-content: space-between; }
   .study-head h2 { margin: 0; }
   .study-meta { margin: var(--space-2) 0; }
@@ -621,9 +692,56 @@
      also wins over the results header's ".header-inner.wide .brand" there. */
   .header-inner.study-bar > .brand { flex: 1 1 16rem; min-width: 0; }
   .study-nav { align-items: center; display: flex; flex-wrap: wrap; font-size: var(--text-md); gap: 0.8rem; }  /* grows with the text size */
+  /* "Sign out <name>": a long name or Google address wraps inside the button instead of widening the page (DESIGN 3.1). */
+  .study-nav form.inline-form { max-width: 100%; }
+  .study-nav form.inline-form button { max-width: min(18rem, 100%); overflow-wrap: anywhere; text-align: left; }
   section.narrow { max-width: 30rem; }
   section.narrow form, .batch-form { display: grid; gap: var(--space-3); }
   .batch-form textarea { background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink); max-width: 100%; padding: 0.45rem 0.6rem; width: 100%; }
+  /* Saved-study pages and sign-in (build step 3, increment 12): the shared components, and the spacing these
+     pages need. Every rule starts with .study-pages (their <main>), so the header and the results page keep theirs. */
+  .study-pages > section > h3:first-child { margin-top: 0; }  /* the settings sections start with their heading */
+  /* A batch's facts: the label beside its value where there is room (the print-only summary and the overview's
+     provenance inside a retained report are left as they are). */
+  .study-pages > section > dl.facts:not(.print-only) { display: grid; gap: var(--space-1) var(--space-4); grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); margin: var(--space-3) 0 var(--space-4); }
+  .study-pages > section > dl.facts:not(.print-only) dd { margin: 0; }
+  /* A small form of one row (find a specimen, add a member, record the retention period): its fields and its
+     button side by side, wrapping on a phone. */
+  .study-pages section > form.inline-form { align-items: end; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+  .study-pages section > form.inline-form > label { flex: 0 1 18rem; min-width: 0; }
+  .study-pages section > .form-actions { margin: var(--space-4) 0 var(--space-2); }  /* Commit and Discard under the batch's disclosures */
+  .study-pages details.more + :is(p, .form-actions, ul) { margin-top: var(--space-3); }
+  .study-pages > section > ul.notes { margin: 0 0 var(--space-4); }
+  .study-pages .ichart-notice ul, .study-pages div.problems ul { margin: var(--space-1) 0; }
+  .study-pages div.problems { background: var(--error-bg); border-left: 4px solid var(--error-border); border-radius: var(--radius-small); margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); }
+  .study-pages div.problems h3 { color: var(--error-ink); margin: 0 0 var(--space-1); }
+  /* Sign-in: the one card in the middle of the page. */
+  .study-pages > section.narrow { margin: var(--space-4) auto; }
+  /* Places for the account work still to come (ruling F17 item 6): later builds add markup with these classes
+     only. .keep-analysis: the "keep this analysis" box under the overview; .study-sources: the source lines of the
+     study header; .settings-section: a further section of the study settings. No page uses them yet. */
+  .keep-analysis { background: var(--accent-soft); border: 1px solid var(--accent-soft-border); border-left: 4px solid var(--accent); border-radius: var(--radius-small); display: grid; gap: var(--space-2); margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); }
+  .keep-analysis > :last-child { margin-bottom: 0; }
+  .study-sources { color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--line-sm); list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+  .study-sources li { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
+  .settings-section > h3:first-child { margin-top: 0; }
+  .settings-section .form-actions { margin-top: var(--space-2); }
+
+  /* Legacy pages (/environmental, /wastewater, /wastewater-data; build step 3, increment 14, ruling F14): the
+     shared header and components; these rules draw the few classes of their own (main.legacy-page). */
+  .legacy-page > h1 { font-size: var(--text-2xl); line-height: var(--line-2xl); margin: 0 0 var(--space-3); }  /* the page's title; the header's h1 is the site's name */
+  .legacy-page > p:first-child { font-size: var(--text-sm); margin: 0 0 var(--space-2); }  /* the link back to the analysis */
+  .legacy-page > p { max-width: var(--measure); }
+  .legacy-page .synthetic { background: var(--warn-bg); border-color: var(--warn-border); border-left-width: 4px; }
+  .legacy-page section.error { border-left-width: 4px; }
+  .legacy-page .metrics { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); margin: var(--space-3) 0; }
+  .legacy-page .metrics p { background: var(--surface-alt); border-radius: var(--radius-small); margin: 0; padding: 0.6rem 0.8rem; }
+  .legacy-page .button-form { margin-top: var(--space-3); }
+  /* The download link is drawn as the primary button. */
+  .legacy-page a.download { background: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-small); color: var(--on-accent); display: inline-block; font-weight: 600; padding: 0.5rem 1rem; text-decoration: none; }
+  .legacy-page a.download:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
+  /* The chart image stands on the white figure surface, as every chart image of the results pages. */
+  .legacy-page section > img { background: var(--figure-surface); border: 1px solid var(--border); border-radius: var(--radius); height: auto; max-width: 100%; padding: var(--space-2); }
 
   /* Interactive charts (static/charts): one compact toolbar per chart; the static PNG is the print version */
   .ichart { margin: 0 0 var(--space-3); }
@@ -633,7 +751,7 @@
   .ichart-field > span, .ichart-field > label { color: var(--ink-muted); font-size: var(--text-xs); font-weight: 600; }
   .ichart-toolbar select, .ichart-toolbar input[type="search"], .ichart-toolbar input[type="date"],
   .ichart-toolbar input[type="number"], .ichart-settings input, .ichart-settings select {
-    background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink);
+    background: var(--field-bg); border: 1px solid var(--control-border); border-radius: var(--radius-small); color: var(--ink);
     font-size: var(--text-sm); max-width: 100%; min-height: 2.1rem; padding: 0.2rem 0.45rem; width: auto; }
   .ichart-toolbar input[type="search"] { min-width: 13rem; }
   .ichart-toolbar input[type="number"] { width: 6.5rem; }
@@ -723,6 +841,9 @@
     :root[data-theme="dark"] .ichart-plot :focus-visible { outline-color: var(--figure-ink); }
     /* The browser's own placeholder grey is 3.6:1 on a dark field. */
     :root[data-theme="dark"] ::placeholder { color: var(--ink-muted); }
+    /* The white figure surface on a dark page: a stronger edge than the dividers (DESIGN 5.7). */
+    :root[data-theme="dark"] figure img { border-color: var(--border-strong); }
+    :root[data-theme="dark"] .legacy-page section > img { border-color: var(--border-strong); }  /* the legacy pages' chart image, the same */
   }
 
   /* Print: the report-like page without controls ------------------------------------------- */
@@ -793,6 +914,7 @@
     .scroll th, .scroll td { min-width: 0; overflow-wrap: anywhere; }  /* a wide table wraps its cells to fit the paper */
     .scroll th { overflow-wrap: break-word; }                          /* ... and keeps each heading word whole */
     .scroll td .badge { overflow-wrap: normal; }                       /* ... and each status badge whole */
+    .legacy-page .scroll th { overflow-wrap: anywhere; }               /* the legacy tables' headings are column names such as Change_From_Previous: they may break */
     thead { display: table-header-group; }  /* a table that continues on the next page repeats its headings */
     th { position: static; }
     a { color: inherit; text-decoration: none; }

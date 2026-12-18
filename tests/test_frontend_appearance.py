@@ -121,7 +121,9 @@ class InitScriptOnEveryPageTest(StudyCase):
                 "sign-in": web.app.test_client().get("/studies/login"),
                 "my studies": member.get("/studies/"),
                 "a saved study": member.get(f"/studies/{self.study_id}"),
-                "study settings": member.get(f"/studies/{self.study_id}/settings")}
+                "study settings": member.get(f"/studies/{self.study_id}/settings"),
+                # Build step 3, increment 14: a legacy page has the shared stylesheet, scripts and header too.
+                "legacy page": visitor.get("/wastewater")}
 
     def test_the_init_script_is_first_in_head_before_the_stylesheet_with_the_page_nonce(self):
         for name, response in self.pages().items():
@@ -166,7 +168,7 @@ class HeaderControlOnEveryPageTest(StudyCase):
     """Increment 1d: every page that includes _styles.html, except the sign-in page, loads the application script
     once and has one empty element in its header, which the script fills with the Appearance control."""
 
-    pages = InitScriptOnEveryPageTest.pages  # the same six pages
+    pages = InitScriptOnEveryPageTest.pages  # the same seven pages
 
     def test_the_application_script_is_in_head_once_as_an_async_module_with_the_nonce_first(self):
         for name, response in self.pages().items():
@@ -205,13 +207,14 @@ class HeaderControlOnEveryPageTest(StudyCase):
                 # The server writes no label for it: without JavaScript there is no control (and the page is light).
                 self.assertNotIn("Appearance:", page)
 
-    def test_one_partial_holds_the_script_tag_and_two_templates_include_it(self):
+    def test_one_partial_holds_the_script_tag_and_the_page_templates_include_it(self):
         partial = (TEMPLATES / "_app_scripts.html").read_text(encoding="utf-8")
         markup = re.sub(r"\{#.*?#\}", "", partial, flags=re.S)  # without the Jinja comment
         self.assertEqual(markup.strip(), APP_TAG)  # exactly that one tag and nothing else
         including = [template.relative_to(TEMPLATES).as_posix() for template in sorted(TEMPLATES.rglob("*.html"))
                      if '"_app_scripts.html"' in template.read_text(encoding="utf-8")]
-        self.assertEqual(including, ["index.html", "studies/_layout.html"])
+        # Build step 3, increment 14 (ruling F14): the two legacy page templates include it too.
+        self.assertEqual(including, ["environmental.html", "index.html", "studies/_layout.html", "wastewater.html"])
         for template in sorted(TEMPLATES.rglob("*.html")):
             text = template.read_text(encoding="utf-8")
             if template.name != "_app_scripts.html":

@@ -23,8 +23,8 @@ block's `--measure`).
 
 Increment 1c: the dark colours and the script that chooses the theme. Every page that includes `_styles.html`
 follows the system's light or dark setting from its first paint; nothing on a page lets the visitor choose yet
-(the control comes in increment 1d). The legacy single-source pages (`environmental.html`, `wastewater.html`) have
-their own styles, do not include `_styles.html`, and stay light. Light looks exactly as before: the snapshot
+(the control comes in increment 1d). The legacy single-source pages (`environmental.html`, `wastewater.html`) had
+their own styles, did not include `_styles.html`, and stayed light until build step 3 (increment 14, below). Light looks exactly as before: the snapshot
 comparison of all 32 rendered pages found no difference in any mode. See "How the theme is chosen" below.
 
 Increment 1d: the Appearance control. Every page that includes `_styles.html`, except the sign-in page, has one
@@ -67,6 +67,26 @@ dialog's close button and the segments have the secondary controls' edge (`--con
 buttons the height of "Sign out ..."; the part of the Settings dialog that scrolls is a Tab stop named "All
 settings"; `--measure` is `63ch` (the old line length); and a fallback face ("IBM Plex Sans Fallback", Arial at
 Plex's width) keeps headers from changing height when the font files arrive late. No template changed.
+
+Build step 3, first part (increments 5 and 6, and the shared components): the rules every page shares are those
+of `.claude/specs/frontend/DESIGN.md` 2.6, written once in `components.css` (see "Shared components" below): buttons
+in four kinds (primary, secondary, danger, disabled) with a pressed state, text fields and selects 40 px high on a
+field fill of their own (`--field-bg`: white in light, the sunken fill in dark), labels and notes as 14 px compact
+text, 18 px checkboxes and radios, notices with a 4 px rule on the left, badges without letter spacing, tables with
+6 x 8 px cells, boxes that scroll sideways with 4 px of room inside, a busy banner that is as wide as its words on
+a phone. The upload page's section now names its title (`aria-labelledby="upload-title"`; it named an id no element
+had). The evidence score meter's track has the controls' edge. Three tokens are new: `--accent-active`,
+`--field-bg`, `--ink-disabled`. No other template, word, form or number changed.
+
+Build step 3, second part (increments 7 and 8): the results page, the overview and the study header are restyled
+through the stylesheet alone (`templates/_surveillance_overview.html` and `templates/_study_header.html` are not
+edited): every chart image stands on the white figure surface with 8 px of white around it and 8 px corners (a
+stronger edge in dark), a metric's number on a results page has the overview tiles' size (28 px; 24 px at 760 px
+and narrower), a flashed message in the study header stands apart from the study's name, and a report that could
+not be prepared ("could not be prepared: ...") is an attention notice. Under each image-only figure `app.js` adds
+an "Expand" button with a dialog that shows the same image, larger, with its caption (see "The figure Expand
+button" below). The overview's charts and figures with an interactive chart get no button. No template, word,
+form or number changed.
 
 ## Build
 
@@ -150,10 +170,12 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
 | `src/styles/contrast.ts`, `contrast.test.ts` | the contrast gate: the colour pairs the design relies on, computed from `tokens.css` (text 4.5:1; control edges, the focus outline on every surface and the score bands 3:1; neighbouring score bands differ by at least 1.2:1). Since increment 4 no pair is excused in light |
 | `src/appearance/store.ts` | what the control calls: `setPreference` (apply and save a choice), `usePreference` (the current choice, for React), `savePreference` (the one place that writes to storage; the one place that reads it is `readPreference` of `core.ts`), and the fallback that runs `initTheme` when `theme-init.js` did not |
 | `src/appearance/store.test.ts` | unit tests of the store: only the one key is written, blocked storage is survived, no listener, request or timer is added and no element or image is made (`fetch`, `XMLHttpRequest`, timers, `document.createElement`, `createElementNS` and `Image` are watched); and when `theme-init.js` did not run, the page still follows the system and other tabs. A unit test can only watch the ways of making a request that it names. The real proof that a choice makes no request is the request log of `checks/appearance_control.mjs` (every request Chrome makes is recorded, and none may follow a choice): run that check whenever `store.ts` or the control changes |
+| `src/figures/FigureExpand.tsx`, `FigureExpand.test.tsx` | build step 3, increment 8: finds the image-only figures, makes an empty `div.figure-tools.no-print` after each one's image box and draws the "Expand" button and its dialog there; the tests: which figures get it (none in the overview, none beside an interactive chart, whatever its state), the dialog (focus in, Escape, focus back, the same image and alt text, the caption as text), the server's markup left as it was, nothing sent or stored |
+| `src/lib/focus-in-view.ts`, `focus-in-view.test.ts` | build step 3: when the focus arrives inside a box that scrolls sideways (`.scroll`, `nav.sections`), the box is scrolled to show the element whole, so its outline is not cut (ruling F23 item 9); one listener on the page, nothing else |
 | `src/lib/cn.ts` | joins class names; of two utilities for the same property the later one wins (the shadcn helper; see "Packages" for why it is kept) |
 | `src/components/ui/button.tsx` | the button of React-drawn controls: always `type="button"`, and every property the page's own `button` rule sets is set again by a utility |
 | `src/components/ui/dropdown-menu.tsx` | Radix's dropdown menu (keyboard, focus, Escape, placement) with the site's classes |
-| `src/components/ui/dialog.tsx` | Radix's dialog (focus moves in and stays in, Escape, the close button, focus back to the button that opened it, the page behind cannot be scrolled or clicked) with the site's classes: a dimmed layer and a box with a title row that stays in view. The close button is an icon with the name "Close". No portal: see "The Settings dialog" |
+| `src/components/ui/dialog.tsx` | Radix's dialog (focus moves in and stays in, Escape, the close button, focus back to the button that opened it, the page behind cannot be scrolled or clicked) with the site's classes: a dimmed layer and a box with a title row that stays in view. The close button is an icon with the name "Close". No portal: see "The Settings dialog". Since build step 3 the sentence under the title is optional (the figure dialog is described by its caption instead) and a class can be added to the box (the figure dialog is wider) |
 | `src/components/ui/radio-group.tsx` | Radix's radio group drawn as a row of 40 px segments (arrow keys choose, Tab reaches the group once); the chosen segment has the accent fill |
 | `src/shell/AppearanceMenu.tsx` | the control: the button "Appearance: ..." and its menu of three choices with the sentence "Saved in this browser."; `APPEARANCE_LABELS`, the three words, which the dialog uses too |
 | `src/shell/SettingsDialog.tsx` | the button "Settings" and its dialog: the Appearance group (the same store as the menu) and the planned groups |
@@ -736,10 +758,13 @@ Two more rules belong to it, both found by walking every page with the Tab key (
   kept free. Mouse scrolling and the page's own scripts are not changed by it, and a browser without `:has()`
   behaves as before.
 
-Not solved: inside a box that scrolls sideways (a wide table at 360 px, the jump bar of a results page) the
-outline of a focused element can be cut at the box's side, because Chrome does not scroll a box sideways for an
-element that is already partly in view. The element stays visible with most of its outline; the check counts
-these stops (39, as many as before these rules) and does not fail for them.
+Inside a box that scrolls sideways the outline of a focused element could be cut at the box's side, because
+Chrome does not scroll a box sideways for an element that is already partly in view (before build step 3: 66
+stops, "File details" in the files table at 360 px and the last visible link of the results pages' section bar).
+Build step 3: `src/lib/focus-in-view.ts` (in `app.js`) scrolls such a box (`.scroll`, `nav.sections`) just enough
+to show the focused element whole when the focus arrives inside it, `scroll-margin` leaves the outline's room, and
+`.scroll` has 4 px of room inside its edges. `focus_seen.mjs` now fails on a cut outline. With JavaScript off the
+box is not scrolled, and such an outline can still be cut.
 
 **Width of a line of text.** `--measure` is `63ch` (ruling F23 item 6; it was `70ch`). `ch` is the width of the
 digit 0, and that digit is wider in IBM Plex Sans (9.6 px at the usual text size) than in the system font, so
@@ -786,6 +811,88 @@ stylesheet source), `tests/test_frontend_tokens.py` (every light value), the con
 (`src/styles/contrast.test.ts`), `checks/contrast_sweep.mjs` in light and in dark, `checks/chart_focus.mjs`,
 `checks/opened_disclosures.mjs`, `checks/focus_seen.mjs` and `checks/type_everywhere.mjs`.
 
+## Shared components (build step 3)
+
+The page rules of `components.css` that every page uses, with the values of DESIGN.md 2.6 unless said:
+
+| Component | Rule (selectors) | Looks |
+|---|---|---|
+| Primary button | `button` | accent fill, on-accent text 600, 40 px (`.big` 48 px), 4 px corners; pointed at `--accent-strong`; pressed `--accent-active` |
+| Secondary button, link drawn as a button | `button.secondary`, `a.button-link` | surface, `--control-border` edge, heading text; pointed at surface-alt with the accent edge; pressed `--surface-sunken` |
+| Small button | `button.small`, `a.button-link` | 14 px text, 2.2rem (35.2 px) high: the header's own buttons are 2.2rem (ruling F23 item 4), so the design's 32 px is not used |
+| Danger button | `button.danger` | surface, `--error-border` edge, `--error-ink` text; pointed at `--error-bg`; pressed: the edge in `--error-ink`. A kind of button, not a status (ruling F18): it is on exactly three buttons, each also `secondary`, the actions that discard or archive: "Discard" (`studies/batch.html`), "Archive study (read-only)" (`studies/history.html`), "Label as simulated records (cannot be undone)" (`studies/settings.html`). No confirmation step was added |
+| Disabled button | `button:disabled` | as before (increment 4) |
+| Text field, select, text area | `input[type=text|number|password|url|date|search|email]`, `select`, `textarea` | 40 px, `--field-bg`, `--control-border`, value 400 at 16 px also inside a label; pointed at: `--ink-muted` edge; disabled: disabled fill, `--border-strong`, `--ink-disabled`; read-only: surface-alt |
+| Checkbox, radio | `input[type=checkbox|radio]` | native, 18 px (24 px at 420 px and narrower), accent colour; `label.check` keeps the box level with the first line |
+| File field | `input[type=file]` | dashed `--control-border` on surface-alt, 14 px; its button as a secondary button, 35.2 px; pointed at: the accent |
+| Label, help, note | `label`, `.help`, `.note` | 14 px / 20 px; labels 600, help and notes muted 400 (settled here, F23 item 9) |
+| Notice | `.notice-box` (information, also the flashed messages), `.synthetic-note`, `.warn` (limited), `.error`, `p.problem` (attention), `.review-status.ready / .needs`, `.statement`, `.unavailable` | the kind's pale fill, a 4 px rule on the left in the kind's colour, 4 px corners; the first words say what it is |
+| Badge | `.badge`, `.level`, `.state` | pill, 12 px / 18 px, 600, no letter spacing; the word is the label |
+| Table | `table`, `th`, `td` | 14 px, tabular numbers, header on surface-alt and sticky in its box, 6 x 8 px cells, a 1 px line between rows, the row under the pointer `--row-hover` |
+| Box that scrolls sideways | `.scroll` (and the results pages' `nav.sections`) | 4 px of room inside its edges; its own outline is drawn inside it; a focused element inside is scrolled into view whole by `app.js` (`src/lib/focus-in-view.ts`, with `scroll-margin`); "File details" in a table cell is only as wide as its words |
+| Disclosure | `details summary` | 600; pointed at: the strong accent |
+| Busy banner, spinner | `#working`, `.spinner` | inverse colours at the bottom, centred by its insets (no longer half the window wide on a phone), as wide as its words up to 40rem; the server's words and clock only, no percentage; the spinner 20 px and still with "reduce motion" |
+| Evidence score meter | `.score-meter` | the sunken track with the controls' edge (3.03:1 against the track's fill, 3.54:1 on white); the three bands as before, each at least 3:1 on the track |
+
+`src/styles/contrast.ts` holds the pairs of the new tokens (pressed button, field fill, the meter's edge).
+
+## The figure Expand button (build step 3, increment 8)
+
+`src/figures/FigureExpand.tsx`. When the page has been read, `app.js` looks for the image-only figures: a
+`<figure>` whose image box (`.static-figure`, written by the results page's figure macro) holds an image, with no
+interactive chart (`.ichart[data-chart]`) beside that box or beside any box the figure sits in. The chart's state
+does not matter: an image beside a chart is the chart's fallback (ruling F17 item 4), and the figures of the
+"Changes over time" panel are the fallback of its chart. The overview's charts (`.sv-chart`) have no image box, so
+they never get a button (F17 item 3); the retained report holds only the overview and gets none.
+
+For each such figure `app.js` makes an empty `<div class="figure-tools no-print">` right after the image box and
+draws into it one button, "Expand" (its accessible name "Expand: <the figure's title>"; `type="button"`). The
+button opens the shared dialog (`components/ui/dialog.tsx`, class `figure-dialog`: up to 72rem wide; at 640 px and
+narrower the full-window sheet, where the image keeps a width of 40rem and its part of the dialog scrolls
+sideways). The dialog shows the figure's title, the same image (the same address, the same alt text) and the
+paragraphs of its caption copied as text; the caption describes the dialog. No link, disclosure, form or field is
+copied. Nothing is sent, stored or read from the image's pixels.
+
+What the server page holds is unchanged: without JavaScript, on paper (the row is `no-print`) and when `app.js`
+does not arrive, the figure is the server's, with no gap. When `app.js` arrives late, what is in the window moves
+by at most one button row, 43.2 px (`checks/figure_expand.mjs`, group D). While a form of the page is being sent,
+the page's "busy" script marks these buttons as unavailable like every other button outside the header (rule 7 of
+"The header control and how an island is built"): a click on them then opens no dialog, and in a dialog that is
+already open the Close button is dimmed too, while Escape still closes it (measured in Chrome after build step 3).
+
+## Saved-study pages, sign-in and the legacy pages (build step 3, increments 12 and 14)
+
+The saved-study pages (`templates/studies/*.html`) and the sign-in page use the shared components above; the
+section "Saved-study pages and sign-in" of `components.css` adds only spacing, and every rule there starts with
+`.study-pages` (their `<main>`), so the header and the results page are not touched: a section's first heading
+without the space above it (study settings), a batch's facts as label and value side by side, the one-row forms
+(find a specimen, add a member, record the retention period) with their fields and button on one line that wraps,
+room above Commit and Discard, the batch's "Fix before importing" box as an attention notice, and the sign-in
+card in the middle of the page. The flashed messages keep the one information style (`.notice-box`): the server
+gives them no category (DESIGN.md section 10). The sign-in error is `p.problem`, an attention notice;
+`tests/test_frontend_study_pages.py` checks that the class the sign-in page writes has that rule. The history
+tables stay server tables with no sorting in the browser (ruling F17 item 5). The only template change of
+increment 12 is the class `danger` on three buttons (table above).
+
+Places for the account work still to come (ruling F17 item 6). These classes have rules and no page uses them yet;
+a later build adds markup only:
+
+| Class | For | Looks |
+|---|---|---|
+| `.keep-analysis` | the "keep this analysis" box under the overview of a one-off result | an information notice (accent-soft fill, 4 px accent rule) holding its sentence and its form, 8 px between its parts |
+| `.study-sources` | the source lines of the study header (a `<ul>`, one line per source) | 14 px muted lines without bullets; a long name wraps |
+| `.settings-section` | a further section of the study settings (a `<section>` with an `<h3>` first) | as the existing sections: the heading without space above, its form actions below its fields |
+
+The legacy pages (`templates/environmental.html` for `/environmental` and `/wastewater-data`, and
+`templates/wastewater.html` for `/wastewater`; ruling F14) include `_styles.html`, `_app_scripts.html` and the
+shared header (`header_kind` `legacy`: the study bar with "New one-off analysis", and the Appearance and
+Settings controls; `_header.html` draws every kind other than `one_off` this way, so it needs no edit and its
+comment does not name `legacy`), and their `<main>` is `main#main.legacy-page`, the skip link's target. Their own `<style>`
+blocks are gone. The few classes of their own are drawn by the section "Legacy pages" of `components.css`
+(`.synthetic` as a limited notice, `.metrics` as tiles, `a.download` as the primary button, the chart image on
+the white figure surface). Every word, form, link, table and image stays; their own link back to the analysis and
+their title stay at the top of their content (so the page has the header's `h1`, the site's name, and its own).
+
 ## Checks (`checks/`)
 
 Tools to prove that a change of the stylesheet changes nothing it should not. They render the real pages and
@@ -794,15 +901,19 @@ compare every element's full computed style (every property Chrome lists, custom
 
 | Script | What it does |
 |---|---|
-| `render_pages.py` | renders 32 pages with Flask's test client (upload, review, results of the synthetic examples, publication review, legacy pages, the sign-in page with Google on and off, and the saved-study pages with a temporary SQLite database) into an output folder; imports the application read-only |
+| `render_pages.py` | renders 59 pages with Flask's test client (since build step 3: the upload page in each data type, with a notice and an error; reviews ready, with problems, with a missing file and with the server busy; the system status page with made-up diagnostics; the publication review's confirmation, running, applied states and results with the enrichment report, the two before/after tables with a stress row; the legacy pages with an error and a result; sign-in with an error and in the wait; saved-study pages as owner, viewer and uploader, my studies empty) into an output folder; imports the application read-only. The module's docstring lists the states and what it cannot render |
 | `serve.py` | serves those pages on 127.0.0.1 with the application's exact Content-Security-Policy and a fresh nonce per response; `/static/` comes from the repository folder you name. `/page/<name>?pause_after_head=1500` sends the page up to `</head>`, waits that many milliseconds and sends the rest (a page whose header arrives late). A form sent to it (POST) is read, held for 4 seconds and answered with "204 No Content", so a check can look at a page while its submission is on its way |
 | `snapshot.mjs` | opens every page in headless Chrome at 1440 and 360 px wide, with JavaScript on, JavaScript off and print emulation, and at 1440 with hover, focus, focus-visible and active forced on every interactive element ("forced"); writes the computed styles of `<html>`, `<body>` and every element, their boxes to 1/100 px, CSP violations, console errors and failed requests (about 400 MB for the 32 pages at two widths). Options: `--widths 1440,1100,900,899,640,360` (other widths: the header control changes place at 900 px, the page rules at 640 px; about three times the time and space), `--modes print,nojs` (only these modes), `--scheme dark` (the system setting the browser reports; default light), `--store dark` (a saved appearance choice), `--shots` (a picture of each page). `index.json` also records `sideways`: by how many px a page is wider than the window (0 when it does not scroll sideways). Compare only snapshots made by the same version of the tool |
 | `diff_snapshots.mjs` | compares two snapshot folders and lists every difference; exit code 1 when anything differs. An element's position and size are reported as `box x`, `box y`, `box w`, `box h` (before the repair of build step 1, part 2, the position was never compared: the computed values of the CSS properties `x` and `y` were written over it, so a page that moved showed only the sizes that changed). `--allow-added-custom-properties` hides only custom properties (`--name`) whose name the BEFORE snapshot does not have at all, i.e. tokens a change adds; standard properties and custom properties present on both sides are still compared, and the hidden names are printed. Elements are matched by their place in the page, so a change that adds an element before or around existing ones needs `--added skip-link` (an added element: listed, not compared, not counted among its siblings) and `--wrapper header-top` (an added element around existing ones: its children are compared as children of its parent); everything else is still compared in full. `--every file.jsonl` writes every single difference as one line, so that each can be sorted into a kind |
-| `page_facts.mjs` | opens every rendered page in Chrome with JavaScript off and writes, as one text file per page, what must not change when only the looks change: the title, every heading, every link with its target, every form with its method, action, CSRF field and fields (tag, type, name, value), every table's header cells and number of rows, the text Chrome shows at 1440 and 360 px, and every piece of text in the page. Values that differ from run to run (the CSRF value, clock times, random parts of addresses) are written as a word in angle brackets, so two renders of the same tree give the same files. Two folders of facts are compared with `diff -r` |
-| `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus outline in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus outline). `--theme light` sweeps light. Since increment 4 the focus indicator must be an outline: an element the Tab key stops on that shows none fails ("no focus outline"); the outline is compared with what lies outside it, or with the element's own fill when it is drawn inside; and an outline that an enclosing scroll box cuts off fails ("cut"). It does not see an outline inside a chart area (nothing there can be focused until a chart is used; `chart_focus.mjs` does that). Pages that do not include `_styles.html` (the three legacy pages) are listed as not themed. No focus ring is asked of two elements, named in the script, that the Tab key never stops on: `<main tabindex="-1">`, the target of the skip link (`shell.css` gives it no ring on purpose: with `tabindex="-1"` a click in the text also puts the focus on `<main>`, and a ring around the whole content would then appear at the next key press), and the result box `.conclusion[tabindex="-1"]` that the page's script moves the focus to; any other element with `tabindex="-1"` is measured. The link in the purple strip "LOCAL UI PREVIEW" is left out too: the strip belongs to the tool that renders the test pages, and the site has none |
+| `page_facts.mjs` | opens every rendered page in Chrome with JavaScript off and writes, as one text file per page, what must not change when only the looks change: the title, every heading, every link with its target, every form with its method, action, CSRF field and fields (tag, type, name, value), every table's header cells, number of rows and (since build step 3) every row's cells, every image with its alt, every id a label, aria attribute or in-page link names (MISSING when none has it), the text Chrome shows at 1440 and 360 px, and every piece of text in the page. Values that differ from run to run (the CSRF value, clock times, random parts of addresses) are written as a word in angle brackets, so two renders of the same tree give the same files. Two folders of facts are compared with `diff -r` |
+| `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus outline in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus outline). `--theme light` sweeps light. Since increment 4 the focus indicator must be an outline: an element the Tab key stops on that shows none fails ("no focus outline"); the outline is compared with what lies outside it, or with the element's own fill when it is drawn inside; and an outline that an enclosing scroll box cuts off fails ("cut"). It does not see an outline inside a chart area (nothing there can be focused until a chart is used; `chart_focus.mjs` does that). A page that does not include `_styles.html` would be listed as not themed (since build step 3 every rendered page includes it). No focus ring is asked of two elements, named in the script, that the Tab key never stops on: `<main tabindex="-1">`, the target of the skip link (`shell.css` gives it no ring on purpose: with `tabindex="-1"` a click in the text also puts the focus on `<main>`, and a ring around the whole content would then appear at the next key press), and the result box `.conclusion[tabindex="-1"]` that the page's script moves the focus to; any other element with `tabindex="-1"` is measured. The link in the purple strip "LOCAL UI PREVIEW" is left out too: the strip belongs to the tool that renders the test pages, and the site has none |
 | `chart_focus.mjs` | the focus outline on the white chart area, in light and in dark, on a results page: filters the first chart until it shows "No variants match these filters.", reaches its button "Clear filters" with the Tab key, and requires a 2 px outline of at least 3:1 against the chart area (in dark the outline is the chart's dark ink, not the pale focus colour). Writes a picture for each theme; exit code 1 when a check fails |
-| `opened_disclosures.mjs` | every rendered page of the site (not the three legacy pages) at 1440, 1100, 900, 899, 640 and 360 px: the page must not scroll sideways as it loads, nor after every disclosure (`<details>`) on it was opened. A wide table belongs in a box that scrolls by itself. Prints each page view that scrolls sideways with the widest thing on it; exit code 1 when there is one |
-| `focus_seen.mjs` | walks every rendered page of the site with the Tab key, as a person does, at 1440, 1100, 900, 641 and 360 px (charts loaded first, the page's smooth scrolling off so that a stop is measured where it ends). At every stop: an outline of at least 2 px must show (on the element, or on the field around it), and the middle of the element must not lie under something that sticks to the window (the action bar at the bottom, the jump bar at the top). Also counts, without failing, the stops whose outline a sideways-scrolling box cuts at a side (`--cut` lists them). `--only a,b` and `--widths` pick pages and widths, `--counts` prints the number of stops of each page view. Exit code 1 when a stop has no outline or is covered |
+| `opened_disclosures.mjs` | every rendered page of the site (the legacy pages too, since build step 3) at 1440, 1100, 900, 899, 640 and 360 px: the page must not scroll sideways as it loads, nor after every disclosure (`<details>`) on it was opened. A wide table belongs in a box that scrolls by itself. Prints each page view that scrolls sideways with the widest thing on it; exit code 1 when there is one |
+| `focus_seen.mjs` | walks every rendered page of the site with the Tab key, as a person does, at 1440, 1100, 900, 641 and 360 px (charts loaded first, the page's smooth scrolling off so that a stop is measured where it ends). At every stop: an outline of at least 2 px must show (on the element, or on the field around it), and the middle of the element must not lie under something that sticks to the window (the action bar at the bottom, the jump bar at the top). Since build step 3 also: the outline must not be cut by a box around the element that scrolls or hides its overflow, on any side (ruling F23 item 9). `--only a,b` and `--widths` pick pages and widths, `--counts` prints the number of stops of each page view. Exit code 1 when a stop has no outline, is covered or is cut |
+| `figure_expand.mjs` | the "Expand" button of image-only figures (build step 3, increment 8) on two results pages and a retained report, light and dark, 1440 and 360 px. A: the buttons stand exactly under the figures with an image box and no interactive chart (none in the overview, none on the retained report); Enter opens the dialog with the focus inside, Tab stays inside, the dialog shows the figure's image (same address and alt) and caption, Escape gives the focus back; every image of the server page stays; no sideways scrolling. B: JavaScript off: no button and no row, every figure complete. C: print: no button, the same figures print with their captions as without JavaScript. D: `app.js` held back 3 s: what is in the window moves by at most one button row (43.2 px), at the top of the page and with a figure at the top of the window. CSP violations 0. Exit code 1 when a check fails |
+| `results_page.mjs` | the results page around its charts (increment 7). A: the jump bar on a one-off and a saved study's results at 1600, 1440 and 360 px: `--jump-bar-height` is 0px where the bar is a sidebar (1500 px and wider) and the bar's height where it runs across the page, and after each of its links the target's top lies just below the bar. B: the report links, answered by the check itself (a file, then an error page): the page's own success sentence in the status line, and "could not be prepared: ..." with "Try again" in the attention notice, text 4.5:1 on its fill, light and dark, 1440 and 360 px. C: the overview with every disclosure open at 1440 and 360 px on six pages (results, saved study, overview only, retained report): no sideways scrolling. Exit code 1 when a check fails |
+| `study_app.py`, `study_roles.mjs` | `study_app.py <repository> <new folder> <port>` runs that repository's application on 127.0.0.1 with a throwaway study database (owner, viewer, uploader and a user without a study; one committed batch with its detailed analysis and one staged batch) until it is stopped. `study_roles.mjs <out> --base <url> --study-folder <that folder> --record <file>` or `--expect <file>`: A, each role signs in through the real form and opens my studies, the study, both batches, the history, the settings and the first retained report with JavaScript off, and lists every form (method, action, fields, button words) and link drawn as a button; `--record` writes the list (run it against the tree before a change), `--expect` fails on any difference. B, the owner clicks the header's sign-out button and is signed out. C, the sign-in page with "dark" saved and the system light (and the reverse) is drawn in the saved theme at its first paint, with one script (theme-init.js with the nonce), the autocomplete attributes, no CSP violation. Exit code 1 when a check fails |
+| `upload_modes.mjs` | the upload page's data-type switch (build step 3): with JavaScript on each of the four types shows exactly its fields, groups and hints, disables the others' file fields, shows the right badges, follows the arrow keys and sends nothing; with JavaScript off every field is shown; sending the form shows the busy banner with the page's own words, no percentage or progress bar, inside the window and wide enough at 360 px; no sideways scrolling. 1440 and 360 px, light and dark. Exit code 1 when a check fails |
 | `type_everywhere.mjs` | every rendered page of the site at 1440 and 360 px with every disclosure opened: each element that holds text of its own and each form control (also the button a file field draws) must name IBM Plex Sans or IBM Plex Mono first, have the weight 400 or 600, and a size of the scale (12, 14, 16, 18, 20, 24, 28 px); `code` must be 0.88 of the text it stands in and at least 12 px, a subscript smaller than its text and at least 12 px. Charts are left out (they keep their own font), and so is the purple strip of the tool that renders the test pages. It reads what the stylesheet asks for, not which font file drew a character. Exit code 1 when a kind of text is off |
 | `first_paint.mjs` | proves the theme is set before the first paint: delays the stylesheet, records when `data-theme` appears and when Chrome first paints, for each combination of system setting and saved choice; then a live change of the system setting, a choice saved in another tab, JavaScript off, and print while dark is shown. Exit code 1 when a check fails |
 | `appearance_control.mjs` | uses the Appearance control like a person, on the upload, review, results, saved-study and study-list pages: with the mouse and with the keyboard alone (applies at once, saves only `ugs.appearance`, no request, no reload, typed text kept, reload and other pages keep the choice, the sign-in page follows and has no control); the looks of every state in light and dark with the contrast of each colour pair; that the two header buttons stand on one line and overlap nothing in the header at 1440, 1100, 900, 899, 640 and 360 px and the menu stays inside the window; and the page with `app.js` blocked, with `theme-init.js` blocked, with JavaScript off, and in print. Exit code 1 when a check fails. The number of buttons it expects in the header's place is one constant (`BUTTONS`), here and in `header.mjs` |
@@ -836,6 +947,9 @@ node checks/opened_disclosures.mjs "$OUT/render" --base http://127.0.0.1:5941
 node checks/focus_seen.mjs "$OUT/render" --base http://127.0.0.1:5941
 node checks/type_everywhere.mjs "$OUT/render" --base http://127.0.0.1:5941
 node checks/page_facts.mjs "$OUT/render" "$OUT/facts" --base http://127.0.0.1:5941
+node checks/upload_modes.mjs "$OUT/upload_modes" --base http://127.0.0.1:5941
+node checks/figure_expand.mjs "$OUT/figure_expand" --base http://127.0.0.1:5941
+node checks/results_page.mjs "$OUT/results_page" --base http://127.0.0.1:5941
 ```
 
 `render_pages.py` needs a folder that does not exist yet (it makes a temporary database there). Its pages come
