@@ -12,8 +12,11 @@ stylesheet, one header, one typeface and a light and a dark colour set. The Surv
 simple content; it was restyled through the stylesheet only and its template was not edited. Routes,
 calculations, thresholds, sign-in, the security policy (`app.py` and its Content-Security-Policy) and stored data
 did not change. It was built in five steps between December 7 and December 17, 2026 (step 5 on December 16 and 17).
-All of it is local and uncommitted on the branch `feat/surveillance-continuity` (HEAD `add09ce`), together with
-account groups A and B; nothing was committed, pushed or deployed.
+When this report was written, all of it was local and uncommitted on the branch `feat/surveillance-continuity`
+(HEAD `add09ce`), together with account groups A and B. On December 18, 2026 it was committed as the six commits
+from `bb3f371` to `778b5a8` (after `4f10b42` and `d35f841` of groups A and B) and pushed to GitHub; nothing was
+merged into `main`. The hosted staging site runs `8e7173d` since then; only the home page, the built files and the
+saved-studies notice were observed there; no analysis was run on it.
 
 ## 2. The frontend stack actually used
 
@@ -43,9 +46,9 @@ Left out, with the reason recorded in `DESIGN.md` section 1 and the rulings:
 
 ## 3. Important changed files
 
-Taken from `git diff --name-only HEAD` and `git ls-files -o --exclude-standard`. Account groups A and B are in the
-same uncommitted tree; their files are those of `.claude/specs/checkpoints/Q_group_B.patch` (58 files,
-`git apply --numstat`). The overhaul's own files:
+Taken from `git diff --name-only HEAD` and `git ls-files -o --exclude-standard`. Account groups A and B were in the
+same uncommitted tree (now commits `4f10b42` and `d35f841`); their files are those of
+`.claude/specs/checkpoints/Q_group_B.patch` (58 files, `git apply --numstat`). The overhaul's own files:
 
 | Group | Files |
 |---|---|

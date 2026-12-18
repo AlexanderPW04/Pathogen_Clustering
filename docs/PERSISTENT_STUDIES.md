@@ -5,8 +5,9 @@ Scientific-file corrections, identity rules (including the explicit correction o
 in batches, the settings page, overview filters, the retention report, the account commands of the command line,
 the five review fix rounds of December 3, and a closing correction of two findings are commit `6c5fdfa` on this branch.
 The branch was pushed to GitHub under the same name on December 3. The label-spelling rules and look-alike ID
-warnings of December 4 are a later commit on this branch, made after that push. Nothing was merged into `main` or
-deployed by this work.
+warnings of December 4 are a later commit on this branch, made after that push. Nothing was merged into `main`. The
+code reached the hosted staging site on December 6, 2026 through the branch `Nextstrain`; saved studies stay
+switched off there.
 
 A *study* keeps its data between visits. Each committed import batch becomes a numbered **data revision**.
 Specimen changes are kept as immutable versions. Detailed analyses and reports are tied to the revision they used,
@@ -129,10 +130,11 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
 
 ## Keeping a one-off analysis in a saved study
 
-Added on 2026-12-17 (account group C), a later change on this branch after commit `add09ce`; not committed, not
-pushed, not deployed. Saved studies stay switched off on the hosted site, so nothing of this section is offered
-there. Code: `studies/keep.py`, `app.py` (`settle_uploads`, `kept_upload`, the expiry timer), `study_views.py`
-(`keep`), `templates/_keep_in_study.html`, `templates/studies/keep.html`.
+Added on 2026-12-17 (account group C), a later change on this branch after commit `add09ce`; committed as `ad76a72`
+and pushed on December 18, 2026, and in the code that the hosted staging site runs since then. Saved studies stay
+switched off on the hosted site, so nothing of this section is offered there. Code: `studies/keep.py`, `app.py`
+(`settle_uploads`, `kept_upload`, the expiry timer), `study_views.py` (`keep`), `templates/_keep_in_study.html`,
+`templates/studies/keep.html`.
 
 - **Who sees the box.** Only while saved studies are on, and only under the overview of a one-off results page
   (never on a study page). A member who was signed in when uploading the files and is signed in when the run
@@ -203,9 +205,10 @@ these tests.
 
 ## Updating a study from a file link
 
-Added on December 17 and 18, 2026 (account group D), a later change on this branch after commit `add09ce`; not
-committed, not pushed, not deployed. Saved studies stay switched off on the hosted site, so nothing of this section
-is offered there. Code: `studies/fetch.py` (the reader), `studies/sources.py` (the saved source and one check),
+Added on December 17 and 18, 2026 (account group D), a later change on this branch after commit `add09ce`;
+committed as `8e7173d` and pushed on December 18, 2026, and in the code that the hosted staging site runs since
+then. Saved studies stay switched off on the hosted site, so nothing of this section is offered there. Code:
+`studies/fetch.py` (the reader), `studies/sources.py` (the saved source and one check),
 `studies/nextstrain_build.py` (the build), `study_views.py` (`check_source`, `save_source`, `save_nextstrain`),
 `manage_studies.py` (`fetch-source`), `templates/_nextstrain_build.html`.
 
@@ -803,10 +806,13 @@ python manage_studies.py list-invites
 
 ## Sign-in
 
-This section describes a later change on this branch, made on December 7, 2026 after commit `add09ce`; the hosted
-staging site runs `add09ce` and does not have it. It adds sign-in with Google for invited people and makes password
-sign-in and sessions safer. It was tested on this computer only, with the Flask test client, a simulated Google
-and SQLite, and in one local headless-Chrome walk (see "Verified locally" below).
+This section describes a later change on this branch, made on December 7, 2026 after commit `add09ce`; it was
+committed as `d35f841` on December 18, 2026, and the hosted staging site runs `8e7173d` since then, where saved
+studies and sign-in stay switched off (`/studies` answers "Saved studies are not set up on this server."; only the
+home page, the built files and the saved-studies notice were observed there; no analysis was run on it). It adds
+sign-in with Google for invited people and makes password sign-in and sessions safer. It was tested on this
+computer only, with the Flask test client, a simulated Google and SQLite, and in one local headless-Chrome walk
+(see "Verified locally" below).
 
 Google sign-in was built and tested on this computer with a simulated Google (locally made tokens and a fake token
 endpoint); it has not been tried against Google itself, and it is not configured on the hosted site, where saved
@@ -1123,7 +1129,8 @@ fetch-source`; no schedule is configured.
      copy of the artifact folder taken at the same time) is **not tested**.
 
 **Not tested:** PostgreSQL; any object store; a host without a persistent disk; any hosted run of saved studies;
-two sessions importing into one study at the same time. Nothing was merged into `main` or deployed by this work.
+two sessions importing into one study at the same time. Nothing was merged into `main`; saved studies stay switched
+off on the hosted staging site.
 
 ## Verified locally (SQLite and a local folder)
 

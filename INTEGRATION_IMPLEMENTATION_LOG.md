@@ -2156,6 +2156,82 @@ build was read, and the box appears with the first revision. The header and
 the "same file" sentence name the register's host only. Browsers other than
 Chrome, a real screen reader, touch and a real print dialog were not tried.
 
+### Committed, pushed and on the staging site (December 18, 2026)
+
+The work after commit `add09ce`, which the entries above describe as a later
+change on this branch that was not committed, was committed on December 18,
+2026 on the branch `feat/surveillance-continuity` as ten commits, in this
+order:
+
+- `4f10b42`: visitor uploads; a sample register alone gives the surveillance
+  overview (account group A; rules V-A1, V-A2).
+- `d35f841`: sign-in with Google for invited people; safer sessions (account
+  group B).
+- `bb3f371`: frontend overhaul, first build step.
+- `6f777a1`: frontend overhaul, first build step, second part.
+- `c03a270`: frontend overhaul, second build step.
+- `5cbfda2`: frontend overhaul, third build step.
+- `21de9f1`: frontend overhaul, fourth build step.
+- `778b5a8`: frontend overhaul, fifth and last build step.
+- `ad76a72`: keeping a one-off analysis in a saved study (account group C).
+- `8e7173d`: updating a saved study from a file link; the Nextstrain build box
+  (account group D).
+
+Each commit is the saved state at the end of that build step. The last
+commit's tree is exactly the working tree on which the whole suite passed
+("Ran 1906 tests in 4035.893s", "OK (skipped=1)"). The commits were made from
+the saved checkpoints of each build step without writing any file of the
+working tree (script and messages: `.claude/specs/reports/push_20261218/`, a
+local record that is not in git).
+
+Before the push three read-only readers checked what would be published (run
+`wf_e890a06e-42c`): no secret, no private data and no real study record in the
+302 changed or new paths (no file over 1 MB; the largest is
+`static/app/app.js`, 367 KB); nothing found that would stop the Linux build or
+the start (the Dockerfile, `.dockerignore` and `requirements.txt` are
+unchanged; every module the application imports is in a copied folder;
+template, static and import names match the stored letter case). Notes, not
+faults: the image's Python has no type for `.woff2`, and `.gitignore` has no
+general rule for database files outside `instance/`. Docker is installed on
+the development computer but its engine was not running, so no image was
+built locally. Render's build of `8e7173d` was the first Docker build of this
+work.
+
+Pushed on December 18, 2026, 11:20 UTC, at the owner's request ("push so i
+can test the deploy"): `8e7173d` to GitHub on the branch
+`feat/surveillance-continuity`, and the GitHub branch `Nextstrain`, from which
+the Render staging service builds, fast-forwarded from `add09ce` to `8e7173d`
+(no force). Not merged into `main`; no pull request; `main`, `render-staging`
+(`5bce444`) and `sprint4-integration` were not changed. A later commit on this
+branch records this in the documents (the owner's words: "Update the
+documents"); `Nextstrain`, and so the staging site, stays at `8e7173d`.
+
+Observed on the staging site (`https://pathogen-clustering-2.onrender.com`,
+free plan, Docker) on December 18, 2026, 11:22 UTC, about a minute after the
+push, and nothing else: the home page with the new header (the buttons
+"Appearance: System" and "Settings") and the card "No data yet?" with "See an
+example dashboard (simulated data)"; `static/app/app.js` (367,011 bytes),
+`static/app/app.css`, `static/app/theme-init.js` and
+`static/app/build-manifest.txt` answer with status 200; the IBM Plex fonts
+load in Chrome (the host serves the `.woff2` files with the type
+`application/octet-stream`); no error in the browser console on the home
+page; no sideways scrolling at the pane's width; the Content-Security-Policy
+header is sent with a nonce; `/studies` answers status 503 with "Saved studies
+are not available" and "Saved studies are not set up on this server."
+
+Not observed: no analysis was run there after this deploy (no upload, no
+example run, no results page, no chart, no export, no print, no narrow layout,
+no dark mode beyond what the home page shows); Render's build log, memory and
+timing were not read; browsers other than Chrome were not tried. The owner is
+testing the staging site from December 18, 2026.
+
+Saved studies, password sign-in, sign-in with Google, "Keep this in my
+studies", "Check the source now", the saved source link and the Nextstrain
+build box are in the deployed code but are off on the hosted site, which
+answers "Saved studies are not set up on this server." (they need a database,
+a persistent file folder and a fixed secret key in the host's settings, which
+are the owner's steps). No saved-study code path ran on the hosted site.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

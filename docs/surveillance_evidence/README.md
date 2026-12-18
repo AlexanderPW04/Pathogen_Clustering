@@ -36,12 +36,14 @@ links, results heading, detailed sections) is unchanged, so the `after_*` captur
 | `simplified_one_off_results_360_top.jpg` | The same page at 360 x 800: the data line takes six lines, and only the labels of the first two cards show at the bottom of the first screen, not their numbers. |
 
 The `visitor_*` screenshots show the visitor-upload change (rules V-A1 and V-A2, the example button, the limits
-line), a later change on this branch made on December 7, 2026 after commit `add09ce`; the hosted staging site
-runs `add09ce` and does not have it. They were taken on December 7, 2026 with headless Chrome against the
-application running locally from that tree, with saved studies switched on and a scratch database (so the header
-shows "Saved studies (sign in)" and the review shows the saved-study pointer). The register is the synthetic
-register `examples/surveillance/synthetic_surveillance_register.csv`. The two upload-page captures were taken again
-later that day, the same way, after the help "Select all files at once." was put back under the file box. Details:
+line), a later change on this branch made on December 7, 2026 after commit `add09ce`, committed as `4f10b42` on
+December 18, 2026; the hosted staging site ran `add09ce` until December 18, 2026 and runs `8e7173d` since then, so
+it has this change now (only the home page, the built files and the saved-studies notice were observed there; no
+analysis was run on it). They were taken on December 7, 2026 with headless Chrome against the application running
+locally from that tree, with saved studies switched on and a scratch database (so the header shows "Saved studies
+(sign in)" and the review shows the saved-study pointer). The register is the synthetic register
+`examples/surveillance/synthetic_surveillance_register.csv`. The two upload-page captures were taken again later
+that day, the same way, after the help "Select all files at once." was put back under the file box. Details:
 [`../SURVEILLANCE_CAPABILITIES.md`](../SURVEILLANCE_CAPABILITIES.md).
 
 | File | What it shows |
@@ -54,7 +56,8 @@ later that day, the same way, after the help "Select all files at once." was put
 
 The `signin_*`, `my_studies_*` and `after_fake_google_*` screenshots show the sign-in change (Google sign-in for
 invited addresses, the wait after failed password sign-ins), a later change on this branch made on December 7, 2026
-after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it. They were taken on December 7,
+after commit `add09ce`, committed as `d35f841` on December 18, 2026; the hosted staging site ran `add09ce` until
+December 18, 2026 and runs `8e7173d` since then, where sign-in stays switched off. They were taken on December 7,
 2026 by the final checker with headless Chrome against the application running locally on this computer (servers on
 127.0.0.1 only, each with its own scratch SQLite database made with `manage_studies.py`), JPEG quality 78. With
 Google sign-in on, the settings were the plainly fake `test-client-id` and `test-client-secret`, and Google was

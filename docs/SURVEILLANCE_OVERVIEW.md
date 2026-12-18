@@ -9,8 +9,10 @@ layout of the overview block described in "The results page, top to bottom" is a
 on December 6, 2026 after commit `5bce444` (commit `add09ce`): it changes what the page shows and where, not any
 number, rule or export file. What a visitor can upload in the one-off route (rules V-A1 and V-A2 under
 "Validation", the register field in Auto-detect, the example button) is a later change on this branch, made on
-December 7, 2026 after commit `add09ce`; the hosted staging site runs `add09ce` (updated on December 7, 2026) and
-does not have it. Nothing was merged into `main`.
+December 7, 2026 after commit `add09ce`, committed as `4f10b42` on December 18, 2026. The hosted staging site ran
+`add09ce` from December 7, 2026 and runs `8e7173d` since December 18, 2026, so it has this change now; only the
+home page, the built files and the saved-studies notice were observed there; no analysis was run on it. Nothing was
+merged into `main`.
 
 The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
 result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview
@@ -517,20 +519,20 @@ own sharing and frequency views; a build may be a filtered subset and is not the
   server-wide link.
 - Without the owner's tick described next, it is a link only. Nothing is sent to or fetched from Nextstrain;
   nothing is synchronized, and no live feed exists.
-- **Reading the build's public file (saved studies only, since 2026-12-18; account group D, not committed, not
-  deployed).** When an owner ticks "Read the build's public file when this study's source is checked" in Study
-  settings, that file is read when an uploader or owner presses "Check the source now" or the fetch command is run,
-  for one closed box after the overview on the study page: the build's update date, how many of this study's usable
-  genomes are in it, and at most 50 names and, when an owner names a field of the build, one label each as the
-  build gives it. The box is beside the overview, never part of it: it is not printed and is in no export, report
-  or calculation. Names are compared exactly with `Representative_Sequence_ID` of the usable genomes of the whole
-  newest revision; filters do not change the box. The labels are not this study's typing and not a lineage
-  assignment by this application, and are never counted. The build's sample dates are not read: builds store
-  rounded decimal dates, which can be a day off. With the tick, the overview's link text, the overview CSV label
-  and the Nextstrain entry of a detailed analysis's provenance say that the public file is read; they follow the
-  recorded tick, also while the study is archived or the member who ticked is no longer an active owner (the box
-  then says that the build is not read now). Nothing is sent to the build. Details: `docs/PERSISTENT_STUDIES.md`,
-  "Updating a study from a file link".
+- **Reading the build's public file (saved studies only, since 2026-12-18; account group D, commit `8e7173d`; in
+  the deployed code but switched off on the hosted site, like saved studies).** When an owner ticks "Read the
+  build's public file when this study's source is checked" in Study settings, that file is read when an uploader or
+  owner presses "Check the source now" or the fetch command is run, for one closed box after the overview on the
+  study page: the build's update date, how many of this study's usable genomes are in it, and at most 50 names and,
+  when an owner names a field of the build, one label each as the build gives it. The box is beside the overview,
+  never part of it: it is not printed and is in no export, report or calculation. Names are compared exactly with
+  `Representative_Sequence_ID` of the usable genomes of the whole newest revision; filters do not change the box.
+  The labels are not this study's typing and not a lineage assignment by this application, and are never counted.
+  The build's sample dates are not read: builds store rounded decimal dates, which can be a day off. With the tick,
+  the overview's link text, the overview CSV label and the Nextstrain entry of a detailed analysis's provenance say
+  that the public file is read; they follow the recorded tick, also while the study is archived or the member who
+  ticked is no longer an active owner (the box then says that the build is not read now). Nothing is sent to the
+  build. Details: `docs/PERSISTENT_STUDIES.md`, "Updating a study from a file link".
 
 ## Limitations
 
@@ -539,7 +541,7 @@ own sharing and frequency views; a build may be a filtered subset and is not the
 - No sequencing-event date, so the outcome chart is a cohort view.
 - Validated only with synthetic registers (two independently calculated cohorts and the contract's batches); no
   real laboratory register was available.
-- Not deployed or measured on the hosted service.
+- Not measured on the hosted service.
 - CSV files carry no byte-order mark; some spreadsheet programs need their UTF-8 import option to show non-ASCII
   text correctly.
 - Rates that are not exactly 0 or 100 show as "<0.1%" or ">99.9%" at the extremes (see "Rate display rule").

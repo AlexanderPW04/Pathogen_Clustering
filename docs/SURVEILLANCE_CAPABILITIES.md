@@ -1,7 +1,7 @@
 # Surveillance capabilities: inputs, outputs, and fallbacks (2026-12-03)
 
 Branch `feat/surveillance-continuity` (commit `6c5fdfa` on top of commit `108a410`, including the five review fix
-rounds of December 3 and a closing correction of two findings; pushed to GitHub under the same branch name, not merged into `main`, not deployed; the label-spelling rules of December 4 are a later commit on the branch, made after that push; the visitor-upload rules V-A1 and V-A2, the example button and the limits line are a later change on this branch, made on December 7, 2026 after commit `add09ce`; the hosted staging site runs `add09ce` and does not have them). This page lists what the application does with each
+rounds of December 3 and a closing correction of two findings; pushed to GitHub under the same branch name, not merged into `main`, on the hosted staging site since December 6, 2026 through the branch `Nextstrain`; the label-spelling rules of December 4 are a later commit on the branch, made after that push; the visitor-upload rules V-A1 and V-A2, the example button and the limits line are a later change on this branch, made on December 7, 2026 after commit `add09ce` and committed as `4f10b42` on December 18, 2026; the hosted staging site runs `8e7173d` since then and has them; only the home page, the built files and the saved-studies notice were observed there; no analysis was run on it). This page lists what the application does with each
 combination of inputs, what it shows, and what it says when an input is missing. The same rules apply to a one-off
 upload and to a saved study: both use the same validation, the same overview object, the same scientific analysis,
 and the same exports. Nothing depends on an example button, a file name, a specimen ID, a genotype or site name, or
@@ -93,7 +93,7 @@ name was checked; whether their content states it was not checked.
 | Partial correction of a whole-file unit (VCF, workbook, wide or count layouts, annotation) | Not supported | Such a file cannot be filtered by record; replace the file instead. |
 | A typing classifier or genome-QC re-check | Not supported | Outcomes are imported as the laboratory reported them, with their rule. |
 | Deletion in the web pages or command line | Not supported | Removing data is an administrator decision after a backup; `retention-report` lists what a decision would concern and deletes nothing. |
-| Self-registration, password reset in the web pages | Not supported | Accounts are created, given a new password (`set-password`), deactivated, and reactivated with the command line. `create-study --owner`, `import-batch --user`, and `analyze --user` refuse a deactivated account. Since December 7, 2026 (a later change on this branch after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it): an e-mail address invited by the administrator (`manage_studies.py invite`, or the `SSO_INVITED_EMAILS` setting) can make an account at its first Google sign-in, where the owner has configured Google sign-in; the address becomes the user name and is visible to the members of its studies. Off by default; tested on this computer with a simulated Google only, never against Google itself, and not configured on the hosted site. Failed password sign-ins now make the next attempt with that user name wait (3 free failures, then 2 s doubling to 300 s; a default the owner can change), and signing out ends that account's sign-in in every browser. Details: `docs/PERSISTENT_STUDIES.md`, "Sign-in". |
+| Self-registration, password reset in the web pages | Not supported | Accounts are created, given a new password (`set-password`), deactivated, and reactivated with the command line. `create-study --owner`, `import-batch --user`, and `analyze --user` refuse a deactivated account. Since December 7, 2026 (a later change on this branch after commit `add09ce`, committed as `d35f841`; in the code that the hosted staging site runs since December 18, 2026): an e-mail address invited by the administrator (`manage_studies.py invite`, or the `SSO_INVITED_EMAILS` setting) can make an account at its first Google sign-in, where the owner has configured Google sign-in; the address becomes the user name and is visible to the members of its studies. Off by default; tested on this computer with a simulated Google only, never against Google itself, and not configured on the hosted site. Failed password sign-ins now make the next attempt with that user name wait (3 free failures, then 2 s doubling to 300 s; a default the owner can change), and signing out ends that account's sign-in in every browser. Details: `docs/PERSISTENT_STUDIES.md`, "Sign-in". |
 | A byte-order mark in CSV files | Not changed | Every CSV of the application shares one writer; changing its encoding is outside this work. Some spreadsheet programs need their UTF-8 import option. |
 | Synthetic notice below the results title on one-off example runs | Left as it is | Moving it needs a nested section (which the page-structure tests do not allow) and a second copy for pages without a dashboard. The notice stands above the title. |
 
@@ -281,54 +281,56 @@ name was checked; whether their content states it was not checked.
   merged; site and typing addresses and a declared typing scheme in another spelling; retained reports and saved
   results pages made before the rule.
 - Visitor uploads (rules V-A1 and V-A2, the register messages, the example button, the limits line; a later change
-  on this branch, made on December 7, 2026 after commit `add09ce`; the hosted staging site runs `add09ce` and
-  does not have it). Tested locally on one computer with the Flask test client and simulated files (the synthetic
-  register and test fixtures), with the real MAFFT: `tests/test_register_mapping.py` (`RegisterAloneTest`,
-  `RegisterHintTest`, `RegisterMessageTest`, `DetailedRunsUnchangedTest`, and the `test_v_a1_…` tests of
-  `RegisterRouteTest`), `tests/test_mode_upload.py`, `tests/test_usability_pass.py` (`LimitsLineTest`,
-  `UploadPageSafetyTest`), `tests/test_surveillance_overview.py` (`ExampleDashboardTest`), and
-  `tests/test_study_integration.py` (`RegisterOnlyTest`); 15 guard modules passed in two batches ("Ran 391 tests"
-  and "Ran 229 tests", OK, 2026-12-07). The pages were also looked at in headless Chrome against the application
-  running locally at 1440 and 360 px (captures `visitor_*.jpg` in `docs/surveillance_evidence/`). Not checked on
-  the hosted site: the sleep sentence repeats Render's documentation and the wake-up time was not measured; the
-  example button's run time there was not measured. Details and test names: `INTEGRATION_IMPLEMENTATION_LOG.md`,
-  "Visitor uploads: a register alone gives the overview (December 7, 2026)".
+  on this branch, made on December 7, 2026 after commit `add09ce`, committed as `4f10b42`; the hosted staging site
+  runs `8e7173d` since December 18, 2026 and has it now). Tested locally on one computer with the Flask test client
+  and simulated files (the synthetic register and test fixtures), with the real MAFFT:
+  `tests/test_register_mapping.py` (`RegisterAloneTest`, `RegisterHintTest`, `RegisterMessageTest`,
+  `DetailedRunsUnchangedTest`, and the `test_v_a1_…` tests of `RegisterRouteTest`), `tests/test_mode_upload.py`,
+  `tests/test_usability_pass.py` (`LimitsLineTest`, `UploadPageSafetyTest`), `tests/test_surveillance_overview.py`
+  (`ExampleDashboardTest`), and `tests/test_study_integration.py` (`RegisterOnlyTest`); 15 guard modules passed in
+  two batches ("Ran 391 tests" and "Ran 229 tests", OK, 2026-12-07). The pages were also looked at in headless
+  Chrome against the application running locally at 1440 and 360 px (captures `visitor_*.jpg` in
+  `docs/surveillance_evidence/`). Not checked on the hosted site: the sleep sentence repeats Render's documentation
+  and the wake-up time was not measured; the example button's run time there was not measured. Details and test
+  names: `INTEGRATION_IMPLEMENTATION_LOG.md`, "Visitor uploads: a register alone gives the overview (December 7,
+  2026)".
 - Sign-in with Google for invited people and safer sessions (a later change on this branch, made on December 7,
-  2026 after commit `add09ce`; the hosted staging site runs `add09ce` and does not have it). Google sign-in was
-  built and tested on this computer with a simulated Google (locally made tokens and a fake token endpoint); it
-  has not been tried against Google itself, and it is not configured on the hosted site, where saved studies are
-  still switched off. Tested with the Flask test client and a fake provider object (no network), on SQLite:
-  `tests/test_sso.py` and `tests/test_sign_in_security.py` ("Ran 127 tests", OK), every module that signs in to
-  saved studies ("Ran 342 tests", OK) and the upload, review and results page modules ("Ran 278 tests", OK),
-  2026-12-07. One walk in headless Chrome against local servers on 127.0.0.1 with a stand-in Google page on
-  `localhost` at 1440 and 360 px (captures `signin_*.jpg`, `my_studies_*.jpg`, `after_fake_google_1440.jpg` in
-  `docs/surveillance_evidence/`). The whole suite was run after this change (the count above). Not checked: Google itself,
-  the hosted site, PostgreSQL, several worker processes. Details and test names: `INTEGRATION_IMPLEMENTATION_LOG.md`,
-  "Sign-in with Google for invited people, safer sessions (December 7, 2026)".
-- Keeping a one-off analysis in a saved study (2026-12-17; a later change on this branch, not committed). It was
-  tested locally with the Flask test client, with HTTP requests to the application running on 127.0.0.1 and with
-  headless Chrome against it, each time with a temporary SQLite database and a local files folder, with the
-  simulated example files, invented test files and password accounts. It is not configured or observed on the
-  hosted site, where saved studies stay switched off; PostgreSQL was not used in these tests. Tests:
-  `tests/test_keep_in_study.py` (48 tests); the whole suite was run after this change (the count above). Not
-  checked: the hosted site, PostgreSQL, gunicorn, several worker processes, browsers other than Chrome. Details:
-  `docs/PERSISTENT_STUDIES.md`, "Keeping a one-off analysis in a saved study", and
+  2026 after commit `add09ce`, committed as `d35f841`; in the code that the hosted staging site runs since December
+  18, 2026). Google sign-in was built and tested on this computer with a simulated Google (locally made tokens and
+  a fake token endpoint); it has not been tried against Google itself, and it is not configured on the hosted site,
+  where saved studies are still switched off. Tested with the Flask test client and a fake provider object (no
+  network), on SQLite: `tests/test_sso.py` and `tests/test_sign_in_security.py` ("Ran 127 tests", OK), every module
+  that signs in to saved studies ("Ran 342 tests", OK) and the upload, review and results page modules ("Ran 278
+  tests", OK), 2026-12-07. One walk in headless Chrome against local servers on 127.0.0.1 with a stand-in Google
+  page on `localhost` at 1440 and 360 px (captures `signin_*.jpg`, `my_studies_*.jpg`, `after_fake_google_1440.jpg`
+  in `docs/surveillance_evidence/`). The whole suite was run after this change (the count above). Not checked:
+  Google itself, the hosted site, PostgreSQL, several worker processes. Details and test names:
+  `INTEGRATION_IMPLEMENTATION_LOG.md`, "Sign-in with Google for invited people, safer sessions (December 7, 2026)".
+- Keeping a one-off analysis in a saved study (2026-12-17; commit `ad76a72`, in the code that the hosted staging
+  site runs since December 18, 2026). It was tested locally with the Flask test client, with HTTP requests to the
+  application running on 127.0.0.1 and with headless Chrome against it, each time with a temporary SQLite database
+  and a local files folder, with the simulated example files, invented test files and password accounts. It is not
+  configured or observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in
+  these tests. Tests: `tests/test_keep_in_study.py` (48 tests); the whole suite was run after this change (the
+  count above). Not checked: the hosted site, PostgreSQL, gunicorn, several worker processes, browsers other than
+  Chrome. Details: `docs/PERSISTENT_STUDIES.md`, "Keeping a one-off analysis in a saved study", and
   `INTEGRATION_IMPLEMENTATION_LOG.md`, "Keeping a one-off analysis in a saved study (account group C, December 17,
   2026)".
-- Updating a study from a file link and the collaborator's Nextstrain build (2026-12-18; a later change on this
-  branch, not committed). It was tested locally with the Flask test client, with the reader given its answers by a
-  stand-in (a scripted host on a socket pair, or a replaced fetch), and by independent checkers with an https
-  server on 127.0.0.1 with a test certificate and with headless Chrome against the application on 127.0.0.1, each
-  time with a temporary SQLite database and a local files folder, invented register and scientific files, a labeled
-  synthetic Nextstrain build and password accounts. No test contacts a public address. It is not configured or
-  observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in these tests.
-  Tests: `tests/test_source_fetch.py`, `tests/test_study_sources.py`, `tests/test_fetch_source_command.py`,
-  `tests/test_nextstrain_build.py`, `tests/test_source_files.py` (97 test functions); the whole suite was run after
-  this change (the count above). Besides the synthetic data, the build reader was tried once on a public example
-  dataset (https://nextstrain.org/zika; no study data were sent). Not checked: the hosted site, PostgreSQL,
-  gunicorn, several worker processes, a real laboratory file, the collaborator's build. Details:
-  `docs/PERSISTENT_STUDIES.md`, "Updating a study from a file link", and `INTEGRATION_IMPLEMENTATION_LOG.md`,
-  "Updating a study from a file link (account group D, December 17 and 18, 2026)".
+- Updating a study from a file link and the collaborator's Nextstrain build (2026-12-18; commit `8e7173d`, in the
+  code that the hosted staging site runs since December 18, 2026). It was tested locally with the Flask test
+  client, with the reader given its answers by a stand-in (a scripted host on a socket pair, or a replaced fetch),
+  and by independent checkers with an https server on 127.0.0.1 with a test certificate and with headless Chrome
+  against the application on 127.0.0.1, each time with a temporary SQLite database and a local files folder,
+  invented register and scientific files, a labeled synthetic Nextstrain build and password accounts. No test
+  contacts a public address. It is not configured or observed on the hosted site, where saved studies stay switched
+  off; PostgreSQL was not used in these tests. Tests: `tests/test_source_fetch.py`, `tests/test_study_sources.py`,
+  `tests/test_fetch_source_command.py`, `tests/test_nextstrain_build.py`, `tests/test_source_files.py` (97 test
+  functions); the whole suite was run after this change (the count above). Besides the synthetic data, the build
+  reader was tried once on a public example dataset (https://nextstrain.org/zika; no study data were sent). Not
+  checked: the hosted site, PostgreSQL, gunicorn, several worker processes, a real laboratory file, the
+  collaborator's build. Details: `docs/PERSISTENT_STUDIES.md`, "Updating a study from a file link", and
+  `INTEGRATION_IMPLEMENTATION_LOG.md`, "Updating a study from a file link (account group D, December 17 and 18,
+  2026)".
 - Headless Chrome only, earlier rounds: widths 320, 360, 640, 768, 1280, 1440, 1920, and 2560 px without
   page-level horizontal scrolling on the main page cases.
 - Headless Chrome only, after the fifth fix round, on the finished tree (measured with scripts, not by eye alone):
