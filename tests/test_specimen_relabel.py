@@ -19,7 +19,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.engine import Engine
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from surveillance_fixtures import (COHORT, CONTRACT_A, POOLED_CALLS, POOLED_REGISTER, REFERENCE_FASTA,  # noqa: E402
@@ -680,6 +681,26 @@ class IdentityOverTimeTest(RelabelCase):
         page = flat(client.get(f"/studies/{self.study_id}/history?specimen=SP01").get_data(as_text=True))
         self.assertIn("DEMO-SP018 (DEMO-LIMS)", page)
         self.assertNotIn("earlier ID", page)
+        # Letter case does not matter, for a current ID and for an earlier one (on PostgreSQL too).
+        page = flat(client.get(f"/studies/{self.study_id}/history?specimen=demo-sp01").get_data(as_text=True))
+        self.assertIn("DEMO-SP018 (DEMO-LIMS)", page)
+        self.assertNotIn("No specimen matches", page)
+        page = flat(client.get(f"/studies/{self.study_id}/history?specimen=demo-sp008").get_data(as_text=True))
+        self.assertIn("DEMO-SP018 (DEMO-LIMS), earlier ID DEMO-SP008", page)
+        # SQLite's LIKE ignores the case of A to Z by itself, so the pages above do not show whether the search
+        # asks for it. Read the statement too: it must ask the database to ignore letter case.
+        statements = []
+
+        def remember(connection, cursor, statement, *rest):
+            statements.append(statement)
+
+        event.listen(Engine, "before_cursor_execute", remember)
+        try:
+            client.get(f"/studies/{self.study_id}/history?specimen=demo-sp01")
+        finally:
+            event.remove(Engine, "before_cursor_execute", remember)
+        self.assertTrue(any("lower(specimens.external_id) LIKE" in statement or "ILIKE" in statement
+                            for statement in statements), statements)
 
     def test_an_identical_correction_under_a_new_key_names_the_earlier_revision(self):
         content, pairs = register(sp008_as("DEMO-SP018", "2026-12-03")), [["DEMO-SP008", "DEMO-SP018"]]

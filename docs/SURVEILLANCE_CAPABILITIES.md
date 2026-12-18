@@ -76,7 +76,7 @@ name was checked; whether their content states it was not checked.
 |---|---|---|
 | Automatic register recognition by alias headers in a study batch | Not supported | A batch without the register field (or `--role register=FILE`) recognizes a register only by the standard `Specimen_ID` and `Sample_Kind` headers. Declaring the file is explicit and avoids guessing which table is the register. |
 | Several sites or sources in the filter form | Not supported in the form | The address accepts repeated `site` and `source` parameters; the form offers one of each to stay simple. |
-| PostgreSQL and object storage | Untested | No server was available; everything ran on SQLite and a local folder. `backup`, `restore`, and `verify` are SQLite-only; `postgres://` URLs are not rewritten for the installed driver. |
+| PostgreSQL and object storage | PostgreSQL tried locally only; object storage untested | The study, sign-in and source tests ran once on a local PostgreSQL 18.7 server (December 18, 2026; see `docs/PERSISTENT_STUDIES.md`). The repository's own tests use SQLite and a local folder, and no hosted run exists. `backup`, `restore`, and `verify` are SQLite-only. Since December 7, 2026 a `postgres://` or `postgresql://` URL is rewritten for the installed driver. |
 | Two sessions importing into one study at the same time | Untested | Not reproduced; SQLite lets one writer in at a time, so commits run one after the other. Only concurrent commits of the same batch were tested. PostgreSQL untested. |
 | Persistent storage for saved studies on the hosted service | Not configured | The free hosted instance has no persistent disk. Storage is a setup decision (database, persistent folder, fixed secret key), possibly paid, and was not authorized. Saved studies stay off there until then (operator steps in `docs/PERSISTENT_STUDIES.md`). |
 | Un-archiving a study | Not supported | Archiving is final and said so in every refusal. A batch still staged when its study is archived stays staged; `retention-report` lists it. |
@@ -168,8 +168,9 @@ name was checked; whether their content states it was not checked.
   its page, while its stored CSV and PDF keep the text of their time (stored files are never rewritten).
 - **Header links.** The study page's header offers "My saved studies" and "New one-off analysis"; the report,
   settings, and other study pages offer "New one-off analysis" and "My studies". This predates this work.
-- **History search on PostgreSQL.** The History page finds current IDs with SQL `LIKE`, which is case-sensitive on
-  PostgreSQL, while earlier IDs are matched without regard to letter case. PostgreSQL is untested as a whole.
+- **History search on PostgreSQL.** Since a later commit of December 18, 2026 the History page finds current IDs
+  with `icontains`, so letter case does not matter on PostgreSQL either, as for earlier IDs (seen on a local
+  PostgreSQL 18.7 server only; no hosted run exists).
 - **Version suffix in FASTA-to-metadata matching.** Sequence metadata match FASTA records without one trailing
   `.digits` version (a documented rule, not changed); the register links by the exact record ID.
 - **Earlier-ID lookup.** Every overview build reads the stored corrections of all committed batches of the study

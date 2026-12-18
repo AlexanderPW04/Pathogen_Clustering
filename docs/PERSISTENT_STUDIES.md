@@ -716,7 +716,7 @@ upgraded again); see "Updating a study from a file link".
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL for a shared deployment (`postgresql+psycopg://…`, untested). Since December 7, 2026 a provider's `postgresql://` or `postgres://` address is rewritten to `postgresql+psycopg://` (the installed psycopg 3 driver) before SQLAlchemy and Alembic see it; the address is never printed. `migrate` creates a missing SQLite folder; `verify`, `backup` and `retention-report` refuse a missing database and create nothing | `sqlite:///instance/studies.db` |
+| `STUDY_DATABASE_URL` | SQLAlchemy URL; PostgreSQL for a shared deployment (`postgresql+psycopg://…`; tried on a local server only, December 18, 2026). Since December 7, 2026 a provider's `postgresql://` or `postgres://` address is rewritten to `postgresql+psycopg://` (the installed psycopg 3 driver) before SQLAlchemy and Alembic see it; the address is never printed. `migrate` creates a missing SQLite folder; `verify`, `backup` and `retention-report` refuse a missing database and create nothing | `sqlite:///instance/studies.db` |
 | `STUDY_ARTIFACT_DIR` | Folder for retained files; on a server it must be a persistent volume | `instance/artifacts` |
 | `SECRET_KEY` | Signs sign-in cookies; a fixed value keeps sign-ins across restarts. A new value ends every earlier sign-in | random per process |
 | `SSO_GOOGLE_CLIENT_ID` | Client ID of the owner's Google "Web application" client. Google sign-in is on only when saved studies are on and this, `SSO_GOOGLE_CLIENT_SECRET` and a valid `SSO_REDIRECT_BASE` are all set | blank (Google sign-in off) |
@@ -749,7 +749,7 @@ setting is corrected. An `SSO_REDIRECT_BASE` whose port is written with leading 
 because a browser would never send the address in that form. Write the address exactly as the browser shows it.
 
 Dependencies (added with `108a410`): SQLAlchemy 2.0.36, Alembic 1.14.0, Flask-Login 0.6.3, psycopg 3.2.3
-(installed, never run against a PostgreSQL server). Passwords use Werkzeug's scrypt hashing; forms that change
+(installed; tried with a local PostgreSQL 18.7 server). Passwords use Werkzeug's scrypt hashing; forms that change
 data carry a CSRF token. No CDN was added; the CSP is unchanged. The sign-in change of December 7, 2026 adds no
 package (see "Sign-in" below).
 
@@ -817,8 +817,9 @@ computer only, with the Flask test client, a simulated Google and SQLite, and in
 Google sign-in was built and tested on this computer with a simulated Google (locally made tokens and a fake token
 endpoint); it has not been tried against Google itself, and it is not configured on the hosted site, where saved
 studies are still switched off. The ID token is checked as OpenID Connect allows for a token received directly
-from Google over a verified HTTPS connection: its signature is not checked. Only SQLite was used; PostgreSQL has
-still not been run.
+from Google over a verified HTTPS connection: its signature is not checked. Only SQLite was used for these tests;
+on December 18, 2026 the tests of `tests/test_sso.py` also ran on a local PostgreSQL server, not on a
+host (see "A free trial on Render and PostgreSQL tried locally").
 
 ### Google sign-in for invited people
 
@@ -948,7 +949,8 @@ name the setting; pages and logs never do).
 
 ### Known limits of the sign-in change
 
-- Not tried against Google itself; not configured on the hosted site; PostgreSQL not run.
+- Not tried against Google itself; not configured on the hosted site; PostgreSQL only through the tests on this
+  computer (December 18, 2026), not on a host.
 - A pending Google sign-in lives only in the browser's signed session cookie. Taking it out of the session makes it
   single-use for that cookie, but a copy of the cookie made before the callback still holds it; against the real
   Google, one-time use rests on Google's single-use code, which is bound to the PKCE verifier. A server-side record
@@ -1070,24 +1072,28 @@ Nothing is called "live" or "synchronized".
 Saved studies stay **off** on the hosted service until the settings below exist. In short, an operator needs: a
 database address (`STUDY_DATABASE_URL`), a folder on a persistent disk for stored files (`STUDY_ARTIFACT_DIR`), a
 fixed `SECRET_KEY`, an owner account made with `manage_studies.py create-user` and `create-study --owner`, and
-backups (`backup`, `restore`, and `verify` work for SQLite only). This repository and this work configure none
-of them: the free hosted instance has no persistent disk, so saved studies stay off there until a database and a
-persistent folder exist, and setting them up is an explicit decision (possibly paid) that was not made. Until then the page says "Saved studies are not set up on
+backups (`backup`, `restore`, and `verify` work for SQLite only). This work has given no running host any
+of them: the free staging instance has no persistent disk, so saved studies stay off there until a database and a
+persistent folder exist, and a persistent folder (a paid disk) was not chosen: the free trial of `render.yaml` has none. Until then the page says "Saved studies are not set up on
 this server." and the missing variable names appear only in the server log. The steps below were run locally on
-SQLite and a local folder only; **none was tested on a hosted service.** There is no automated or live data feed:
+SQLite and a local folder, and in part on a local PostgreSQL server; **none was tested on a hosted service.**
+There is no automated or live data feed:
 data enter a study only through the batch form, `manage_studies.py import-batch` and, since 2026-12-18, a saved
 file link that is read only when an uploader or owner presses "Check the source now" or someone runs `manage_studies.py
 fetch-source`; no schedule is configured.
 
-1. **Database.** Set `STUDY_DATABASE_URL`. Only SQLite was tested; a SQLite file must lie on a persistent disk
-   (for example `sqlite:////var/data/studies.db`, four slashes for an absolute path). PostgreSQL
-   (`postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`) is untested; since December 7, 2026 a provider URL
-   starting `postgresql://` or `postgres://` is rewritten to the installed psycopg 3 driver (tested only by
-   building an engine, with no PostgreSQL server).
+1. **Database.** Set `STUDY_DATABASE_URL`. A SQLite file must lie on a persistent disk (for example
+   `sqlite:////var/data/studies.db`, four slashes for an absolute path). PostgreSQL
+   (`postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME`) was tried on this computer only (PostgreSQL 18.7,
+   December 18, 2026), never on a host. Since December 7, 2026 a provider URL starting `postgresql://` or
+   `postgres://` is rewritten to the installed psycopg 3 driver, and every PostgreSQL connection asks for the time
+   zone UTC. `render.yaml` describes a free trial on Render with a PostgreSQL database; see "A free trial on
+   Render and PostgreSQL tried locally".
 2. **Artifact folder.** Set `STUDY_ARTIFACT_DIR` to a folder on a persistent disk that the server's user can write
    (the Docker image runs as a non-root user). The only artifact backend is a local folder (`LocalArtifactStore`);
    object storage is not supported or tested. A service's own disk without a mounted persistent disk loses the
-   files on restart or deploy.
+   files on restart or deploy. The free web service of `render.yaml` has no disk: its folder `/tmp/study-files`
+   is emptied at every sleep, restart and deploy.
 3. **Fixed secret key.** Set `SECRET_KEY` to a long random value kept in the host's environment settings, never
    in Git. On Render (where `RENDER` is set) saved studies stay off until `STUDY_DATABASE_URL`,
    `STUDY_ARTIFACT_DIR`, and `SECRET_KEY` are all set.
@@ -1128,9 +1134,135 @@ fetch-source`; no schedule is configured.
    - PostgreSQL: `backup`, `restore`, and `verify` refuse a non-SQLite URL. The documented path (`pg_dump` plus a
      copy of the artifact folder taken at the same time) is **not tested**.
 
-**Not tested:** PostgreSQL; any object store; a host without a persistent disk; any hosted run of saved studies;
-two sessions importing into one study at the same time. Nothing was merged into `main`; saved studies stay switched
-off on the hosted staging site.
+**Not tested:** Render itself and Render's PostgreSQL (PostgreSQL was tried on this computer only; see "A free
+trial on Render and PostgreSQL tried locally"); `pg_dump`; any object store; a real host without a persistent
+disk (only imitated locally by emptying the files folder); any hosted run of saved studies; two sessions importing
+into one study at the same time. Nothing was merged into `main`; saved studies stay switched off on the hosted
+staging site.
+
+## A free trial on Render and PostgreSQL tried locally (December 18, 2026)
+
+Added in a later commit on the same branch. The owner asked on December 18, 2026 for a new Render project with a
+database and a web service for saved studies and sign-in, chose Render's free plans first (a trial that costs
+nothing), and will create the project by hand in the Render dashboard from a Blueprint file. **Nothing was created
+or tried on Render when this was written:** the Blueprint was never used, no database and no new web service exist,
+Google sign-in is not registered, and no paid plan was chosen. The existing staging site is unchanged (saved
+studies off). The branch `Nextstrain`, which the Blueprint names, did not hold `render.yaml` when this was
+written. The owner's steps, in order: `docs/RENDER_ACCOUNTS_SETUP.md`.
+
+**What `render.yaml` creates and sets.** The Blueprint at the repository root describes one project, "Unified
+Genomic Surveillance", with one environment, "Staging", holding:
+
+- a web service `unified-genomic-surveillance`: Docker (the repository's `Dockerfile`), plan free, region oregon,
+  branch `Nextstrain`, a deploy at every commit to that branch (`autoDeployTrigger: commit`), health check
+  `/health`;
+- a PostgreSQL database `genomic-surveillance-db`: plan free, region oregon, major version 18, `ipAllowList: []`
+  (no connection from outside Render's private network).
+
+It sets four variables: `STUDY_DATABASE_URL` (Render links it from the database's connection string; it is never
+written out), `SECRET_KEY` (Render makes a random value once: `generateValue: true`), `STUDY_ARTIFACT_DIR` =
+`/tmp/study-files`, and `PASSWORD_SIGN_IN` = `off` (the password form is hidden: a password account is made with a
+command, and the free plan has no command line). It leaves to the owner, who adds them by hand on the web service's
+Environment page after the service exists: `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET`, `SSO_REDIRECT_BASE`,
+`SSO_INVITED_EMAILS` and `GEONAMES_USERNAME`. The file names them in its comments only: Render keeps a variable
+that was added by hand when the Blueprint does not name it (Render's Blueprint reference, read 2026-12-18), so
+creating the project asks for nothing and a later sync does not remove them. The file names no other service, so it
+does not change the existing staging service; both free web services share the workspace's 750 free instance hours
+a month. `tests/test_render_blueprint.py` (6 tests) reads the file as text (no YAML library is installed): both
+plans free, one web service and one database, no disk; every variable named is one the application reads; no
+secret, e-mail address or database address in the file; the health check is a page of the application; the database
+takes no outside connection; line length and no trailing spaces.
+
+**What the free plans mean here** (Render's pages, read 2026-12-18). It is a trial, not storage: keep no real data
+there.
+
+- The free web service (0.1 CPU, 512 MB) sleeps after 15 minutes without inbound traffic and takes about one minute
+  to wake. Its file system is lost at every spin-down, restart and deploy; it has no persistent disk, no shell, no
+  one-off job and no pre-deploy command. So the files of a study (uploads, results of detailed analyses, retained
+  reports) are lost at every sleep.
+- The free PostgreSQL database holds 1 GB, with one active free database per workspace and no backups. It expires
+  30 days after creation and cannot be used from then on; 14 days later Render deletes it with its data unless it
+  was upgraded. The database rows (accounts, studies, memberships, register rows, the overview's stored report)
+  stay until the database expires.
+- There is no command line on the free host: `manage_studies.py` cannot run there, and the database takes no
+  outside connection. Accounts therefore come only from the first Google sign-in of an address in
+  `SSO_INVITED_EMAILS`; there is no password account and no `invite`, `deactivate-user`, `add-member` or `backup`
+  on the host. A study's owner adds a member on the History page once that person has signed in once.
+
+**PostgreSQL tried on the developer's computer.** PostgreSQL 18.7 for Windows (the binaries zip from EDB, the
+distributor named on postgresql.org; SHA-256 checked against EDB's published value) was unpacked into a temporary
+folder, not installed, and run on 127.0.0.1 only with a throwaway data folder, with psycopg 3.2.3, SQLAlchemy
+2.0.36 and Alembic 1.14.0.
+
+- The five migrations (0001 to 0005) ran on an empty PostgreSQL database: `manage_studies.py migrate` printed "The
+  database schema is up to date."; 18 tables; version `0005_study_sources`.
+- The repository's own tests still use SQLite; none needs a PostgreSQL server. For the trial, a scratch harness
+  that is not in the repository (kept in `.claude/specs/accounts/hosting/postgres_trial/`) replaced
+  `studies.db.engine_address` so that every `sqlite:///` study database of a test became its own new PostgreSQL
+  database, and ran 22 study, sign-in, source and overview test modules unchanged. First run, before any change:
+  886 tests, all but 18 passed; 2 of the 18 were real differences (the time zone, below), and 16 open the SQLite
+  file themselves or test the SQLite-only commands (`backup`, `restore`, `verify`, a trigger made with the sqlite3
+  module, the SQLite folder, the unchanged-address test). Second run, with the time-zone and lock changes: 888
+  tests, 872 passed; the same 16 SQLite-only tests did not pass, and no other. After the search change,
+  `tests.test_specimen_relabel` passed again on PostgreSQL (60 tests).
+- One walk through the real application configured as on Render (`RENDER` set, a provider-style `postgresql://`
+  address, a files folder, a fixed `SECRET_KEY`), with Flask's test client over https: `/health` 200; saved studies
+  on; the sign-in page 200 with the cookie flags HttpOnly, SameSite and Secure; `create-user`, `invite`,
+  `list-invites`; a wrong password refused; sign-in; a new study; a batch with the synthetic surveillance register
+  staged and committed through the web form; the study page with the surveillance overview; History; settings;
+  three file downloads 200; `inputs` and `retention-report` exit 0; `verify` refused with its PostgreSQL message.
+- The same walk after the files folder was emptied (what a free host does at every sleep): the study page still
+  opened with its overview; History and the batch page opened; each of the three file downloads answered 410 "This
+  retained file is missing or damaged in the artifact store; restore it from a backup."; staging the register again
+  was accepted; nothing crashed.
+- Not tried: Render itself; Render's PostgreSQL; Linux, Docker or gunicorn with saved studies; a 512 MB host; real
+  Google sign-in (still only the simulated Google of the tests, now also on PostgreSQL); `pg_dump`; two server
+  processes; two imports into one study at the same moment.
+
+**Three small code changes found by the trial.**
+
+1. `studies/db.py`, `make_engine`: every PostgreSQL connection asks for the time zone UTC
+   (`connect_args={"options": "-c timezone=UTC"}`, the constant `UTC_SESSION`). Reason: PostgreSQL gives stored
+   times back in the connection's time zone, and the pages and commands print stored times as UTC without
+   converting. With a local server set to another time zone, `list-invites` printed the day before and the study
+   header printed "01:30 UTC" for 08:30 UTC. After the change a connection reports "UTC" and both tests pass on
+   PostgreSQL. SQLite is not affected. Test: `tests/test_studies.py`
+   `DatabaseAddressTest.test_a_postgres_connection_asks_for_utc` (no server needed: it reads what `make_engine`
+   asks SQLAlchemy for).
+2. `studies/db.py`, `migrate`: one lock (`MIGRATING`, a `threading.Lock`) is held while Alembic upgrades. Reason:
+   Alembic keeps one context for the whole process, so two upgrades at once in one process use each other's
+   connection. Four threads opening an empty PostgreSQL database at the same moment (as four first requests would
+   on the server's four threads) waited for each other without end, until stopped after more than ten minutes; the
+   same on SQLite without the lock crashed the Python process. With the lock, 32 of 32 first uses on PostgreSQL and
+   24 of 24 on SQLite succeeded. Test: `DatabaseAddressTest.test_migrations_take_turns_within_one_process` (it
+   checks that the lock is held during the upgrade; it starts no threads). Not covered: two separate processes
+   opening an empty PostgreSQL database at once (the image runs one worker).
+3. `study_views.py`, `history`: the specimen search uses `icontains` instead of `contains`, so the database
+   lower-cases both sides. Reason: PostgreSQL's `LIKE` tells letter case apart (SQLite's does not, for A to Z), so
+   on PostgreSQL "sp01" did not find SP01. Nothing changes on SQLite. Test: three more assertions in
+   `tests/test_specimen_relabel.py` `test_the_history_search_finds_an_earlier_id` (a lower-case search finds a
+   current ID and an earlier ID); the module passed on SQLite and on PostgreSQL (60 tests each).
+
+The comments of `requirements.txt`, `studies.example.env` and the docstring of `studies/config.py` no longer say
+that PostgreSQL was never run. No scientific calculation, threshold, metadata requirement, validation rule,
+migration, route, permission or page text changed, and no package was added.
+
+**Limits found on PostgreSQL and not changed.**
+
+- The database's own error text can name stored values. PostgreSQL adds a DETAIL line to some errors: "Failing row
+  contains (...)" after a NOT NULL or CHECK violation, "Key (...)=(...) already exists." after a unique violation.
+  `hide_parameters` hides SQLAlchemy's own parameter list, not this line (seen on PostgreSQL 18.7 with a scratch
+  table). So the rule of account group D that a failed statement's message names no value (a study's source address
+  can hold the secret of a share link) is tested and true on SQLite only. On PostgreSQL such an error would need a
+  failed constraint on the table of study sources, which no known path produces.
+- `backup`, `restore` and `verify` stay SQLite only; `pg_dump` is documented and not tried.
+- An `options=` part in a PostgreSQL address is replaced by the application's own (`-c timezone=UTC`). The
+  address Render gives has none; an address of another provider that needs such a part would not connect as
+  given.
+- Text order follows the database's collation on PostgreSQL (display order only).
+- A value longer than its column is refused by PostgreSQL where SQLite stores it (for example a sequence record ID
+  over 200 characters: the batch is recorded as failed).
+- A free host has no persistent folder: after a sleep the retained files answer 410, as in the walk above.
 
 ## Verified locally (SQLite and a local folder)
 
@@ -1244,8 +1376,16 @@ off on the hosted staging site.
 
 ## Not done or not verified
 
-- No production persistence; PostgreSQL, object storage, and a host without a persistent disk are not tested (see
-  above).
+- No production persistence. PostgreSQL was tried on this computer only, not on a host; object storage and a real
+  host without a persistent disk are not tested (see above).
+- Nothing of the Render trial (`render.yaml`) was created or tried on Render when this was written: the Blueprint
+  was never used, and no database, no new web service and no Google registration exist. See "A free trial on
+  Render and PostgreSQL tried locally".
+- On PostgreSQL the database's own error text can name stored values (a DETAIL line such as "Failing row contains
+  (...)" or "Key (...)=(...) already exists."), which `hide_parameters` does not hide. The rule that a failed
+  statement's message names no value (a study's source address can hold the secret of a share link) is therefore
+  tested and true on SQLite only; no known path produces such an error on the table of study sources. Not
+  changed.
 - Two sessions importing into one study at the same time are not tested (SQLite runs one writer at a time;
   PostgreSQL untested).
 - A batch still staged when its study is archived stays staged; `retention-report` lists it.
@@ -1264,14 +1404,15 @@ off on the hosted staging site.
   analysis; pooled files must name the new ID themselves (nothing is translated). The pooled-link rule does not
   read a VCF or a wide or count layout, and it reads the specimen column of an iVar table only under the exact
   name `Specimen_ID` (see "Limits" above).
-- PostgreSQL: the History search finds current IDs with SQL `LIKE`, which is case-sensitive there, while earlier
-  IDs are matched without regard to letter case (untested, like PostgreSQL as a whole).
+- History search: since a later commit on the same branch (December 18, 2026) it uses `icontains`, so letter case
+  does not matter on PostgreSQL either, for current and earlier IDs (tested on a local PostgreSQL server).
 - A register batch with headings and no rows is recorded as "rejected" with "Nothing was imported."
 - A mapped `.xlsx` register in a study batch was not tested.
 - One representative genome per specimen. Account management is command-line only.
-- Sign-in (December 7, 2026): not tried against Google itself; not configured on the hosted site; PostgreSQL not
-  run; the failure record of the wait rule is in the memory of one worker process and a restart forgets it; no
-  deletion of accounts; a copied cookie works for up to 31 days unless the account signs out, is deactivated or
+- Sign-in (December 7, 2026): not tried against Google itself; not configured on the hosted site; PostgreSQL
+  only through the tests on this computer (December 18, 2026); the failure record of the wait rule is in the
+  memory of one worker process and a restart forgets it; no deletion of accounts; a copied cookie works for up to
+  31 days unless the account signs out, is deactivated or
   gets a new password; a pending Google sign-in can be replayed from a cookie copied before the callback (Google's
   single-use code is the remaining guard); the development server prints the callback's `state` and `code`;
   password sign-in off with Google sign-in off leaves no way to sign in; after a restore `SECRET_KEY` must be
@@ -1292,8 +1433,9 @@ off on the hosted staging site.
   the cron line of the design (`.claude/specs/accounts/design_D_updating.md`, a local record that is not in git;
   the cron line uses `flock`, which macOS does not have) are instructions that were not run, and a host's separate
   cron service cannot reach the study disk. Not tried with a real laboratory file or the collaborator's build; no
-  real name lookup beyond the one public read. Not exercised: PostgreSQL, Linux, Docker, gunicorn, several worker
-  processes, the hosted site, a host with 512 MB. Memory: the heaviest build the limits allow needed about 240 MB
+  real name lookup beyond the one public read. Not exercised: PostgreSQL on a host (the tests of study sources ran
+  on a local PostgreSQL server on December 18, 2026), Linux, Docker, gunicorn, several worker processes, the
+  hosted site, a host with 512 MB. Memory: the heaviest build the limits allow needed about 240 MB
   in the reader and raised the server process by about 275 MB, so a small host needs lower limits before an owner
   there ticks a build to read (the Zika build needed 6.9 MB); the limits are constants in the code
   (`FETCH_MAX_BYTES` in `studies/config.py`, `MAX_BRACKETS` and `MAX_SAMPLES` in `studies/nextstrain_build.py`),

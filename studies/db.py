@@ -1,5 +1,6 @@
 """Database engine, sessions, and migrations for persistent studies."""
 
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -9,6 +10,11 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+UTC_SESSION = "-c timezone=UTC"  # a PostgreSQL connection option: this connection's time zone is UTC
+# Alembic keeps one context for the whole process, so two upgrades at once in one process use each other's
+# connection. On an empty PostgreSQL database two first requests then waited for each other without end (seen on
+# PostgreSQL 18 with the server's four threads); with this lock they take turns and the second finds nothing to do.
+MIGRATING = threading.Lock()
 
 
 def engine_address(url):
@@ -65,6 +71,12 @@ def make_engine(url):
             connection.exec_driver_sql("BEGIN IMMEDIATE")
 
         return engine
+    if url.startswith("postgresql"):
+        # PostgreSQL gives every stored time back in the time zone of the connection. The pages and commands print
+        # stored times as UTC without converting them, so each connection asks for UTC, whatever the database
+        # server's own setting is (seen on PostgreSQL 18 with a server in another time zone: dates one day off).
+        # An options= part in the address itself is replaced by this one (the address Render gives has none).
+        return create_engine(url, pool_pre_ping=True, hide_parameters=True, connect_args={"options": UTC_SESSION})
     return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
@@ -79,7 +91,8 @@ def migrate(url):
     """Bring the database to the newest schema (safe to run repeatedly); a new SQLite folder is made first."""
 
     sqlite_folder(url)
-    command.upgrade(alembic_config(url), "head")
+    with MIGRATING:
+        command.upgrade(alembic_config(url), "head")
 
 
 class Database:

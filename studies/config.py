@@ -3,7 +3,8 @@
 STUDY_DATABASE_URL   SQLAlchemy URL. Default: a persistent SQLite file, instance/studies.db (local development).
                      Shared deployment: PostgreSQL, e.g. postgresql+psycopg://user:password@host/dbname
                      (a provider's postgresql:// or postgres:// address is rewritten to that form by
-                     studies/db.py; PostgreSQL is still untested here).
+                     studies/db.py). PostgreSQL was tried once on a local server (2026-12-18, see
+                     docs/PERSISTENT_STUDIES.md); the repository's own tests use SQLite, and no hosted run exists.
 STUDY_ARTIFACT_DIR   Durable directory for retained files (uploads, processed inputs, reports).
                      Default: instance/artifacts. In deployment it must be a persistent volume.
 STUDIES_ENABLED      "false" switches persistent studies off.

@@ -1,0 +1,64 @@
+# render.yaml: the Render Blueprint for a trial of Unified Genomic Surveillance with saved studies and sign-in.
+# It creates one project, "Unified Genomic Surveillance", with one environment, "Staging". The environment holds
+# a web service (the Flask app, built from the Dockerfile) and a PostgreSQL database for saved studies.
+# The owner's steps, in order, are in docs/RENDER_ACCOUNTS_SETUP.md.
+#
+# Render applies a Blueprint entry only to a service or database of the same name. Neither name below is the name
+# of the existing staging site in this workspace, so that site's settings are left alone. It does share the
+# workspace's 750 free instance hours a month with the new web service: when they run out, Render suspends all
+# free web services of the workspace, the staging site included, until the next month.
+#
+# Both plans are FREE. This is a trial that costs nothing, and none of its data lasts:
+# - The web service sleeps after 15 minutes with no visitors. Each sleep, restart or redeploy empties its
+#   local disk, so the files of saved studies are lost while the database still lists those studies.
+# - The free database expires 30 days after it is created and cannot be used from then on. Unless it is
+#   upgraded, Render deletes it with all its data 14 days after that. It has no backups.
+# Keep no real data here, and no data you have nowhere else.
+#
+# The owner adds these values by hand on the web service's Environment page, after the service exists. They
+# never go in this file or in a chat:
+#   SSO_GOOGLE_CLIENT_ID, SSO_GOOGLE_CLIENT_SECRET, SSO_REDIRECT_BASE, SSO_INVITED_EMAILS, GEONAMES_USERNAME
+# They are left out of this file on purpose: a later sync of this file keeps a variable that was added by
+# hand and is not named here.
+#
+# For a paid setup that keeps data, change three things:
+#   1. web service: a paid plan instead of free
+#   2. web service: add a disk, and set STUDY_ARTIFACT_DIR to a folder on its mountPath
+#   3. database: a paid plan instead of free
+
+projects:
+  - name: Unified Genomic Surveillance
+    environments:
+      - name: Staging
+        services:
+          - type: web
+            name: unified-genomic-surveillance
+            runtime: docker # built from the Dockerfile at the repository root
+            plan: free # sleeps after 15 idle minutes; a free service cannot have a disk
+            region: oregon
+            branch: Nextstrain
+            autoDeployTrigger: commit # deploy every commit to the branch
+            healthCheckPath: /health
+            envVars:
+              # The database's private-network address. Render fills it in; it is never written out.
+              - key: STUDY_DATABASE_URL
+                fromDatabase:
+                  name: genomic-surveillance-db
+                  property: connectionString
+              # Signs sign-in sessions. Render makes a random value once and keeps it.
+              - key: SECRET_KEY
+                generateValue: true
+              # Folder for the files of saved studies. On the free plan it is emptied at every sleep,
+              # restart and redeploy. For a paid setup, set this to a folder on the disk's mountPath.
+              - key: STUDY_ARTIFACT_DIR
+                value: /tmp/study-files
+              # The password form is hidden: a password account is made with a command, and the free plan has
+              # no command line. People sign in with Google (invited addresses only).
+              - key: PASSWORD_SIGN_IN
+                value: "off"
+        databases:
+          - name: genomic-surveillance-db
+            plan: free # 1 GB; only one active free database per workspace; expires 30 days after creation
+            region: oregon
+            postgresMajorVersion: "18" # cannot be changed after creation
+            ipAllowList: [] # no connections from the internet; only Render's private network

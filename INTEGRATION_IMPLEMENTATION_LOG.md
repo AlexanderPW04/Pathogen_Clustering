@@ -2232,6 +2232,198 @@ answers "Saved studies are not set up on this server." (they need a database,
 a persistent file folder and a fixed secret key in the host's settings, which
 are the owner's steps). No saved-study code path ran on the hosted site.
 
+### A free Render trial project with a database (December 18, 2026)
+
+A later commit on this branch, made on December 18, 2026 after the documents
+commit `f1d49c1`; not pushed when this was written, so the branch
+`Nextstrain` does not hold `render.yaml`. Nothing was created on Render: the
+Blueprint was never used, no database and no new web service exist, Google
+sign-in is not registered, and nothing of this change was tried on Render.
+The existing staging site is unchanged (it runs `8e7173d`, saved studies
+off). Facts and records: `.claude/specs/accounts/hosting/` (a local record
+that is not in git). The owner's steps: `docs/RENDER_ACCOUNTS_SETUP.md`.
+
+The owner's request (December 18, 2026), in their words: "There is a sso and
+login system implemented now right? for render make a new project instead of
+just sprint 5 project and name it an appropriate name then add a database and
+webservice system". The owner's three decisions: Render's free plans first (a
+trial that costs nothing); the owner creates the project by hand in the
+Render dashboard from a Blueprint file; PostgreSQL may be downloaded and tried
+on the developer's computer first. No paid plan was chosen. No secret passed
+through a chat or a file.
+
+New files:
+- `render.yaml` (repository root): a Render Blueprint with one project,
+  "Unified Genomic Surveillance", and one environment, "Staging". It holds a
+  web service `unified-genomic-surveillance` (Docker from the repository's
+  Dockerfile, `plan: free`, region oregon, branch `Nextstrain`,
+  `autoDeployTrigger: commit`, health check `/health`) and a PostgreSQL
+  database `genomic-surveillance-db` (`plan: free`, region oregon, major
+  version 18, `ipAllowList: []`: no connection from outside Render's private
+  network). It sets `STUDY_DATABASE_URL` (linked by Render from the database;
+  never written out), `SECRET_KEY` (`generateValue: true`: Render makes it
+  once), `STUDY_ARTIFACT_DIR` = `/tmp/study-files` (on the free plan emptied
+  at every sleep, restart and deploy) and `PASSWORD_SIGN_IN` = "off" (a
+  password account is made with a command, and the free plan has no command
+  line). It names in comments only, for the owner to add by hand on the web
+  service's Environment page after the service exists:
+  `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET`, `SSO_REDIRECT_BASE`,
+  `SSO_INVITED_EMAILS`, `GEONAMES_USERNAME`. Render's Blueprint reference
+  (read 2026-12-18) says that Render keeps environment variables that the
+  file leaves out, so the creation step asks for nothing and a later sync
+  does not remove them. The file names no other service, so the existing
+  staging service is not changed by it; both free web services share the
+  workspace's 750 free instance hours a month.
+- `docs/RENDER_ACCOUNTS_SETUP.md`: the owner's step-by-step guide (the
+  Blueprint, Google registration, the values on Render, the first sign-in,
+  what the free plan loses, troubleshooting, moving to a paid plan).
+- `tests/test_render_blueprint.py`: 6 tests that read `render.yaml` as text
+  (no YAML library is installed): both plans are free, one web service and
+  one database, no disk; every variable named is one the application reads;
+  no secret, no e-mail address and no database address in the file; the
+  health check path is a page of the application; the database takes no
+  outside connection; line length and no trailing spaces.
+
+What the free plans mean here (Render's pages, read 2026-12-18): the free web
+service has 0.1 CPU and 512 MB, sleeps after 15 minutes without inbound
+traffic (about a minute to wake), and loses its files at every spin-down,
+restart and deploy; it has no persistent disk, no shell, no one-off job and
+no pre-deploy command. The free database has 1 GB and no backups; it expires
+30 days after creation, and 14 days later Render deletes it with its data
+unless it was upgraded. So on this trial the files of a study (uploads,
+results of detailed analyses, retained reports) are lost at every sleep,
+while the database rows (accounts, studies, memberships, register rows, the
+overview's stored report) stay until the database expires. It is a trial,
+not storage. With no command line on the free host, `manage_studies.py`
+cannot run there and the database takes no outside connection: accounts come
+only from the first Google sign-in of an address in `SSO_INVITED_EMAILS`,
+and a study's owner adds members on the History page once the person has
+signed in once.
+
+PostgreSQL tried on the developer's computer (December 18, 2026):
+- PostgreSQL 18.7 for Windows (the binaries zip from EDB, the distributor
+  named on postgresql.org; SHA-256 checked against EDB's published value),
+  unpacked into a temporary folder, not installed, run on 127.0.0.1 only with
+  a throwaway data folder; psycopg 3.2.3, SQLAlchemy 2.0.36, Alembic 1.14.0.
+- The five migrations (0001 to 0005) ran on an empty PostgreSQL database:
+  `manage_studies.py migrate` printed "The database schema is up to date.";
+  18 tables; version `0005_study_sources`.
+- The repository's own tests still use SQLite, and none needs a PostgreSQL
+  server. For the trial a scratch harness that is not in the repository (kept
+  in `.claude/specs/accounts/hosting/postgres_trial/`) replaced
+  `studies.db.engine_address` so that every `sqlite:///` study database of a
+  test became its own new PostgreSQL database, and ran 22 study, sign-in,
+  source and overview test modules unchanged (886 tests). First run, before
+  any change: all but 18 passed; two of the 18 were real differences (the
+  time zone, below), and 16 open the SQLite file themselves or test the
+  SQLite-only commands (`backup`, `restore`, `verify`, a trigger made with
+  the sqlite3 module, the SQLite folder, the unchanged-address test). Second
+  run, with the time-zone and lock changes: 888 tests, 872 passed; the same
+  16 SQLite-only tests did not pass, and no other. After the search change,
+  `tests.test_specimen_relabel` on PostgreSQL: 60 tests, OK.
+- One walk through the real application configured as on Render (`RENDER`
+  set, a provider-style `postgresql://` address, a files folder, a fixed
+  `SECRET_KEY`), with Flask's test client over https: `/health` 200; saved
+  studies on; the sign-in page 200 with the cookie flags HttpOnly, SameSite
+  and Secure; `create-user`, `invite`, `list-invites`; a wrong password
+  refused; sign-in; a new study; a batch with the synthetic surveillance
+  register staged and committed through the web form; the study page with
+  the surveillance overview; History; settings; three file downloads 200;
+  `inputs` and `retention-report` exit 0; `verify` refused with its
+  PostgreSQL message.
+- The same walk after the files folder was emptied (what a free host does at
+  every sleep): the study page still opened with its overview; History and
+  the batch page opened; each of the three file downloads answered 410 "This
+  retained file is missing or damaged in the artifact store; restore it from
+  a backup."; staging the register again was accepted; nothing crashed.
+
+Three small changes found by that trial:
+1. `studies/db.py`, `make_engine`: every PostgreSQL connection asks for the
+   time zone UTC (`connect_args={"options": "-c timezone=UTC"}`, the constant
+   `UTC_SESSION`). Reason: PostgreSQL gives stored times back in the
+   connection's time zone, and the pages and commands print stored times as
+   UTC without converting. With a local server set to another time zone,
+   `list-invites` printed the day before and the study header printed "01:30
+   UTC" for 08:30 UTC. After the change a connection reports "UTC" and both
+   tests pass on PostgreSQL. SQLite is not affected. Test:
+   `DatabaseAddressTest.test_a_postgres_connection_asks_for_utc` in
+   `tests/test_studies.py` (no server needed: it reads what `make_engine`
+   asks SQLAlchemy for).
+2. `studies/db.py`, `migrate`: one lock (`MIGRATING`, a `threading.Lock`) is
+   held while Alembic upgrades. Reason: Alembic keeps one context for the
+   whole process, so two upgrades at once in one process use each other's
+   connection. Four threads opening an empty PostgreSQL database at the same
+   moment (as four first requests would on the server's four threads) waited
+   for each other without end (one connection idle in its transaction, one
+   waiting on it, for more than ten minutes until stopped); the same on
+   SQLite without the lock crashed the Python process (segmentation fault).
+   With the lock, 32 of 32 first uses on PostgreSQL and 24 of 24 on SQLite
+   succeeded. Test:
+   `DatabaseAddressTest.test_migrations_take_turns_within_one_process` (it
+   checks that the lock is held during the upgrade; it starts no threads).
+   Not covered: two separate processes opening an empty PostgreSQL database
+   at once (the image runs one worker).
+3. `study_views.py`, `history`: the specimen search uses `icontains` instead
+   of `contains`, so the database lower-cases both sides. Reason:
+   PostgreSQL's `LIKE` tells letter case apart, and SQLite's does not for A
+   to Z; on PostgreSQL "sp01" did not find SP01. Nothing changes on SQLite.
+   Test: three more assertions in
+   `test_the_history_search_finds_an_earlier_id` in
+   `tests/test_specimen_relabel.py` (a lower-case search finds a current ID
+   and an earlier ID); the module passed on SQLite (60 tests) and on
+   PostgreSQL (60 tests).
+
+Comments corrected (they said PostgreSQL had never been run):
+`requirements.txt`, the docstring of `studies/config.py`,
+`studies.example.env`. No scientific calculation, threshold, metadata
+requirement, validation rule, migration, route, permission or page text
+changed. No new package.
+
+Known limits on PostgreSQL, found and not changed:
+- The database's own error text can name stored values. PostgreSQL adds a
+  DETAIL line to some errors ("Failing row contains (...)" after a NOT NULL
+  or CHECK violation, "Key (...)=(...) already exists." after a unique
+  violation), and `hide_parameters` hides SQLAlchemy's own parameter list,
+  not this line (seen on PostgreSQL 18.7 with a scratch table). So the rule
+  of account group D, "a failed statement's message names no value" (a
+  study's source address can hold the secret of a share link), is tested and
+  true on SQLite only. On PostgreSQL such an error would need a failed
+  constraint on the table of study sources, which no known path produces.
+- `backup`, `restore` and `verify` are SQLite only (unchanged); `pg_dump` is
+  documented and not tried.
+- Text order follows the database's collation on PostgreSQL (display order
+  only).
+- A value longer than its column is refused by PostgreSQL where SQLite stores
+  it (for example a sequence record ID over 200 characters: the batch is
+  recorded as failed).
+- A free host has no persistent folder: the files of a study then answer 410,
+  as in the walk above.
+
+Not done: nothing was created or tried on Render (the Blueprint was not used;
+no database, no new web service, not Render's PostgreSQL); Google sign-in is
+not registered; no paid plan was chosen. Not tried either: Linux, Docker or
+gunicorn with saved studies; a 512 MB host; real Google sign-in (still only
+the simulated Google of the tests, now also on PostgreSQL); `pg_dump`; two
+server processes; two imports into one study at the same moment.
+
+- Tests: the whole suite, before these documents and the last corrections
+  were written: "Ran 1914 tests", OK (skipped=1). The final run on the local
+  PostgreSQL 18.7 server with the three changes: 894 tests (the 888 and the
+  6 of `tests.test_render_blueprint`), 878 passed, and the same 16
+  SQLite-only tests did not. A last read of the changes before the commit
+  (three readers: the code, the Blueprint against the application, and what
+  may be published) found nothing that had to stop it and led to these
+  corrections: two comments (`study_views.py`, `studies/db.py`: an
+  `options=` part in a PostgreSQL address is replaced by the UTC option),
+  one more assertion in `test_the_history_search_finds_an_earlier_id` (the
+  search statement itself must ask the database to ignore letter case; it
+  fails when the search is changed back to `contains`), and two stale
+  current-state lines in `docs/SURVEILLANCE_CAPABILITIES.md`. After them:
+  `tests.test_specimen_relabel` and `tests.test_studies`, "Ran 84 tests",
+  OK; and the 27 modules that read documents, every frontend module, the
+  modules of account group D and `tests.test_render_blueprint`, "Ran 263
+  tests", OK.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

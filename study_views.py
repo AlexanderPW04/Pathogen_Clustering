@@ -1309,8 +1309,11 @@ def history(study_id):
         for _, specimen_id, old in undone_corrections(session, study_id, 0)[1] if search else []:
             if search.casefold() in old.casefold():
                 earlier.setdefault(specimen_id, old)
+        # icontains: the database ignores letter case (ILIKE on PostgreSQL, lower() on both sides on SQLite), so
+        # "sp01" finds SP01 on PostgreSQL too (its LIKE tells letter case apart; SQLite's does not for A to Z, so
+        # nothing changes there).
         matching = select(Specimen).where(Specimen.study_id == study_id, or_(
-            Specimen.external_id.contains(search), Specimen.id.in_(sorted(earlier))))
+            Specimen.external_id.icontains(search), Specimen.id.in_(sorted(earlier))))
         found = session.scalars(matching.order_by(Specimen.external_id).limit(SEARCH_LIMIT)).all() if search else []
         total = session.scalar(select(func.count()).select_from(matching.subquery())) if search else 0
         current = latest_revision(session, study_id)

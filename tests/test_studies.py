@@ -26,7 +26,7 @@ import manage_studies
 import study_views
 from studies import auth
 from studies.backup import backup, restore
-from studies.db import Database, alembic_config, engine_address, migrate
+from studies.db import MIGRATING, Database, alembic_config, engine_address, make_engine, migrate
 from studies.ingest import commit_batch, import_batch, stage_batch
 from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Report, Specimen,
                             SpecimenVersion, Study, User)
@@ -324,6 +324,28 @@ class DatabaseAddressTest(unittest.TestCase):
             engine.dispose()
         self.assertEqual(alembic_config("postgres://USER:PASSWORD@HOST/DBNAME").get_main_option("sqlalchemy.url"),
                          "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME")
+
+    def test_a_postgres_connection_asks_for_utc(self):
+        """Stored times are printed as UTC, so a PostgreSQL connection must not use the server's own time zone.
+        No connection is made here: the test reads what make_engine asks SQLAlchemy for."""
+
+        for given in ("postgresql://USER:PASSWORD@HOST:5432/DBNAME", "postgres://USER:PASSWORD@HOST:5432/DBNAME"):
+            with patch("studies.db.create_engine") as asked:
+                make_engine(given)
+            self.assertEqual(asked.call_args.args, ("postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME",))
+            self.assertEqual(asked.call_args.kwargs["connect_args"], {"options": "-c timezone=UTC"})
+            self.assertTrue(asked.call_args.kwargs["hide_parameters"])
+
+    def test_migrations_take_turns_within_one_process(self):
+        """Alembic keeps one context for the whole process. Two upgrades at once in one process used each other's
+        connection: four first uses of an empty database waited without end on PostgreSQL 18 and crashed the
+        process on SQLite. migrate therefore holds one lock while it upgrades."""
+
+        held = []
+        with patch("studies.db.command.upgrade", side_effect=lambda *_: held.append(MIGRATING.locked())):
+            migrate("sqlite://")
+        self.assertEqual(held, [True])
+        self.assertFalse(MIGRATING.locked())
 
     def test_sqlite_and_explicit_psycopg_addresses_are_unchanged(self):
         for given in ("sqlite:///instance/studies.db", "sqlite:////var/data/studies.db", "sqlite://",
