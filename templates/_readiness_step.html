@@ -14,6 +14,8 @@
     <ul class="run-list">
       {% for row in shown %}<li>{{ row.Analysis|plain }}{% if row.Status != 'Available' %} <span class="state-tag state-{{ row.Status|lower|replace(' ', '-') }}">{{ state_names[row.Status] }}</span>{% endif %}</li>{% endfor %}
     </ul>
+  {% elif r.register_only and r.ready %}{# rule V-A1: the overview is what runs (the plan row's words) #}
+    <ul class="run-list"><li>Surveillance overview from the sample register</li></ul>
   {% else %}<p class="note">None with these files yet.</p>{% endif %}
   {% if blocked %}
     <ul class="problems blocked-analyses">{% for row in blocked %}<li><strong>{{ row.Analysis|plain }} cannot run.</strong> {{ row.Reason }}{% if not row.Reason.endswith('.') %}.{% endif %}{% if row.Needs and not row.Reason.startswith('Needs') %} Needs: {{ row.Needs }}.{% endif %}</li>{% endfor %}</ul>

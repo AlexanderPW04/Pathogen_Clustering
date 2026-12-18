@@ -449,6 +449,212 @@ Not met or not checked:
   above); widths other than 1440 and 360 px; screen-reader output (only the
   markup was checked).
 
+### Visitor uploads: a register alone gives the overview (December 7, 2026)
+
+A later change on this branch, made on December 7, 2026 after commit `add09ce`
+(the simplified overview block). The hosted staging site runs `add09ce` (updated
+on December 7, 2026) and does not have this change.
+Owner's request of December 6, 2026 (verbatim): "we need a working example
+where people can upload and test things and have a actual dashboard that
+works." Design, critique, rulings and build records:
+`.claude/specs/accounts/` (`design_A_visitor.md`, `critique_A_visitor.md`,
+`RULINGS.md`, `build_A/progress.md`, `build_A/repair_progress.md`,
+`build_A/verify_*.md`, `build_A/verify_final.md`).
+
+The two validation rule changes below are the coordinator's reading of the
+owner's request (the owner did not word the rules); they were reported to the
+owner. Each is named in a code comment where it is applied and in its test
+names.
+
+Rule V-A1, a register alone in the one-off upload
+(`genomics/input_inspection.py` `register_alone_review`, `review_dataset`;
+`app.py` `run_genomic_analyses`, `mode_check`;
+`genomics/result_availability.py` `register_only_run`, `DETAILED_ROLES`).
+- Old: a register uploaded alone was refused ("The surveillance sample register
+  is used together with individual sequences or pooled variant files; add those
+  files, or the register alone cannot be analyzed.", or with saved studies on
+  "A sample register cannot be analyzed on its own here. …"). A register with
+  only a reference FASTA, or with a reference and a file that needs a partner,
+  was ready and ran: the page was headed "Individual Pathogen Sequences" with
+  "0 linked" and no detailed section, and the other file was unused.
+- New: a valid register with nothing else, or with only a reference FASTA, is
+  ready. The review says "1 file recognized as surveillance sample register
+  only.", plans "Surveillance overview from the sample register", and notes
+  that the register alone gives the overview only (and that the reference is
+  checked but not used without sequences or a pooled variant table). The run
+  gives a page titled "Surveillance sample register" with the badge "Overview
+  only", built with `build_overview(linked=False)`: cards, plain sentence,
+  charts, notes, exports, "Data and methods"; no run-count line, no findings
+  column, no "Unavailable analyses" block, no "Counts and their definitions"
+  without a reference; sample matching "Not applicable" in the analysis plan
+  and the report PDF, which leaves out its empty "Executive summary" and "Main
+  findings" headings. Any other file in use that needs a partner (sample
+  metadata, a per-position table, pooled-sample metadata, an annotation,
+  variant profiles, masked sites) keeps the review not ready with a problem
+  naming the file and what it needs; a file set to "Not used" does not count.
+  Only an upload with no sequences and no pooled variant table reaches this
+  page: a failed sequence comparison or pooled analysis with a register still
+  returns the review with "Your files are still on the server" and keeps the
+  files. A saved study's run is never shown as overview only.
+- Reason: the owner's request above; a visitor with only a register gets the
+  dashboard part that the register supports, and nothing uploaded is left
+  unused without being named.
+- Tests (`tests/test_register_mapping.py`): `RegisterRouteTest`
+  `test_v_a1_a_register_alone_is_ready_and_planned_as_overview_only`,
+  `test_v_a1_the_saved_study_pointer_is_under_the_ready_text_only_when_saved_studies_are_on`;
+  `RegisterAloneTest` `test_v_a1_a_register_alone_in_the_auto_detect_box_gives_the_overview`,
+  `test_v_a1_a_register_alone_in_the_register_field_gives_the_overview`,
+  `test_v_a1_a_register_with_a_reference_gives_the_same_page_and_names_the_reference_as_not_used`,
+  `test_v_a1_the_report_pdf_names_the_register`,
+  `test_v_a1_files_that_need_a_partner_keep_the_review_not_ready_and_are_named`
+  (nine mixes), `test_v_a1_an_unrecognized_or_refused_file_beside_a_register_is_named_as_not_used`,
+  `test_v_a1_a_file_set_to_not_used_does_not_count`,
+  `test_v_a1_two_registers_get_the_one_register_problem_and_no_overview_note`,
+  `test_v_a1_a_metadata_upload_without_a_register_stays_not_ready`,
+  `test_v_a1_an_invalid_register_alone_still_blocks_with_its_own_problems`,
+  `test_v_a1_a_register_alone_with_enrichment_ticked_renders_without_a_preview`,
+  `test_v_a1_a_failed_sequence_comparison_with_a_register_returns_to_the_review`,
+  `test_v_a1_a_failed_sequence_comparison_with_a_reference_and_a_register_is_unchanged`,
+  `test_v_a1_a_saved_study_run_is_never_shown_as_overview_only`;
+  `DetailedRunsUnchangedTest` (two tests: the integrated and surveillance
+  examples keep heading, data line and scope; the summary and counts of a
+  register do not depend on a pooled table). Also
+  `tests/test_mode_upload.py` `test_v_a1_register_field_alone_reaches_review`
+  and `tests/test_study_integration.py` `RegisterOnlyTest.test_v_a1_the_upload_page_and_the_register_alone_message_lead_to_saved_studies`.
+- Decided by the coordinator (December 7, 2026; kept as built): a register
+  beside a file the app does not recognize (suggested "Not used") or cannot
+  read ("Not accepted") is ready and gives the overview-only page. No run ever
+  analyzes such a file, and each one is named with its reason in the files
+  table, as beside sequences. Pinned by
+  `test_v_a1_an_unrecognized_or_refused_file_beside_a_register_is_named_as_not_used`.
+
+Rule V-A2, a table that looks like a register is never left out silently
+(`genomics/surveillance_register.py` `REGISTER_ONLY_FIELDS`, `register_like`;
+`genomics/input_inspection.py` `inspect_table`, `suggest_roles`,
+`review_dataset`).
+- Old: a table with register-like headers but no recognizable Specimen_ID or
+  Sample_Kind column was unrecognized; the app suggested "Not used" and Run was
+  enabled, so the file could be left out without a word.
+- New: when such a table has at least three register fields by name or
+  documented alias, at least one of them register-specific, and a required
+  field missing, the review names it ("<file> looks like a surveillance sample
+  register (it has …) but has no X column under this name or a documented
+  alias. Choose 'Surveillance sample register' …, or choose 'Not used' … If it
+  is sample metadata, choose its role instead."), its role select shows
+  "Choose…", and Run waits for a choice. The candidates (how files are
+  recognized) did not change; the saved-study batch form is unchanged.
+- Reason: a visitor whose register has other headers should be told, not get a
+  run without it.
+- Tests (`tests/test_register_mapping.py` `RegisterHintTest`):
+  `test_v_a2_renamed_headers_in_the_auto_box_are_named`,
+  `test_v_a2_a_renamed_register_alone_gets_its_hint_without_the_generic_lines`,
+  `test_v_a2_a_missing_sample_kind_is_named`,
+  `test_v_a2_all_three_mistakes_are_named_then_reported`,
+  `test_v_a2_choosing_not_used_runs_without_the_file`,
+  `test_v_a2_a_three_field_metadata_like_table_without_a_register_only_field_gets_no_hint`,
+  `test_v_a2_recognition_is_unchanged_for_every_example_and_fixture_table`
+  (candidates and suggested role of 26 example and fixture tables equal those
+  read on the tree before this change).
+
+Clearer register messages (wording only; the same registers are refused or
+accepted, with the same rows, warnings and opening words): row messages name
+the row, the specimen and the value as written, for example "… must be
+YYYY-MM-DD (no date is guessed): row 3, SYN-SP002, '2026-13-09'. Write dates as
+YYYY-MM-DD, for example 2026-03-09."; values and IDs are cut to 40 characters
+and at most 6 rows are listed, then "and N more"; a missing Specimen_ID or
+Sample_Kind column adds what to add. Tests: `RegisterMessageTest` (eight tests,
+including `test_the_same_rows_are_refused_as_before` and
+`test_the_review_page_shows_the_message_and_escapes_the_value`) and
+`tests/test_studies.py` `CumulativeImportTest.test_the_batch_preview_names_the_row_the_specimen_and_the_value`.
+
+Upload page (locally the default view got shorter; where the app runs on
+Render it is 3 words longer than before; counts below):
+- Wording removed to make room for the new lines: the Auto-detect hint "Upload
+  any mix of files; each one is recognized from its contents." (the lead above
+  the selector says it) and "Nothing is analyzed yet." beside "Review files".
+  The help "Select all files at once." under the file box was removed as well
+  and then put back by the coordinator, because a second choice in a browser's
+  file box replaces the first (test `tests/test_usability_pass.py`
+  `test_the_file_box_says_to_select_all_files_at_once`).
+- The register field is shown in Auto-detect with the badge "Optional"; the
+  Auto-detect file box lost `required` in the HTML (no JavaScript change) and
+  its badge reads "Required without a register". An upload with no file gets
+  the heading "The files were not reviewed." and "Choose one or more files to
+  upload. …". Tests: `tests/test_mode_upload.py`
+  `test_register_field_is_visible_in_auto_detect`,
+  `test_the_auto_box_is_not_required_and_its_badge_says_so_truthfully`,
+  `test_an_upload_with_no_file_gets_a_plain_message`.
+- Example button: "No data yet?" now has one button, "See an example dashboard
+  (simulated data)" (form field `show_example_dashboard`), which runs the
+  bundled synthetic surveillance example and shows the results at once,
+  labeled simulated; the other four examples are in a closed "Other examples
+  (4)". `run_surveillance_example` keeps its two steps for scripts and has no
+  button. The run code was first moved unchanged into `run_staged` and tested,
+  including the busy-server case. Tests: `tests/test_surveillance_overview.py`
+  `ExampleDashboardTest` (`test_example_dashboard_button_goes_straight_to_results`,
+  `test_the_dashboard_equals_the_two_step_example`,
+  `test_example_dashboard_waits_when_the_slot_is_taken`,
+  `test_upload_page_shows_one_primary_example`) and `tests/test_mode_upload.py`
+  `test_run_waits_when_the_slot_is_taken_and_keeps_the_files`.
+- Limits line above "Review files": "Up to 20 files, 10 MB in total. One
+  analysis at a time; uploads kept up to 30 minutes, results up to 10 minutes,
+  sometimes less." (the results wording is the results page's). Only where the
+  app knows it runs on Render (`studies/config.py` `running_on_render()`, the
+  `RENDER` variable the study settings already read; no new setting) it adds
+  "This free server sleeps when idle, so the first page can take about a
+  minute." That sentence repeats Render's documentation; the wake-up time was
+  not measured. Tests: `tests/test_usability_pass.py` `LimitsLineTest` (four
+  tests) and `UploadPageSafetyTest` (no new script, inline event or external
+  address, the same security policy; the page not longer than before locally,
+  and at most 3 words longer with `RENDER` set).
+
+What did not change: every number, denominator, threshold and calculation; how
+files are recognized (the candidates); saved studies; the exports of runs with
+sequences or a pooled variant table (the sample exports made again with
+`validation/make_surveillance_sample_exports.py` equal
+`docs/surveillance_evidence/sample_exports/` apart from the run time: CSV, the
+text of both PDFs, and the PNG pixels outside the two time lines; the images
+inside the PDFs were not compared pixel by pixel);
+`templates/_surveillance_overview.html` and `templates/_styles.html`
+(byte-identical).
+
+Verified (`.claude/specs/accounts/build_A/verify_final.md`; RAN unless stated):
+tested locally on one computer with the Flask test client and simulated files
+(the synthetic register and test fixtures), real MAFFT, through
+`.claude/specs/run_tests.sh`: `tests.test_register_mapping`, `test_mode_upload`,
+`test_usability_pass`, `test_surveillance_overview`, `test_results_layout`,
+`test_overview_scope`, `test_label_spelling`, `test_generality`,
+`test_results_dashboard`, `test_homepage_sprint4_ui`: "Ran 391 tests in
+746.969s", OK; `tests.test_study_integration`, `test_studies`,
+`test_study_corrections`, `test_study_retention`, `test_specimen_relabel`: "Ran
+229 tests in 907.839s", OK; `tests.test_professional_ui`: "Ran 14 tests", OK.
+Two deliberately broken copies of the code (a partner-needing file treated as
+exempt; a saved-study run treated as a one-off run) were each caught by a
+test. Visible words
+of the upload page's default view, counted with the test's own counter (closed
+disclosures count their title only) after "Select all files at once." was put
+back: before, 195 with saved studies off and 218 with them on (the same with
+`RENDER` set); after, 183 and 206 locally, 198 and 221 with `RENDER` set, where
+the 15-word sleep sentence is shown. Headless Chrome on one Windows
+computer against the application running locally with saved studies on
+(RENDERED): the upload page at 1440 and 360 px, the review of a register alone
+at 1440 px, and the overview-only results page at 1440 and 360 px, with no
+sideways scrolling; captures `docs/surveillance_evidence/screenshots/visitor_*.jpg`.
+`git diff --check` clean; changed files keep their line endings.
+
+Whole suite on this tree, after the help line was put back (RAN by the
+coordinator on December 7, 2026, with an empty private temporary folder and the
+real MAFFT): "Ran 1481 tests in 3018.359s", "OK (skipped=1)". The two
+upload-page captures were taken again after the help line was put back.
+
+Not checked: the hosted site (the sleep
+sentence and the example button's run time there were not measured; the
+design records that the two-step surveillance example took 25 s there on
+December 6, 2026); widths
+other than 1440 and 360 px; separate broken copies for three of the repaired
+test findings (their tests run in the batches above); the pixels of the images
+inside the PDFs.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

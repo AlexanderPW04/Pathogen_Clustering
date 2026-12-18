@@ -510,6 +510,86 @@ class WebsiteTest(unittest.TestCase):
             self.assertEqual(len(re.findall(rf'/{name}" title="{name}"', self.text)), 1, name)  # still one download
 
 
+class ExampleDashboardTest(unittest.TestCase):
+    """Design A step 6: one button shows the simulated example's dashboard at once (no review step)."""
+
+    @classmethod
+    def setUpClass(cls):
+        # The fake aligner and no GeoNames account, as in WebsiteTest.
+        cls.patches = [patch.dict(os.environ, {"GEONAMES_USERNAME": ""}),
+                       patch("align_sequences.shutil.which", return_value="mafft"),
+                       patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(EXAMPLE_REFERENCE))]
+        for item in cls.patches:
+            item.start()
+        cls.client = app.test_client()
+        cls.response = cls.client.post("/", data={"show_example_dashboard": "1"})
+        cls.page = cls.response.get_data(as_text=True)
+        cls.text = re.sub(r'src="data:[^"]*"', "", cls.page)
+
+    @classmethod
+    def tearDownClass(cls):
+        for item in cls.patches:
+            item.stop()
+        STAGED.clear()
+
+    def test_example_dashboard_button_goes_straight_to_results(self):
+        self.assertEqual(self.response.status_code, 200)
+        self.assertIn('<section id="overview" class="result-section', self.page)  # the results, not the review
+        self.assertNotIn("Run analysis</button>", self.page)
+        start = self.text.index('class="sv"')
+        block = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.text[start:self.text.index('sv-footer"', start) + 1500]))
+        for text in ["Specimens received 8", "Specimens sequenced 6", "Usable representative genomes 4",
+                     "Genome recovery 66.7%", "Simulated records"]:
+            self.assertIn(text, block)
+        for chart in ["Sequencing outcomes by week received", "Genotype composition by week of collection"]:
+            self.assertRegex(self.page, r'<img[^>]*alt="' + chart)  # both overview images
+        self.assertIn("SYNTHETIC example data", self.text)
+        download_id = re.search(r"/results/([A-Za-z0-9_-]+)/surveillance_overview\.csv", self.page).group(1)
+        response = self.client.get(f"/results/{download_id}/surveillance_overview.csv")
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(response.headers["Content-Disposition"], r'filename="?SIMULATED_surveillance_overview\.csv')
+        self.assertEqual(STAGED, {})  # the staged example files were removed after the run
+
+    def test_the_dashboard_equals_the_two_step_example(self):
+        _, two_step = run_example(self.client, "run_surveillance_example")
+        summary = re.compile(r'id="sv-summary-text">([^<]+)<')
+        self.assertEqual(summary.search(self.page).group(1), summary.search(two_step).group(1))
+        sections = re.compile(r'<section id="([a-z-]+)" class="result-section')
+        self.assertEqual(sections.findall(self.page), sections.findall(two_step))
+
+    def test_example_dashboard_waits_when_the_slot_is_taken(self):
+        client = app.test_client()
+        self.assertTrue(app_module.ANALYSIS_SLOT.acquire(blocking=False))
+        try:
+            page = client.post("/", data={"show_example_dashboard": "1"}).get_data(as_text=True)
+        finally:
+            app_module.ANALYSIS_SLOT.release()
+        self.assertIn("Another analysis is running on this server. Your files are still here: wait a minute, then "
+                      "try again.", page)
+        token = re.search(r'name="token" value="([^"]+)"', page).group(1)
+        self.assertIsNotNone(app_module.staged_item(token))  # the files are kept for another try
+        self.assertIn("Run analysis</button>", page)
+        self.assertNotIn("disabled>Run analysis", page)
+        result = client.post("/run", data={"token": token, "intended_mode": "auto"}).get_data(as_text=True)
+        self.assertIn("SYNTHETIC example data", result)
+
+    def test_upload_page_shows_one_primary_example(self):
+        page = app.test_client().get("/").get_data(as_text=True)
+        self.assertEqual(page.count('name="show_example_dashboard"'), 1)
+        self.assertIn(">See an example dashboard (simulated data)</button>", page)
+        self.assertNotIn("run_surveillance_example", page)  # the two-step path stays for scripts, without a button
+        others = re.search(r'<details class="more" id="other-examples"><summary>Other examples \(4\)</summary>(.*?)'
+                           r"</details>\s*</form>", page, re.S)
+        self.assertIsNotNone(others)
+        for name in ["run_integrated_example", "run_example", "run_longitudinal_example", "run_literature_example",
+                     "enrich_example"]:
+            self.assertEqual(page.count(f'name="{name}"'), 1, name)
+            self.assertIn(f'name="{name}"', others.group(1), name)
+        self.assertIn("Advanced settings and thresholds", others.group(1))
+        self.assertLess(page.index('id="upload"'), page.index('id="examples"'))
+        self.assertIn('<a href="#examples">See an example dashboard</a>', page)
+
+
 class OverviewFailureTest(unittest.TestCase):
     """The overview is an optional last step: if it fails, the rest of the analysis is kept and shown."""
 
@@ -608,10 +688,12 @@ class WithoutRegisterTest(unittest.TestCase):
 
     def test_upload_page_offers_the_optional_register(self):
         page = app.test_client().get("/").get_data(as_text=True)
-        self.assertIn("Surveillance sample register (optional)", page)
+        self.assertIn('<label for="file_register">Surveillance sample register</label>', page)  # badge: Optional
         self.assertIn('name="file_register"', page)
         self.assertIn("surveillance_register_template.csv", page)
-        self.assertIn("run_surveillance_example", page)
+        # Design A step 6: the example button is "See an example dashboard"; run_surveillance_example stays as the
+        # scripted two-step path without a button (ExampleDashboardTest).
+        self.assertIn('name="show_example_dashboard"', page)
         self.assertEqual(app.test_client().get("/examples/surveillance_register_template.csv").status_code, 200)
 
     def test_an_invalid_register_is_reported_in_review_and_blocks_the_run(self):

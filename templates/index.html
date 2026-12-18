@@ -36,7 +36,7 @@
         {% endfor %}
       </ol>
       {% if studies_enabled %}<p class="study-link no-print"><a href="{{ url_for('studies.index') }}">{{ 'My saved studies' if current_user.is_authenticated else 'Saved studies (sign in)' }}</a></p>{% endif %}
-      {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} No data yet? <a href="#examples">Try an example</a>.{% endif %}</p>{% endif %}
+      {% if step != 3 %}<p class="lead-note">Results are screening signals; they do not confirm transmission, an outbreak, or the lineage of a mixed sample.{% if step == 1 %} <a href="#examples">See an example dashboard</a>.{% endif %}</p>{% endif %}
       {% endif %}
     </div>
   </header>
@@ -121,7 +121,7 @@
     {# The box keeps the line breaks of a message (white-space: pre-wrap), so its own tags are written without
        white space between them: otherwise the template's indentation prints as blank lines. #}
     {% if error %}
-      <section class="error" role="alert"><strong>{% if dashboard %}The sequence comparison could not be completed; the other analyses are shown below.{% else %}Analysis could not be completed.{% endif %}</strong><div>{{ error }}</div></section>
+      <section class="error" role="alert"><strong>{% if dashboard %}The sequence comparison could not be completed; the other analyses are shown below.{% elif error_heading %}{{ error_heading }}{% else %}Analysis could not be completed.{% endif %}</strong><div>{{ error }}</div></section>
     {% endif %}
 
 
@@ -130,7 +130,8 @@
     {% macro review_actions(r, place) %}
         <div class="button-row action-bar {{ place }}">
           <button type="submit" class="secondary">Update review</button>
-          {% if enrich %}
+          {# A register alone (rule V-A1) has no sample metadata for a publication search: Run analysis only. #}
+          {% if enrich and not r.register_only %}
             <button type="submit" class="secondary" formaction="{{ url_for('run_reviewed') }}" {% if not r.ready %}disabled{% endif %}>Skip enrichment and run analysis</button>
             <button type="submit" class="big" formaction="{{ url_for('enrich_start') }}" {% if not r.ready %}disabled{% endif %}>Find and Check Publications</button>
           {% else %}
@@ -149,11 +150,11 @@
             {% if r.problems %}
               <h3>Some information needs your attention</h3>
               <ul class="problems">{% for item in r.problems %}<li>{{ item }}</li>{% endfor %}</ul>
-              {% if r.register_only and studies_enabled %}<p class="help" id="register-only">A saved study keeps specimen records between imports and shows the overview without scientific files. <a href="{{ url_for('studies.index') }}">Open saved studies</a>.</p>{% endif %}
               <p class="help">Fix them below and press <em>Update review</em>, or go <em>Back to upload</em> to change files.</p>
             {% elif r.ready %}
               <h3>Ready to analyze</h3>
               <p>{{ r.files|length }} file{{ 's' if r.files|length != 1 }} recognized{% if mode_check %} as <strong>{{ (mode_check.detected|plain)[:1]|lower }}{{ (mode_check.detected|plain)[1:] }}</strong>{% endif %}.{% if r.warnings %} {{ r.warnings|length }} note{{ 's' if r.warnings|length != 1 }} about optional information {{ 'is' if r.warnings|length == 1 else 'are' }} <a href="#review-notes">listed below</a>.{% endif %}{% if r.id_warnings %} <a href="#review-id-warnings">{{ r.id_warnings|length }} ID warning(s)</a> are listed below; they do not stop the analysis.{% endif %}</p>
+              {% if r.register_only and studies_enabled %}<p class="help" id="register-only">To keep these specimen records between visits, use a saved study: <a href="{{ url_for('studies.index') }}">Open saved studies</a>.</p>{% endif %}
             {% endif %}
             {% if mode_check and mode_check.missing %}<p class="warnings">Not found for {{ (mode_check.intended|plain)[:1]|lower }}{{ (mode_check.intended|plain)[1:] }}: {{ mode_check.missing|join(', ') }}. The analysis uses the files that were found.</p>{% endif %}
           </div>
@@ -208,6 +209,8 @@
                   </details>
                   {% endif %}
                   {% set file_problems = entry.info_problems if entry.info_problems is defined else info.problems %}
+                  {# Rule V-A2: the row says what the file looks like instead of "The columns do not match ...". #}
+                  {% if info.register_hint and not entry.role %}{% set file_problems = [info.role_evidence] %}{% endif %}
                   {% if file_problems %}<ul class="problems">{% for item in file_problems %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</td>
                 <td>{{ info|contents_summary(entry.role) }}</td>
               </tr>
@@ -643,6 +646,9 @@
       {% set sv = dashboard.surveillance %}
       {% set cards = sv and sv.metrics %}
       {% set analysis_revision = study.freshness.analysis_revision if study else none %}
+      {# Rule V-A1: a register without sequences or a pooled variant table. Nothing was analyzed, so the run-count
+         line and the findings column are left out; the overview's own note names the files that add them. #}
+      {% set register_only = av.mode == 'register' %}
       <section id="overview" class="result-section overview" aria-labelledby="{{ 'overview-title' if not study else ('sv-title' if sv and sv.register else 'analysis-title') }}">
         {% if not study %}
           <div class="overview-head">
@@ -664,7 +670,8 @@
           {# A saved results page made before 2026-12-04: its files count each spelling of a label on its own. #}
           {% if study.run_predates_spelling %}<p class="help" id="analysis-predates-spelling">The files of this analysis (overview CSV, figures, report PDF, workbook) were made before label spellings that differ only in letter case or spaces were counted together; they keep the counting of their time. The overview above uses the current rule.</p>{% endif %}
         {% endif %}
-        {% if cards %}
+        {% if register_only %}{# no records were analyzed: no run counts #}
+        {% elif cards %}
           {# With the register cards above, the run's own counts are one line; the cards with their details are
              under Data and methods. Without register cards the run's counts are the primary numbers (below). #}
           <p class="run-counts" id="run-counts"><strong class="sv-subhead">{{ 'Records analyzed' if study else 'Records analyzed in this run' }}:</strong>
@@ -686,6 +693,7 @@
         {% if enrichment_report %}{% set _ = findings.append({'text': 'Sample information from publications: ' ~ enrichment_report.summary['Approved'] ~ ' of ' ~ enrichment_report.summary['Proposed metadata improvements'] ~ ' proposed improvement(s) approved; ' ~ enrichment_report.summary['Values changed'] ~ ' value(s) used', 'link': ['#enrichment-report', 'report']}) %}{% endif %}
         {# Findings and the limitations that change how to read them, side by side when the width allows. #}
         <div class="findings-row">
+        {% if not register_only %}
         <div class="findings-main">
         <h3 id="main-findings">Main findings</h3>
         {% if study %}<p class="help findings-source">From the detailed analysis of revision {{ analysis_revision }}; not affected by overview filters.</p>
@@ -701,12 +709,13 @@
         {% endif %}
         {% if dashboard.cross_source.story %}<p class="no-print"><a href="#shared-variant-example">Follow one shared variant step by step →</a></p>{% endif %}
         </div>
+        {% endif %}
         <div class="limits">
           <h3>Important limitations</h3>
           <ul class="notes">{% for text in av.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
         </div>
         </div>
-        {% if av.unavailable %}
+        {% if av.unavailable %}{# empty for a register alone (result_availability.unavailable_analyses) #}
           <details class="more" id="unavailable-analyses">
             <summary>Unavailable analyses ({{ av.unavailable|length }})</summary>
             <ul class="unavailable-list">{% for row in av.unavailable %}<li><strong>{{ row.Analysis|plain }}</strong> <span class="badge {{ row.Status|lower|replace(' ', '-') }}">{{ row.Status }}</span> {{ row.Reason }}{% if row.Enable %} <span class="help inline-help">To enable: {{ row.Enable }}</span>{% endif %}</li>{% endfor %}</ul>
@@ -779,9 +788,14 @@
           </details>
         {% endif %}
         {% if sv %}{{ provenance_block(sv) }}{{ register_checks(sv) }}{% endif %}
+        {# Rule V-A1: a register alone analyzed no records, so it has no run counts; the disclosure is left out when
+           it would open to nothing (repair browser S3). #}
+        {% set register_only = av.mode == 'register' %}
+        {% set run_counts = sv and sv.metrics and not register_only %}
+        {% if run_counts or av.key_metrics or av.denominators %}
         <details class="more" id="count-definitions">
           <summary>Counts and their definitions</summary>
-          {% if sv and sv.metrics %}
+          {% if run_counts %}
             <h4>{{ 'Records analyzed in the detailed analysis of revision ' ~ study.freshness.analysis_revision if study else 'Records analyzed in this run' }}</h4>
             <div class="metric-row">{{ run_metric_cards(av) }}</div>
           {% endif %}
@@ -792,6 +806,7 @@
               <tbody>{% for row in av.denominators %}<tr><td>{{ row.label }}</td><td>{{ '{:,}'.format(row.value) }}</td><td>{{ row.definition }}</td></tr>{% endfor %}</tbody></table></div>
           {% endif %}
         </details>
+        {% endif %}
         {% if s.integration %}
           <details class="more" id="source-linkage">
             <summary>How the sources were connected</summary>

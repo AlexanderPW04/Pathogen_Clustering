@@ -98,9 +98,10 @@ def one_at_a_time(function):
     return guarded
 from genomics.metadata_readiness import metadata_readiness
 from genomics.surveillance_register import (COLUMNS as REGISTER_COLUMNS, OUTCOME_COLUMNS, has_register_keys,
-                                            looks_like_register, map_register, mapping_problems, not_linked_text,
-                                            parse_register)
+                                            looks_like_register, map_register, not_linked_text,
+                                            parse_register, register_like)
 from genomics.label_spelling import near_misses
+from genomics.result_availability import DETAILED_ROLES
 from genomics.surveillance_overview import lookalike_labels, merged_labels, spelling_text
 from geocode_locations import is_state_only_location
 from genomics.file_formats import (
@@ -485,6 +486,21 @@ def inspect_table(path, info, sheet=None, header_row=None, sample_from_filename=
         info["problems"].append(reason or "The columns do not match any supported table. Required columns "
                                           "depend on the file: see the file guides on the upload page.")
         info["unrecognized"] = info["problems"][-1]  # not shown when the user says the file is the register
+        like = register_like(table.columns)
+        if like:  # rule V-A2: named in the review instead of being left out silently (recognition is unchanged)
+            info["register_hint"] = register_hint_text(info["name"], like)
+
+
+def register_hint_text(name, like):
+    """The review problem of rule V-A2 for a table that looks like a register but lacks a key column."""
+
+    headers = ", ".join(f"'{header}'" for header in like["headers"])
+    missing = " and ".join(like["missing"])
+    names = "these names" if len(like["missing"]) > 1 else "this name"
+    return (f"{name} looks like a surveillance sample register (it has {headers}) but has no {missing} column under "
+            f"{names} or a documented alias. Choose 'Surveillance sample register' for this file in the table below "
+            "to pick its columns, or choose 'Not used' to leave it out. If it is sample metadata, choose its role "
+            "instead.")
 
 
 def recognize_register(info, table):
@@ -596,6 +612,11 @@ def suggest_roles(inspections):
     for info in inspections:
         candidates = info["candidates"]
         info["role_status"] = "needs choice"
+        if info.get("register_hint") and not candidates and not info["refused"]:
+            # Rule V-A2 (2026-12-07): no role is suggested, so the review asks for one instead of "Not used".
+            info["suggested_role"] = None
+            info["role_evidence"] = "Looks like a surveillance sample register; choose its role."
+            continue
         if info["refused"] or not candidates:
             info["suggested_role"] = "ignore"
             info["role_status"] = "refused" if info["refused"] else "needs choice"
@@ -760,7 +781,11 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
         if info["refused"]:
             continue
         if role is None:
-            entry["problems"].append("Say what this file contains (in the Files recognized table), or choose 'Not used'.")
+            if info.get("register_hint"):  # rule V-A2: say what is missing (the hint starts with the file name)
+                review["problems"].append(info["register_hint"])
+            else:
+                entry["problems"].append("Say what this file contains (in the Files recognized table), or choose "
+                                         "'Not used'.")
             continue
         if role == "ignore":
             continue
@@ -840,14 +865,23 @@ def review_dataset(staged, inspections, roles, choices=None, options=None):
     review["analyses"] = analysis_plan(review, options)
     review["analysis_readiness"] = analysis_readiness(review, options)
     review["readiness"] = metadata_readiness(review, options)
-    review["ready"] = not review["problems"] and any(
+    # Rule V-A1: a register alone (register_alone_review) is also ready when nothing above is a problem.
+    review["ready"] = not review["problems"] and (any(
         role in review["by_role"] for role in ("fasta", "snv", "reference"))
+        or (review.get("register_only", False) and review["register"]["table"] is not None))
     if review["ready"]:
         pooled_validation_review(review, staged, options)
         review["ready"] = not review["problems"]
-    if not review["by_role"]:
+    # A file named by rule V-A2 already has its own problem (what it looks like and what to choose).
+    if not review["by_role"] and not any(entry["role"] is None and entry["info"].get("register_hint")
+                                         for entry in review["files"]):
         review["problems"].append("No file has been identified yet.")
     return review
+
+
+# What to do when a required register column is not in the file at all (design A step 5, shown in the review).
+ADD_COLUMN = {"Specimen_ID": " If the file has no such column, add one with one ID per specimen.",
+              "Sample_Kind": " If the file has no such column, add one (values: individual or pooled)."}
 
 
 def register_review(review, staged, choices=None):
@@ -876,7 +910,8 @@ def register_review(review, staged, choices=None):
     review["register"] = parsed
     review["mappings"][entry["index"]] = matches
     # While a column choice is missing only that is asked for; the rows are checked once the columns are known.
-    waiting = mapping_problems(matches)
+    waiting = [match["problem"] + (ADD_COLUMN.get(match["field"], "") if match["status"] == "missing" else "")
+               for match in matches if match.get("problem")]  # mapping_problems(matches), with what to add
     entry["mapping_needed"] = bool(waiting)
     for problem in waiting or parsed["problems"]:
         review["problems"].append(f"{name} (surveillance sample register): {problem}")
@@ -891,17 +926,47 @@ def register_review(review, staged, choices=None):
         review["label_spellings"] = spelling_text(merged, "register", lookalike_labels(parsed["table"], merged))
     for warning in parsed["id_warnings"]:
         review["id_warnings"].append(f"{name} (surveillance sample register): {warning}")
-    if not any(role in review["by_role"] for role in ("fasta", "snv", "reference")):
-        review["register_only"] = True
-        # Saved studies are named only on a server where they are switched on (options["studies_enabled"], app.py).
-        if review["options"].get("studies_enabled"):
-            review["problems"].append("A sample register cannot be analyzed on its own here. Add individual "
-                                      "sequences or pooled variant files for a one-off analysis, or keep the "
-                                      "specimen records in a saved study.")
-        else:
-            review["problems"].append("The surveillance sample register is used together with individual sequences "
-                                      "or pooled variant files; add those files, or the register alone cannot be "
-                                      "analyzed.")
+    if not DETAILED_ROLES & review["by_role"].keys():
+        register_alone_review(review, name, parsed)
+
+
+# What a file needs before any analysis reads it (rule V-A1). A file whose role is not listed needs sequences or a
+# pooled variant table.
+PARTNER_NEEDED = {"metadata": "individual sequences (FASTA)", "pooled_metadata": "a pooled variant table",
+                  "positions": "a pooled variant table"}
+
+
+def register_alone_review(review, name, parsed):
+    """Rule V-A1 ("register alone", 2026-12-07): a valid register with no sequences and no pooled variant table.
+
+    Before: always a review problem ("A sample register cannot be analyzed on its own here ...").
+    Now: ready, and the run gives the Surveillance overview only, when every other file in use is at most a
+    reference genome (named as not used). Any other file in use needs a partner file that was not uploaded: it
+    stays a problem that names the file, so nothing is silently unused. Files set to 'Not used' do not count.
+    An invalid register keeps its own problems (added in register_review).
+    """
+
+    review["register_only"] = True
+    waiting = [entry for role, entries in review["by_role"].items() if role not in {"register", "reference"}
+               for entry in entries]
+    for entry in waiting:
+        partner = PARTNER_NEEDED.get(entry["role"], "individual sequences or a pooled variant table")
+        review["problems"].append(
+            f"{entry['info']['name']} ({ROLE_LABELS[entry['role']]}) is not used without {partner}. Upload "
+            f"{partner} with it, or choose 'Not used' for this file; the register alone gives the Surveillance "
+            "overview only.")
+    review["register_partner_missing"] = bool(waiting)
+    # No note beside the problem "2 files were assigned to ...; only one is allowed" (repair rules S-4).
+    if waiting or parsed["table"] is None or len(review["by_role"]["register"]) > 1:
+        return
+    note = (f"{name} (surveillance sample register): This register alone gives the Surveillance overview only "
+            "(specimen cards and charts). Add individual sequences with their metadata, or a pooled variant table, "
+            "for the detailed analyses.")
+    for entry in review["by_role"].get("reference", []):
+        # "checked": the review and the run verify the reference (Data and methods lists that step as run).
+        note += (f" The reference genome {entry['info']['name']} is checked but not used by any analysis without "
+                 "individual sequences or a pooled variant table.")
+    review["warnings"].append(note)
 
 
 def case_only_links(table, review):
@@ -1486,14 +1551,18 @@ def analysis_plan(review, options):
     if "register" in roles:
         parsed = review.get("register") or {}
         valid = parsed.get("table") is not None
-        analyzable = has_fasta or has_snv or has_reference  # a register alone is not a one-off analysis
-        plan.append(row("Surveillance overview from the sample register", valid and analyzable,
-                        "A valid surveillance sample register with sequences or pooled variant files",
-                        f"{len(parsed['table']):,} registered specimen(s)" if valid and analyzable else
-                        "Needs individual sequences or pooled variant files"
-                        + (" (a register alone is kept in a saved study)"
-                           if (review.get("options") or {}).get("studies_enabled") else "")
-                        if valid else "Fix the register problems listed above"))
+        detailed = has_fasta or has_snv
+        # Rule V-A1: a valid register alone runs (the overview only) unless another file waits for its partner.
+        runs = valid and (detailed or not review.get("register_partner_missing"))
+        if not valid:
+            reason = "Fix the register problems listed above"
+        elif not runs:
+            reason = "Fix the problems listed above: some files need a partner file"
+        else:
+            reason = f"{len(parsed['table']):,} registered specimen(s)" + (
+                "" if detailed else "; the detailed analyses need sequences or a pooled variant table")
+        plan.append(row("Surveillance overview from the sample register", runs,
+                        "A valid surveillance sample register", reason))
     return plan
 
 

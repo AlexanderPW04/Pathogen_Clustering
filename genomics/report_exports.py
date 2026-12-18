@@ -576,17 +576,22 @@ def build_pdf_report(tables, figures, summary):
             page.write(f"Created {created_text()}.", size=8)
         page.write(DISCLAIMER, size=8.5, gap=0.012)
         overview_section(page, summary.get("surveillance"))
+        # A register alone (rule V-A1) analyzed no records: no empty headings, as on the results page.
+        register_only = availability.get("mode") == "register"
         if availability:
             if availability.get("metric_cards"):
                 page.metrics(availability["metric_cards"])
-            page.heading("Executive summary")
-            for text in availability["key_metrics"]:
+            if availability["key_metrics"] or not register_only:
+                page.heading("Executive summary")
+                for text in availability["key_metrics"]:
+                    page.write("• " + text, indent=0.02)
+                page.y -= 0.01
+        findings = distinct_findings(summary["findings"]) if availability else summary["findings"]
+        if findings or not register_only:
+            page.heading("Main findings")
+            for text in findings:
                 page.write("• " + text, indent=0.02)
             page.y -= 0.01
-        page.heading("Main findings")
-        for text in (distinct_findings(summary["findings"]) if availability else summary["findings"]):
-            page.write("• " + text, indent=0.02)
-        page.y -= 0.01
         if availability:
             page.heading("Important limitations")
             for text in availability["limitations"]:

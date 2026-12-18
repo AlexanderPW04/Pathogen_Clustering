@@ -68,7 +68,27 @@ def mode_and_title(result):
         return "separate", "Individual and Pooled Data, analyzed separately", f"Sprints 2 + 3{sprint5}"
     if pooled:
         return "pooled", "Pooled Pathogen Sequencing", f"Sprint{'s' if sprint5 else ''} 3{sprint5}"
+    if register_only_run(result):
+        return "register", "Surveillance sample register", "Surveillance overview"
     return "individual", "Individual Pathogen Sequences", "Sprint 2"
+
+
+# The input roles that give a detailed analysis: individual sequences and a pooled variant table. Without either, a
+# register gives the Surveillance overview only (rule V-A1). The one definition for the review (input_inspection),
+# the run gate (app.py), the overview wording (integrated_analysis) and the results title (below).
+DETAILED_ROLES = frozenset({"fasta", "snv"})
+
+
+def register_only_run(result):
+    """A run of a register without sequences or a pooled variant table (rule V-A1): the overview is all it shows.
+
+    Uploaded sequences whose comparison failed are not this case (they keep the individual title and error).
+    A saved study's run keeps its titles (the study page has its own register-only state).
+    """
+
+    overview = result.get("surveillance") or {}
+    one_off = not (overview.get("provenance") or {}).get("study")
+    return bool(overview.get("register")) and one_off and not DETAILED_ROLES & (result.get("input_labels") or {}).keys()
 
 
 def metric_cards(result, available):
@@ -291,6 +311,8 @@ def unavailable_analyses(result, mode, suppressed):
     """
 
     rows = []
+    if mode == "register":  # every analysis needs a source that was not uploaded (all stay in analysis_status.csv)
+        return rows
     for row in result.get("analyses", []):
         if row["Status"] in {"Completed"}:
             continue
@@ -416,8 +438,8 @@ def analysis_availability(result):
         "dataset": [str(value) for key, value in (result.get("input_labels") or {}).items()
                     if not str(key).startswith("_")],
         "metric_cards": metric_cards(result, available),
-        "status": "Completed with limitations" if any(row["Status"] != "Completed"
-                                                      for row in result.get("analyses", [])) else "Completed",
+        "status": "Overview only" if mode == "register" else "Completed with limitations" if any(
+            row["Status"] != "Completed" for row in result.get("analyses", [])) else "Completed",
         "available": available,
         "locations": locations,
         "key_metrics": key_metrics(result, available),

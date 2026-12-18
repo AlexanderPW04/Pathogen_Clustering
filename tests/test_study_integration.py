@@ -1374,16 +1374,20 @@ class RegisterOnlyTest(WebCase):
         self.assert_shown(text_of(response.get_data(as_text=True)), study_views.REGISTER_ONLY + " "
                           + assembly.NO_INPUTS_NEXT_STEP)
 
-    def test_the_upload_page_and_the_register_alone_message_lead_to_saved_studies(self):
+    def test_v_a1_the_upload_page_and_the_register_alone_message_lead_to_saved_studies(self):
         anonymous = web.app.test_client()
         upload_page = anonymous.get("/").get_data(as_text=True)
         self.assertIn('only a saved study keeps its records. <a href="/studies/">Open saved studies</a>.', upload_page)
         review = anonymous.post("/review", data={"intended_mode": "auto", "files": [
             (io.BytesIO(data(COHORT)), "lab_accessions_feb.csv")]}, content_type="multipart/form-data")
         review = review.get_data(as_text=True)
-        self.assert_shown(text_of(review), "A sample register cannot be analyzed on its own here.",
-                          "A saved study keeps specimen records between imports and shows the overview without "
-                          "scientific files.")
+        # Rule V-A1 (2026-12-07): the register alone is ready (the overview only); the refusal became this note, and
+        # the pointer to saved studies moved under the ready text.
+        self.assert_shown(text_of(review), "Ready to analyze",
+                          "lab_accessions_feb.csv (surveillance sample register): This register alone gives the "
+                          "Surveillance overview only (specimen cards and charts).",
+                          "To keep these specimen records between visits, use a saved study: Open saved studies")
+        self.assert_not_shown(text_of(review), "cannot be analyzed")
         self.assertIn('<a href="/studies/">Open saved studies</a>', review)
         # The link leads a signed-in user to the list where a study is created (and anyone else to the sign-in).
         self.assertEqual(anonymous.get("/studies/").status_code, 302)
@@ -1391,13 +1395,12 @@ class RegisterOnlyTest(WebCase):
         self.assert_shown(studies, "Create a study", "Contract study")
         with patch("study_views.enabled", return_value=(False, "switched off for this test")):
             self.assertNotIn('href="/studies/"', anonymous.get("/").get_data(as_text=True))
-            # FIX_PLAN_2 E9: a server without saved studies never points to them (the 108a410 wording).
+            # FIX_PLAN_2 E9: a server without saved studies never points to them (rule V-A1: the same note).
             off = text_of(anonymous.post("/review", data={"intended_mode": "auto", "files": [
                 (io.BytesIO(data(COHORT)), "lab_accessions_feb.csv")]}, content_type="multipart/form-data")
                 .get_data(as_text=True))
-            self.assert_shown(off, "The surveillance sample register is used together with individual sequences or "
-                                   "pooled variant files; add those files, or the register alone cannot be analyzed.")
-            self.assert_not_shown(off, "saved study", "Open saved studies")
+            self.assert_shown(off, "Ready to analyze", "This register alone gives the Surveillance overview only")
+            self.assert_not_shown(off, "saved study", "Open saved studies", "cannot be analyzed")
 
 
 class FilterTest(WebCase):

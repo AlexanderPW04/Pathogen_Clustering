@@ -35,14 +35,17 @@
     </fieldset>
 
     <div class="files-step">
-      <p class="mode-hint" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>Upload any mix of files; each one is recognized from its contents.</p>
       <p class="mode-hint" data-modes="individual" {% if mode != 'individual' %}hidden{% endif %}><strong>Needs:</strong> sequences (FASTA) and sample metadata. Optional: a reference genome for genome positions.</p>
       <p class="mode-hint" data-modes="pooled" {% if mode != 'pooled' %}hidden{% endif %}><strong>Needs:</strong> a processed variant table. Recommended: the reference genome and gene annotation.</p>
       <p class="mode-hint" data-modes="combined" {% if mode != 'combined' %}hidden{% endif %}><strong>Needs:</strong> sequences, sample metadata, a variant table, and the one reference genome both sources use (cross-source comparison needs a matching reference).</p>
       <div class="upload-fields">
-        <div class="upload-field" data-modes="auto" {% if mode != 'auto' %}hidden{% endif %}>
-          <div class="field-head"><label for="files">Your files</label> <span class="level required" data-badge>Required</span></div>
-          <input id="files" type="file" name="files" multiple {% if mode == 'auto' %}required{% endif %} accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gz,.gb,.gbk,.gff,.gff3">
+        {# Not `required` (design A step 4, ruling d): a register alone in the field below is a valid upload, and the
+           server answers an empty upload with a message. data-status keeps the script from setting `required`.
+           The lead above says the files are recognized, so Auto-detect has no hint of its own (ruling g). #}
+        <div class="upload-field" data-modes="auto" data-status="{{ {'auto': 'optional'}|tojson|forceescape }}" {% if mode != 'auto' %}hidden{% endif %}>
+          <div class="field-head"><label for="files">Your files</label> <span class="level required">Required without a register</span></div>
+          <input id="files" type="file" name="files" multiple accept=".fasta,.fa,.fna,.csv,.tsv,.txt,.xlsx,.vcf,.gz,.gb,.gbk,.gff,.gff3">
+          {# Kept (coordinator, 2026-12-07): choosing files a second time replaces the first choice in a browser. #}
           <p class="help">Select all files at once.</p>
         </div>
         {% for key, title in upload_groups %}
@@ -50,7 +53,7 @@
           {% set used = namespace(modes=[]) %}
           {% for field in group_fields %}{% for name in field.modes %}{% if name not in used.modes %}{% set used.modes = used.modes + [name] %}{% endif %}{% endfor %}{% endfor %}
           <div class="field-group g-{{ key }}" data-modes="{{ used.modes|join(' ') }}" {% if mode not in used.modes %}hidden{% endif %}>
-            <h3>{{ title }}</h3>
+            {% if title %}<h3>{{ title }}</h3>{% endif %}
             <div class="field-grid">{% for field in group_fields if not field.advanced %}{{ upload_field(field) }}{% endfor %}</div>
             {% if group_fields|selectattr('advanced')|list %}
               <details class="advanced-inputs">
@@ -63,7 +66,7 @@
         {% endfor %}
         <p class="warnings" id="other-mode-files" role="status" hidden></p>
       </div>
-      <p class="help upload-limits">Up to {{ upload_limits.files }} files, {{ upload_limits.megabytes }} MB in total.</p>
+      <p class="help upload-limits">Up to {{ upload_limits.files }} files, {{ upload_limits.megabytes }} MB in total. One analysis at a time; uploads kept up to {{ upload_limits.upload_minutes }} minutes, results up to {{ upload_limits.result_minutes }} minutes, sometimes less.{% if upload_limits.server_sleeps %} This free server sleeps when idle, so the first page can take about a minute.{% endif %}</p>
       <noscript><style>.upload-fields [hidden], .mode-hint[hidden] { display: block !important; }</style><p class="help">JavaScript is off, so every upload field is shown; leave the ones you do not need empty.</p></noscript>
     </div>
 
@@ -83,7 +86,6 @@
     </div>
     <div class="form-actions">
       <button type="submit" class="big">Review files</button>
-      <span class="help">Nothing is analyzed yet.</span>
     </div>
   </form>
   <p class="note" id="data-suitability">Public or de-identified research data only. {% if studies_enabled %}Analyses started on this page need no account and have no permanent storage; only a saved study keeps its records. <a href="{{ url_for('studies.index') }}">Open saved studies</a>.{% else %}No accounts or permanent storage.{% endif %}</p>
@@ -128,18 +130,24 @@
 </section>
 
 <section class="panel example-card" id="examples" aria-labelledby="examples-title">
-  <h2 id="examples-title">Try an example</h2>
-  <p class="help">Simulated data with known answers; not real surveillance data.</p>
+  <h2 id="examples-title">No data yet?</h2>
+  {# Design A step 6: one button goes straight to the example's results (simulated register, sequences and pooled
+     variant files). The scripted two-step path run_surveillance_example has no button. #}
   <form method="post" action="{{ url_for('index') }}">
     <div class="example-buttons">
-      <button type="submit" name="run_integrated_example" value="1" formnovalidate title="{% if example_facts %}{{ example_facts.individual }} sequences and {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites on one shared reference{% endif %}">Integrated (both sources)</button>
-      <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Individual sequences</button>
-      <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Changes over time</button>
-      <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Publication review (offline)</button>
-      <button type="submit" name="run_surveillance_example" value="1" class="secondary" formnovalidate title="The integrated example plus a synthetic surveillance sample register (individual and pooled specimens)">Surveillance overview</button>
+      <button type="submit" name="show_example_dashboard" value="1" formnovalidate title="Simulated records: a specimen register, individual sequences and pooled variant files">See an example dashboard (simulated data)</button>
     </div>
-    <label class="check example-option"><input type="checkbox" name="enrich_example"> <span>Add the offline publication review to the integrated example</span></label>
-    {{ settings_fields(values) }}
+    <details class="more" id="other-examples"><summary>Other examples (4)</summary>
+      <p class="help">Simulated data with known answers; not real surveillance data.</p>
+      <div class="example-buttons">
+        <button type="submit" name="run_integrated_example" value="1" class="secondary" formnovalidate title="{% if example_facts %}{{ example_facts.individual }} sequences and {{ example_facts.pooled }} pooled samples from {{ example_facts.sites }} sites on one shared reference{% endif %}">Integrated (both sources)</button>
+        <button type="submit" name="run_example" value="1" class="secondary" formnovalidate>Individual sequences</button>
+        <button type="submit" name="run_longitudinal_example" value="1" class="secondary" formnovalidate>Changes over time</button>
+        <button type="submit" name="run_literature_example" value="1" class="secondary" formnovalidate>Publication review (offline)</button>
+      </div>
+      <label class="check example-option"><input type="checkbox" name="enrich_example"> <span>Add the offline publication review to the integrated example</span></label>
+      {{ settings_fields(values) }}
+    </details>
   </form>
 </section>
 
@@ -152,7 +160,7 @@
         <li><strong>Tables:</strong> CSV, TSV/TXT, XLSX. Column names are matched flexibly (Sample / Sample_ID, Date / Collection_Date, AF / Frequency, DP / Depth).</li>
         <li><strong>Variant results:</strong> standardized tables (<a href="{{ url_for('example_file', name='synthetic_pooled_snvs.csv') }}">example</a>), iVar tables, SNV VCF files, and the Fontenele et al. (2021) supplementary workbook.</li>
         <li><strong>Gene annotation:</strong> GenBank (.gb) or GFF3 of the same reference accession.version (<a href="{{ url_for('example_file', name='NC_045512.2.gb') }}">NCBI NC_045512.2</a>).</li>
-        <li><strong>Surveillance sample register (optional):</strong> CSV, TSV, or XLSX with one row per specimen and the columns of the <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">blank template</a> (<a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">synthetic example</a>). Required: Specimen_ID and Sample_Kind; Sequenced and Genome_QC_Status add the sequenced, usable-genome, and recovery numbers. A file with other headers can be used: upload it in the register field (shown after you choose a data type above), or choose “Surveillance sample register” for it in the review; you then choose its columns there.
+        <li><strong>Surveillance sample register (optional):</strong> CSV, TSV, or XLSX with one row per specimen and the columns of the <a href="{{ url_for('example_file', name='surveillance_register_template.csv') }}">blank template</a> (<a href="{{ url_for('example_file', name='synthetic_surveillance_register.csv') }}">synthetic example</a>). Required: Specimen_ID and Sample_Kind; Sequenced and Genome_QC_Status add the sequenced, usable-genome, and recovery numbers. A file with other headers can be used: upload it in the register field, or choose “Surveillance sample register” for it in the review; you then choose its columns there.
           <details class="field-help" id="register-fields"><summary>Register columns</summary>
             <ul class="notes">{% for name, level, purpose in register_guide %}<li><code>{{ name }}</code> ({{ level|lower }}): {{ purpose }}{% set other_names = (register_aliases or {}).get(name) %}{% if other_names %} <span class="help inline-help">Also read from a header named: {{ other_names|join(', ') }}.</span>{% endif %}</li>{% endfor %}</ul>
             <p class="help">Header matching ignores case, spaces, underscores, and hyphens. Any other header is never guessed: you choose its field in the review. Values are never translated. Site, typing scheme, typing version and QC rule labels that differ only in letter case or spaces are counted as one label, with a note naming every spelling. Genotype names are counted exactly as written, because capital letters can carry meaning (names that differ only in letter case or spaces are named in the same note); IDs are never merged (look-alike IDs are warned about in the review).</p>

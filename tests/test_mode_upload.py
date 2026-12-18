@@ -64,8 +64,11 @@ class ModeUploadTest(unittest.TestCase):
     # Page --------------------------------------------------------------------------
     def test_home_shows_the_automatic_box_and_hides_mode_fields(self):
         page = self.client.get("/").get_data(as_text=True)
-        self.assertIn('data-modes="auto" >', page)
-        self.assertIn('id="files" type="file" name="files" multiple required', page)
+        # The automatic box is shown (not hidden); Auto-detect has no hint of its own since ruling (g) of group A.
+        self.assertIn('data-modes="auto" data-status="{&#34;auto&#34;: &#34;optional&#34;}" >', page)
+        # Ruling (d), design A step 4: the box is no longer `required` (a register alone can be uploaded); an empty
+        # upload gets the server's message (test_an_upload_with_no_file_gets_a_plain_message).
+        self.assertIn('id="files" type="file" name="files" multiple accept=', page)
         for field in UPLOAD_FIELDS:
             self.assertIn(f'name="file_{field["role"]}"', page)
         # Mode fields start hidden and are not required while Automatic detection is chosen.
@@ -85,9 +88,91 @@ class ModeUploadTest(unittest.TestCase):
         self.assertEqual(status["snv"], {"pooled": "required", "combined": "required"})
         for role in ["pooled_metadata", "positions", "masked_sites", "signatures"]:
             self.assertEqual(status[role], {"pooled": "optional", "combined": "optional"})
-        self.assertEqual(status["register"], {"individual": "optional", "pooled": "optional", "combined": "optional"})
+        # Design A step 4: the register is optional in every mode, Auto-detect included, and no longer hidden
+        # under "More optional files".
+        self.assertEqual(status["register"], {"auto": "optional", "individual": "optional", "pooled": "optional",
+                                              "combined": "optional"})
         advanced = {field["role"] for field in UPLOAD_FIELDS if field.get("advanced")}
-        self.assertEqual(advanced, {"masked_sites", "signatures", "register"})
+        self.assertEqual(advanced, {"masked_sites", "signatures"})
+
+    # Design A step 4: the register field in Auto-detect -------------------------------
+    def register_block(self, page):
+        """(the register group from its opening tag to the field, the register field from its opening tag on)."""
+
+        start = page.index('class="field-group g-register"')
+        field = page.rindex('<div class="upload-field"', 0, page.index('id="file_register"'))
+        return page[start:field], page[field:]
+
+    def test_register_field_is_visible_in_auto_detect(self):
+        page = self.client.get("/").get_data(as_text=True)
+        group, field = self.register_block(page)
+        # One name and one "optional" (repair review S-1, ruling g): no group heading, no "(optional)" in the label.
+        self.assertNotIn("<h3>", group)
+        self.assertNotIn("hidden", group[:group.index(">")])
+        self.assertIn('data-modes="auto individual pooled combined"', group)
+        self.assertNotIn("hidden", field[:field.index(">")])
+        self.assertIn('<label for="file_register">Surveillance sample register</label>', field[:600])
+        self.assertIn('<span class="level optional" data-badge>Optional</span>', field[:600])
+        self.assertNotIn("required", re.search(r'<input id="file_register"[^>]*>', field).group(0))
+        # Not inside a closed "More optional files" disclosure.
+        self.assertNotIn("advanced-inputs", page[page.index('class="field-group g-register"'):page.index('id="file_register"')])
+        self.assertIn("On its own it gives only the specimen overview; sequences or a variant table add the detailed "
+                      "analyses.", page)
+        self.assertNotIn("Not needed for any existing analysis", page)
+        # The format list no longer says the field appears only after choosing a data type.
+        self.assertNotIn("shown after you choose a data type", page)
+        self.assertIn("upload it in the register field, or choose “Surveillance sample register” for it in the "
+                      "review; you then choose its columns there.", page)
+
+    def test_the_auto_box_is_not_required_and_its_badge_says_so_truthfully(self):
+        # Critique S4 / ruling (d): no `required` in the HTML (the script reads data-status and leaves it off),
+        # and a badge that is true for an upload of a register alone.
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="files" type="file" name="files" multiple accept=', page)
+        box = page[page.rindex('<div class="upload-field"', 0, page.index('id="files"')):page.index('id="files"')]
+        self.assertIn("data-status=", box)
+        self.assertIn("&#34;auto&#34;: &#34;optional&#34;", box)
+        # Repair browser S1: shorter than "Required unless you upload a register" (which squeezed the label at
+        # 360 px) and still true.
+        self.assertIn('<span class="level required">Required without a register</span>', box)
+        self.assertNotIn("data-badge", box)  # the script does not rewrite this badge
+
+    def test_v_a1_register_field_alone_reaches_review(self):
+        # Rule V-A1 (design step 2) through the register field shown in Auto-detect.
+        register = (EXAMPLE.parent / "surveillance" / "synthetic_surveillance_register.csv").read_bytes()
+        page, token = self.review("auto", file_register=(io.BytesIO(register), "lab.csv"))
+        self.assertIsNotNone(token)
+        self.assertIn("Ready to analyze", page)
+        self.assertIn("lab.csv (surveillance sample register): This register alone gives the Surveillance overview "
+                      "only", page)
+        self.assertNotIn("disabled>Run analysis", page)
+
+    def test_an_upload_with_no_file_gets_a_plain_message(self):
+        # The browser no longer stops an empty Auto-detect upload, so the server says what to do.
+        response = self.client.post("/review", data={"intended_mode": "auto"}, content_type="multipart/form-data")
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Choose one or more files to upload. Uploaded files are kept for 30 minutes while you review "
+                      "them.", page)
+        self.assertIn('id="upload-form"', page)  # the upload step again
+        self.assertIsNone(token_of(page))
+        # Repair review S-6: nothing was analyzed, so the box does not say that an analysis failed.
+        self.assertIn("<strong>The files were not reviewed.</strong>", page)
+        self.assertNotIn("Analysis could not be completed", page)
+
+    def test_run_waits_when_the_slot_is_taken_and_keeps_the_files(self):
+        # Critique S7: the busy case of /run, which the extraction of the run step must keep.
+        import app as app_module
+        page, token = self.review("pooled", file_snv=example("synthetic_pooled_snvs.csv"))
+        self.assertTrue(app_module.ANALYSIS_SLOT.acquire(blocking=False))
+        try:
+            busy = self.run_reviewed(token)
+        finally:
+            app_module.ANALYSIS_SLOT.release()
+        self.assertIn("Another analysis is running on this server. Your files are still here: wait a minute, then "
+                      "try again.", busy)
+        self.assertEqual(token_of(busy), token)
+        self.assertIn("9 pooled samples analyzed", self.run_reviewed(token))
 
     def test_a_chosen_mode_is_shown_again_after_going_back(self):
         page = self.client.post("/back", data={"target": "upload", "intended_mode": "pooled"}).get_data(as_text=True)

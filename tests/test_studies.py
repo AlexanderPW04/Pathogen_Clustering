@@ -171,6 +171,24 @@ class CumulativeImportTest(StudyCase):
         self.assertIn("Sequenced must be one of", message)
         self.assertEqual(self.count(Specimen), 0)
 
+    def test_the_batch_preview_names_the_row_the_specimen_and_the_value(self):
+        # Design A step 5: the same refusal as before, worded as on the one-off review page.
+        bad = BATCH_A.replace(b"DEMO-SP001,individual,DEMO-SEQ001,2026-11-23,2026-11-24,Site A,yes,pass",
+                              b"DEMO-SP001,individual,DEMO-SEQ001,2026-11-31,2026-11-24,Site A,Maybe,pass")
+        batch_id, status, message = self.batch("bad-values", "2026-12-02", bad)
+        self.assertEqual(status, "rejected")
+        expected = ["Collection_Date must be YYYY-MM-DD (no date is guessed): row 2, DEMO-SP001, '2026-11-31'. Write "
+                    "dates as YYYY-MM-DD, for example 2026-03-09.",
+                    "Sequenced must be one of no, unknown, yes: row 2, DEMO-SP001, 'Maybe'."]
+        for text in expected:  # the rejection message joins the problems with "; "
+            self.assertIn(text.rstrip("."), message)
+        client, _ = self.login("owner")
+        page = client.get(f"/studies/{self.study_id}/batches/{batch_id}").get_data(as_text=True)
+        page = re.sub(r"\s+", " ", page.replace("&#39;", "'"))
+        for text in expected:
+            self.assertIn(text, page)
+        self.assertEqual(self.count(Specimen), 0)
+
 
 class AtomicityTest(StudyCase):
     def test_an_interrupted_commit_leaves_the_study_unchanged(self):

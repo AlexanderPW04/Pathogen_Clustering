@@ -52,6 +52,7 @@ from genomics.quality_control import (
     reference_verification,
 )
 from genomics.references import build_reference_registry, load_reference_fasta
+from genomics.result_availability import DETAILED_ROLES
 from genomics.sequence_variants import (
     MINIMUM_CALLABLE_POSITIONS,
     MINIMUM_MAPPING_IDENTITY,
@@ -678,8 +679,13 @@ def run_integrated_analysis(individual_data=None, mafft_path=None, reference_pat
     run_optional_step(result, "Analysis plan", "quality", lambda: result["tables"].__setitem__(
         "analysis_plan.csv", build_analysis_plan(result)))
     # The surveillance overview reads the finished result (and the optional register); it changes nothing above.
+    # A run whose inputs had no sequences and no pooled variant table (a register alone, rule V-A1; a reference
+    # alone is not a detailed input) reports no linkage, rather than "0 linked to sequences analyzed in this run".
+    # Uploaded sequences whose comparison failed keep the earlier wording (critique M1).
+    detailed = (individual_data is not None or relationship is not None or snv_path is not None
+                or bool(DETAILED_ROLES & labels.keys()))
     run_optional_step(result, "Surveillance overview", "quality", lambda: add_overview_outputs(
-        result, build_overview(result, register, source_label, synthetic=source_label == SYNTHETIC,
+        result, build_overview(result, register, source_label, linked=detailed, synthetic=source_label == SYNTHETIC,
                                provenance=overview_provenance), add_figure))
     return result
 

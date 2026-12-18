@@ -184,7 +184,8 @@ class PageWordingTest(unittest.TestCase):
                       "surveillance.", page)
         choice = page[page.index('id="upload"'):page.index('id="examples"')]
         self.assertNotIn("Sprint", choice)
-        for level in ["Required", "Optional"]:
+        # Group A ruling (d): the Auto-detect box is required only without a register, and its badge says so.
+        for level in ["Required without a register", "Optional"]:
             self.assertIn(f">{level}</span>", choice)
         self.assertIn('value="auto" checked><span>Auto-detect</span>', page)
         progress = page[page.index('aria-label="Progress"'):page.index("</ol>", page.index('aria-label="Progress"'))]

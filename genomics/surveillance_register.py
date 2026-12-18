@@ -198,6 +198,30 @@ def has_register_keys(columns):
     return all(match["status"] != "missing" for match in matches if match["required"])
 
 
+# Fields that occur only in a specimen register. Dates, sites, genotypes and snapshots also occur in ordinary
+# sequence or sample metadata, so they alone never make a table look like a register (rule V-A2, critique S3).
+REGISTER_ONLY_FIELDS = {"Specimen_ID", "Sample_Kind", "Sequenced", "Genome_QC_Status", "Genome_QC_Rule",
+                        "Representative_Sequence_ID", "Typing_Scheme"}
+
+
+def register_like(columns):
+    """Rule V-A2: does an unrecognized table look like a register whose key columns are missing?
+
+    Yes when at least three register fields are found by exact name or documented alias, at least one of them a
+    register-only field, and a required field is missing. Returns {"headers": up to four of the file's own matched
+    headers, "missing": the required fields not found}, or None. Recognition itself does not use this.
+    """
+
+    matches, _ = map_register(columns)
+    found = [match for match in matches if match["status"] != "missing"]
+    fields = {match["field"] for match in found}
+    missing = [match["field"] for match in matches if match["required"] and match["status"] == "missing"]
+    if len(fields) < 3 or not fields & REGISTER_ONLY_FIELDS or not missing:
+        return None
+    matched = {column for match in found for column in match["candidates"]}
+    return {"headers": [str(column) for column in columns if str(column) in matched][:4], "missing": missing}
+
+
 def looks_like_register(columns):
     """True when the headers name a specimen register (key, kind, and an outcome column)."""
 
@@ -220,6 +244,23 @@ def text(value):
 def rows_text(rows, limit=6):
     shown = ", ".join(str(row) for row in rows[:limit])
     return shown + (f" and {len(rows) - limit} more" if len(rows) > limit else "")
+
+
+def shortened(value, limit=40):
+    """A value quoted in a message, cut to `limit` characters (the page escapes it)."""
+
+    return value if len(value) <= limit else value[:limit] + "…"
+
+
+def rows_with_values(data, mask, column=None, limit=6):
+    """'row 3, SYN-SP002, '2026-13-09'; row 5, ...' for the rows in `mask`: the spreadsheet row, the specimen and
+    (with `column`) the value as the file has it. At most `limit` rows, then "and N more"."""
+
+    rows = data.loc[mask]
+    items = [f"row {row['Row']}, {shortened(row['Specimen_ID'])}"
+             + (f", '{shortened(row[column])}'" if column else "") for _, row in rows.iterrows()]
+    shown = "; ".join(items[:limit])
+    return shown + (f" and {len(items) - limit} more" if len(items) > limit else "")
 
 
 def lookalike_id_warnings(data):
@@ -308,18 +349,20 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
         problems.append(f"Specimen_ID is blank in row(s) {rows_text(blank)}.")
     data = data[data["Specimen_ID"].ne("")]
 
+    # Messages name the row, the specimen and the value (design A step 5); the checks themselves are unchanged.
+    written = data[["Row", "Specimen_ID", "Sample_Kind", "Sequenced", "Genome_QC_Status"]].copy()  # as in the file
     for column in ["Sample_Kind", "Sequenced", "Genome_QC_Status"]:
         data[column] = data[column].str.casefold()
     data.loc[data["Sequenced"].eq(""), "Sequenced"] = "unknown"
     data.loc[data["Genome_QC_Status"].eq(""), "Genome_QC_Status"] = "unknown"
     for column, allowed in [("Sample_Kind", KINDS), ("Sequenced", SEQUENCED), ("Genome_QC_Status", QC)]:
-        bad = data.loc[~data[column].isin(allowed), "Row"].tolist()
-        if bad:
-            problems.append(f"{column} must be one of {', '.join(sorted(allowed))}; rows {rows_text(bad)} are not.")
+        bad = ~data[column].isin(allowed)
+        if bad.any():
+            problems.append(f"{column} must be one of {', '.join(sorted(allowed))}: "
+                            f"{rows_with_values(written, bad, column)}.")
     decided = data["Genome_QC_Status"].isin({"pass", "fail"}) & data["Sequenced"].ne("yes")
     if cross_field_checks and decided.any():
-        problems.append("A genome-QC pass or fail needs Sequenced = yes; rows "
-                        f"{rows_text(data.loc[decided, 'Row'].tolist())} do not have it.")
+        problems.append(f"A genome-QC pass or fail needs Sequenced = yes: {rows_with_values(data, decided)}.")
 
     for column in DATE_COLUMNS:
         midnight = data[column].str.match(MIDNIGHT)
@@ -334,8 +377,9 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
         impossible = values.str.match(ISO_DATE) & parsed.isna()
         if (invalid | impossible).any():
             timed = " A date with a time of day is not accepted." if values.str.match(TIME_OF_DAY).any() else ""
-            problems.append(f"{column} must be YYYY-MM-DD; rows {rows_text(data.loc[invalid | impossible, 'Row'].tolist())} "
-                            f"are not (no date is guessed).{timed}")
+            problems.append(f"{column} must be YYYY-MM-DD (no date is guessed): "
+                            f"{rows_with_values(data, invalid | impossible, column)}. Write dates as YYYY-MM-DD, for "
+                            f"example 2026-03-09.{timed}")
         if partial.any():
             warnings.append(f"{column} gives only a year or month in rows {rows_text(data.loc[partial, 'Row'].tolist())}; "
                             "these specimens stay in the totals but are left out of charts by date.")
@@ -343,8 +387,8 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
 
     several = data["Representative_Sequence_ID"].str.contains(r"[;,|]|\s", regex=True)
     if several.any():
-        problems.append("Representative_Sequence_ID must name one sequence; rows "
-                        f"{rows_text(data.loc[several, 'Row'].tolist())} list more than one. Choose the representative.")
+        problems.append("Representative_Sequence_ID must name one sequence; it lists more than one: "
+                        f"{rows_with_values(data, several, 'Representative_Sequence_ID')}. Choose the representative.")
     pooled_links = data["Sample_Kind"].eq("pooled") & data["Representative_Sequence_ID"].ne("")
     if pooled_links.any():
         warnings.append("Representative_Sequence_ID is used for individual specimens only; it was ignored in pooled "
@@ -356,8 +400,7 @@ def parse_register(table, name="register", cross_field_checks=True, mapping=None
                         f"{rows_text(data.loc[pooled_types, 'Row'].tolist())} are kept in the register but not counted.")
     untyped = data["Genotype"].ne("") & data["Typing_Scheme"].eq("")
     if cross_field_checks and untyped.any():
-        problems.append("A Genotype needs its Typing_Scheme; rows "
-                        f"{rows_text(data.loc[untyped, 'Row'].tolist())} have none.")
+        problems.append(f"A Genotype needs its Typing_Scheme: {rows_with_values(data, untyped, 'Genotype')}.")
     no_rule = data["Genome_QC_Status"].isin({"pass", "fail"}) & data["Genome_QC_Rule"].eq("")
     if no_rule.any():
         notes.append(f"{int(no_rule.sum())} QC outcome(s) have no Genome_QC_Rule; they are shown as reported "

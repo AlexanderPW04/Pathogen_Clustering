@@ -54,6 +54,7 @@ from genomics.surveillance_register import (ALIASES, FIELD_GUIDE, NOT_USED, REQU
 import study_views
 from flask_login import current_user
 from studies import auth
+from studies.config import running_on_render
 from studies.models import User as StudyUser
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
@@ -64,6 +65,7 @@ from genomics.input_inspection import (
     suggest_roles,
 )
 from genomics.integrated_analysis import run_integrated_analysis
+from genomics.result_availability import DETAILED_ROLES
 from genomics.import_options import DEPTH_DEFINITIONS, FREQUENCY_SCALES, POSITION_BASES, read_file_options
 from genomics.genome_annotation import genetic_code_choices, parse_genetic_code
 from genomics.mapping_profiles import apply_profile, profile_json, read_profile
@@ -226,9 +228,10 @@ MODES = {
                             ("Shared reference genome", "required")],
                  "flow": ["Upload both sources", "Verify compatibility", "Compare evidence", "Results"]},
 }
-# Upload-field groups, in display order. A group is shown when the chosen mode uses any of its fields.
+# Upload-field groups, in display order. A group is shown when the chosen mode uses any of its fields. The register
+# group has no heading: its one field's label names it (one name on the upload page, ruling g).
 UPLOAD_GROUPS = [("individual", "Individual pathogen sequences"), ("pooled", "Pooled sequencing data"),
-                 ("shared", "Reference genome and gene annotation")]
+                 ("shared", "Reference genome and gene annotation"), ("register", "")]
 MODE_NEEDS = {
     "individual": [("fasta", "individual sequences (FASTA)"), ("metadata", "sample metadata")],
     "pooled": [("snv", "processed pooled SNV table")],
@@ -249,7 +252,8 @@ def register_help():
     optional = [name for name, _, _ in FIELD_GUIDE if name not in REQUIRED]
     return (f"One row per specimen. Required columns: {' and '.join(REQUIRED)}. Optional columns add to the "
             f"overview: {', '.join(optional)}. A laboratory file with other headers can be used: you choose its "
-            "columns in the review step. Not needed for any existing analysis.")
+            "columns in the review step. On its own it gives only the specimen overview; sequences or a variant "
+            "table add the detailed analyses.")
 
 
 UPLOAD_FIELDS = [
@@ -296,14 +300,15 @@ UPLOAD_FIELDS = [
              "GenBank or GFF3). It must name the same accession.version; a GenBank file also carries the sequence "
              "used to verify each reference base. Without it, every other analysis still runs.",
      "example": "NC_045512.2.gb"},
-    {"role": "register", "group": "shared",
+    # Design A step 4: shown in every mode, Auto-detect included (a register alone gives the overview, rule V-A1).
+    {"role": "register", "group": "register",
      "question": "Surveillance sample register — what is this?",
      "answer": "One row per biological specimen with the laboratory's sequencing and genome-QC outcomes and, "
                "optionally, genotypes. It adds specimen counts and genotype composition to the overview.",
      "example_name": "surveillance_register.csv",
-     "label": "Surveillance sample register (optional)", "accept": TABLE_ACCEPT, "multiple": False,
-     "advanced": True, "modes": {"individual": "optional", "pooled": "optional", "combined": "optional"},
-     "summary": "Specimens received, sequenced, usable genomes, genotypes",
+     "label": "Surveillance sample register", "accept": TABLE_ACCEPT, "multiple": False,  # badge: Optional
+     "modes": {"auto": "optional", "individual": "optional", "pooled": "optional", "combined": "optional"},
+     "summary": "For the specimen cards and charts at the top of the results",
      "help": register_help(),
      "example": SURVEILLANCE_REGISTER_EXAMPLE},
     {"role": "snv", "group": "pooled",
@@ -1523,7 +1528,10 @@ def run_genomic_analyses(paths, names, values, thresholds, date_window, temporar
 
     relationship_files = relationship["files"] if relationship else {}
     completed = relationship is not None and relationship["complete"]
-    if not ("reference" in paths or "snv" in paths or completed):
+    # Rule V-A1 (critique M1): a reviewed register goes on to the overview-only page only when the upload had no
+    # detailed input at all. A failed sequence comparison stops here as before (the review is shown again).
+    overview_only = page.get("register_override") is not None and not DETAILED_ROLES & paths.keys()
+    if not ("reference" in paths or "snv" in paths or completed or overview_only):
         return page
     individual_data = None
     mafft_path = None
@@ -1658,10 +1666,17 @@ def contents_summary(info, role):
 
 @app.context_processor
 def upload_limits():
-    """The configured upload limits, for the one-line notice on the upload page."""
+    """The configured upload limits, for the one-line notice on the upload page (design A step 7).
+
+    The minutes come from the constants that remove staged uploads and result files. The sentence about sleeping
+    is shown only on Render, whose free web services sleep when idle (the check studies/config.py uses).
+    """
 
     return {"upload_limits": {"files": MAX_GUIDED_FILES,
-                              "megabytes": f"{app.config['MAX_CONTENT_LENGTH'] / (1024 * 1024):g}"}}
+                              "megabytes": f"{app.config['MAX_CONTENT_LENGTH'] / (1024 * 1024):g}",
+                              "upload_minutes": STAGED_SECONDS // 60,
+                              "result_minutes": RESULT_DOWNLOAD_SECONDS // 60,
+                              "server_sleeps": running_on_render()}}
 
 
 EXAMPLE_FACTS = {}
@@ -1815,6 +1830,10 @@ def mode_check(review, intended):
         detected = MODES["individual"]["label"]
     elif "snv" in roles:
         detected = MODES["pooled"]["label"]
+    elif "register" in roles and not DETAILED_ROLES & roles:
+        # Rule V-A1: a register without sequences or a variant table gives the overview only. The review's note
+        # says once what adds the detailed analyses (repair review S-2).
+        detected = "Surveillance sample register only"
     elif "reference" in roles:
         detected = "Reference genome only (add sequences or a pooled SNV table)"
     else:
@@ -1921,7 +1940,7 @@ def index():
             page.update(review=review, token=token, step=2, intended_mode="pooled", is_longitudinal_example=True)
             return render_page(values, page)
 
-        if "run_surveillance_example" in request.form:
+        if "run_surveillance_example" in request.form or "show_example_dashboard" in request.form:
             files = ([INTEGRATED_FOLDER / name for name in INTEGRATED_EXAMPLE_FILES.values()]
                      + [SURVEILLANCE_FOLDER / SURVEILLANCE_REGISTER_EXAMPLE])
             if not all(path.is_file() for path in files):
@@ -1929,6 +1948,13 @@ def index():
                 return render_page(values, page)
             token = stage_example_paths("combined", files, "surveillance")
             item = staged_item(token)
+            if "show_example_dashboard" in request.form:
+                # Design A step 6: the button "See an example dashboard" runs the staged example at once, through
+                # the run step of /run (one analysis at a time, files kept when the server is busy).
+                # run_surveillance_example keeps its two steps (review, then Run) for scripts and tests.
+                page["intended_mode"] = intended_mode(request.form)
+                roles, choices, options = review_choices(request.form, item["inspections"])
+                return run_staged(values, page, token, item, roles, choices, options)
             review = review_dataset(item["files"], item["inspections"], {}, {}, {})
             page.update(review=review, token=token, step=2, intended_mode="combined")
             return render_page(values, page)
@@ -2146,9 +2172,7 @@ def review_choices(form, inspections):
                                        if form.get("conflict_resolution") in RESOLUTIONS else ""),
                "allow_unmatched_metadata": form.get("allow_unmatched_metadata") == "on",
                "grouping_mode": form.get("grouping_mode", "profiles"),
-               "genetic_code": str(form.get("genetic_code", "")).strip()[:3],
-               # Whether this server offers saved studies: the register-only message names them only then.
-               "studies_enabled": study_views.enabled()[0]}
+               "genetic_code": str(form.get("genetic_code", "")).strip()[:3]}
     return roles, choices, options
 
 
@@ -2247,7 +2271,8 @@ def review_upload():
         page["allow_unmatched_metadata"] = options.get("allow_unmatched_metadata")
         page["declared_pathogen"] = options["declared_pathogen"]
         page["enrich"], page["publication_ids"] = item["enrich"], item["publication_ids"]
-        if item["enrich"] and page["review"]["ready"]:
+        # A register alone (rule V-A1) has no sample metadata that publications could complete: no preview.
+        if item["enrich"] and page["review"]["ready"] and not page["review"].get("register_only"):
             page["enrichment_preview"] = enrichment_preview(item, page["review"], options)
     except ValueError as problem:
         page["error"] = str(problem)
@@ -2257,6 +2282,8 @@ def review_upload():
         page["error"] = ("The uploaded files could not be reviewed. Check that each file is a "
                          "valid FASTA, CSV/TSV, XLSX, or VCF file and try again.")
         page["step"] = 1
+    if page.get("error"):  # nothing was analyzed yet (repair review S-6), e.g. an upload with no file
+        page["error_heading"] = "The files were not reviewed."
     return render_page(values, page)
 
 
@@ -2532,6 +2559,16 @@ def run_reviewed():
         page["error"] = files_gone_message(token, "The uploaded files have expired. Please upload them again.")
         return render_page(values, page)
     roles, choices, options = review_choices(request.form, item["inspections"])
+    return run_staged(values, page, token, item, roles, choices, options)
+
+
+def run_staged(values, page, token, item, roles, choices, options):
+    """Review the staged files `item` again with the visitor's choices and run them; return the page.
+
+    Used by /run and by the example button (design A step 6). When the analysis slot is taken or nothing was
+    produced, the review is shown again and the staged files are kept; otherwise they are deleted.
+    """
+
     try:
         review = review_dataset(item["files"], item["inspections"], roles, choices, options)
     except ServerBusy as busy:

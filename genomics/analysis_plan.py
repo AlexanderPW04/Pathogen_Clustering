@@ -46,6 +46,11 @@ def _status(module, result):
     if module in {"upload", "detection", "validation", "eligibility", "reports"}:
         return "Ran", ""
     if module == "matching":
+        # A run whose inputs had no sequences, sample metadata or variant table (a register alone, rule V-A1, or a
+        # reference alone) matched nothing: it does not claim that metadata were in a main table.
+        supplied = (result.get("input_labels") or {}).keys() & {"fasta", "metadata", "snv", "pooled_metadata"}
+        if individual is None and pooled is None and not supplied:
+            return "Not applicable", "No sample metadata or variant table was supplied."
         return ("Ran", "") if "metadata_matching.csv" in tables else ("Ran", "Metadata were in the main table")
     if module == "reference":
         if result.get("reference") is None:

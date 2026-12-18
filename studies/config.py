@@ -49,13 +49,19 @@ def writable(folder):
     return os.access(folder, os.W_OK)
 
 
+def running_on_render():
+    """Does this server run on Render? Render sets the RENDER variable on every service."""
+
+    return bool(os.environ.get("RENDER"))
+
+
 def settings():
     database_url = (os.environ.get("STUDY_DATABASE_URL") or "").strip()
     artifact_dir = (os.environ.get("STUDY_ARTIFACT_DIR") or "").strip()
     enabled, reason = True, ""
     if (os.environ.get("STUDIES_ENABLED") or "").strip().lower() in {"0", "false", "no", "off"}:
         enabled, reason = False, SWITCHED_OFF
-    elif os.environ.get("RENDER") and not (database_url and artifact_dir and os.environ.get("SECRET_KEY")):
+    elif running_on_render() and not (database_url and artifact_dir and os.environ.get("SECRET_KEY")):
         enabled, reason = False, NOT_SET_UP
         LOGGER.warning("Saved studies stay off on this host until STUDY_DATABASE_URL, STUDY_ARTIFACT_DIR and "
                        "SECRET_KEY are all set (durable storage and a fixed signing key).")
@@ -68,7 +74,7 @@ def settings():
             "artifact_dir": Path(artifact_dir) if artifact_dir else INSTANCE / "artifacts",
             "default_retention_days": default_retention_days(),
             # On a shared host the sign-in cookie travels over HTTPS only, unless explicitly switched off.
-            "secure_cookie": bool(os.environ.get("RENDER"))
+            "secure_cookie": running_on_render()
             and (os.environ.get("SESSION_COOKIE_SECURE") or "").strip().lower() not in {"0", "false", "no"}}
 
 

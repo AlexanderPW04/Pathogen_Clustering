@@ -10,6 +10,7 @@ import os
 import re
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
@@ -93,13 +94,135 @@ class UploadPageTest(unittest.TestCase):
         self.assertNotIn("No accounts or permanent storage.", with_studies)
         self.assertIn("Find missing sample dates and locations", page)
         self.assertIn("only after you approve its cost", page)
-        self.assertIn("Try an example", page)
+        self.assertIn("See an example dashboard", page)  # design A step 6 (was "Try an example")
         self.assertIn("Simulated data", page)
 
     def test_the_limit_line_follows_the_configuration(self):
         with patch.dict(app.config, {"MAX_CONTENT_LENGTH": 25 * 1024 * 1024}):
             page = app.test_client().get("/").get_data(as_text=True)
         self.assertIn("Up to 20 files, 25 MB in total.", page)
+
+
+def limits_line(environment=None):
+    """The text of the upload page's limits line, with the given environment variables."""
+
+    with patch.dict(os.environ, environment or {}):
+        if environment is None:
+            os.environ.pop("RENDER", None)  # a local run (restored when the patch ends)
+        page = app.test_client().get("/").get_data(as_text=True)
+    return re.search(r'<p class="help upload-limits">([^<]*)</p>', page).group(1)
+
+
+class LimitsLineTest(unittest.TestCase):
+    """Design A step 7: one line of server limits, from the constants; the sleep sentence only on Render."""
+
+    LOCAL = ("Up to 20 files, 10 MB in total. One analysis at a time; uploads kept up to 30 minutes, results "
+             "up to 10 minutes, sometimes less.")
+    SLEEP = " This free server sleeps when idle, so the first page can take about a minute."
+
+    def test_the_limits_line_locally_has_no_sleep_sentence(self):
+        self.assertEqual(limits_line(), self.LOCAL)
+
+    def test_on_render_the_sleep_sentence_follows(self):
+        # The same check studies/config.py uses for Render: the RENDER variable is set.
+        self.assertEqual(limits_line({"RENDER": "true"}), self.LOCAL + self.SLEEP)
+        self.assertEqual(limits_line({"RENDER": ""}), self.LOCAL)
+
+    def test_the_minutes_follow_the_constants(self):
+        import app as app_module
+        with patch.object(app_module, "STAGED_SECONDS", 3600), patch.object(app_module, "RESULT_DOWNLOAD_SECONDS", 300):
+            line = limits_line()
+        self.assertIn("uploads kept up to 60 minutes, results up to 5 minutes, sometimes less.", line)
+
+    def test_the_results_wording_is_the_results_page_wording(self):
+        # Ruling (f): no third wording for how long results are kept.
+        template = (Path(__file__).resolve().parent.parent / "templates" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("results remain available for up to 10 minutes, sometimes less.", template)
+        self.assertIn("results up to 10 minutes, sometimes less.", limits_line())
+
+
+class UploadPageSafetyTest(unittest.TestCase):
+    """Design A section 3: the upload page keeps its scripts, its policy header and its length."""
+
+    # Measured on the tree before group A (2026-12-07): four <script nonce=...> tags and this policy.
+    SCRIPT_TAGS = 4
+    POLICY = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' "
+              "'nonce-X'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; "
+              "frame-ancestors 'none'")
+
+    def test_no_new_script_no_inline_event_no_external_address_and_the_same_policy(self):
+        response = app.test_client().get("/")
+        page = response.get_data(as_text=True)
+        self.assertEqual(len(re.findall(r"<script nonce=", page)), self.SCRIPT_TAGS)
+        self.assertEqual(len(re.findall(r"<script", page)), self.SCRIPT_TAGS)
+        self.assertIsNone(re.search(r"\son[a-z]+=", page))
+        self.assertIsNone(re.search(r'(?:src|href|action)="(?:https?:)?//', page))
+        policy = re.sub(r"'nonce-[^']+'", "'nonce-X'", response.headers["Content-Security-Policy"])
+        self.assertEqual(policy, self.POLICY)
+
+    def test_the_upload_page_is_not_longer_than_before_group_a(self):
+        # Ruling (g): visible words of GET / (Auto-detect; a closed disclosure counts as its title only; hidden
+        # elements, scripts and <noscript> do not count) were 218 on the tree before group A (2026-12-07).
+        self.assertLessEqual(upload_page_words(), 218)
+
+    def test_on_render_the_upload_page_is_not_longer_than_before_group_a(self):
+        # Repair review M-1: on Render the sleep sentence (ruling e) is shown, so it is measured there too. Measured
+        # on the tree before group A with RENDER set: 195 words with saved studies off (as on a host where they are
+        # not set up) and 218 with them on (no sentence there depended on RENDER).
+        # Ruling (g) as amended by the coordinator on 2026-12-07: on Render the page may be 3 words longer than
+        # before (198 and 221). It carries the 15-word sleep sentence and keeps the help "Select all files at
+        # once.", which the repair had cut to pay for that sentence.
+        with patch("study_views.enabled", return_value=(False, "not set up on this host")):
+            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 198)
+        with patch("study_views.enabled", return_value=(True, None)):
+            self.assertLessEqual(upload_page_words({"RENDER": "true"}), 221)
+
+    def test_the_file_box_says_to_select_all_files_at_once(self):
+        # A second choice in a browser's file box replaces the first, so the page says to choose them together.
+        page = app.test_client().get("/").get_data(as_text=True)
+        self.assertIn('<p class="help">Select all files at once.</p>', page)
+
+
+def upload_page_words(environment=None):
+    """Visible words of GET / (Auto-detect) with the given environment variables (none: RENDER unset)."""
+
+    with patch.dict(os.environ, environment or {}):
+        if environment is None:
+            os.environ.pop("RENDER", None)
+        page = app.test_client().get("/").get_data(as_text=True)
+    counter = VisibleWords()
+    counter.feed(page)
+    return counter.words
+
+
+class VisibleWords(HTMLParser):
+    """Counts the words a reader sees: not in hidden elements, and inside a closed <details> only in its summary."""
+
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__()
+        self.stack, self.words = [], 0  # stack of (tag, hidden, closed details)
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.VOID:
+            names = dict(attrs)
+            hidden = tag in {"script", "style", "noscript", "template"} or "hidden" in names
+            self.stack.append((tag, hidden, tag == "details" and "open" not in names))
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                return
+
+    def handle_data(self, data):
+        tags = [tag for tag, _, _ in self.stack]
+        if any(hidden for _, hidden, _ in self.stack):
+            return
+        if any(closed and tags[index + 1:index + 2] != ["summary"] for index, (_, _, closed) in enumerate(self.stack)):
+            return
+        self.words += len(data.split())
 
 
 class ChartTextTest(unittest.TestCase):

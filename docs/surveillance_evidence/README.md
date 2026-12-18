@@ -35,13 +35,32 @@ links, results heading, detailed sections) is unchanged, so the `after_*` captur
 | `simplified_one_off_results_1440_full.jpg` | The same page from top to bottom (shown at 0.45 scale): heading, data line, cards, sentence, panels, then the notes (QC source; the pooled line with the closed "How pooled rows are linked" disclosure), the share row ("Share this overview", CSV, PNG, PDF, Copy summary), the two closed disclosures, the footer line, and the detailed sections. |
 | `simplified_one_off_results_360_top.jpg` | The same page at 360 x 800: the data line takes six lines, and only the labels of the first two cards show at the bottom of the first screen, not their numbers. |
 
+The `visitor_*` screenshots show the visitor-upload change (rules V-A1 and V-A2, the example button, the limits
+line), a later change on this branch made on December 7, 2026 after commit `add09ce`; the hosted staging site
+runs `add09ce` and does not have it. They were taken on December 7, 2026 with headless Chrome against the
+application running locally from that tree, with saved studies switched on and a scratch database (so the header
+shows "Saved studies (sign in)" and the review shows the saved-study pointer). The register is the synthetic
+register `examples/surveillance/synthetic_surveillance_register.csv`. The two upload-page captures were taken again
+later that day, the same way, after the help "Select all files at once." was put back under the file box. Details:
+[`../SURVEILLANCE_CAPABILITIES.md`](../SURVEILLANCE_CAPABILITIES.md).
+
+| File | What it shows |
+| --- | --- |
+| `visitor_upload_page_1440.jpg` | The upload page at 1440 px (full page, shown at 0.6 scale), Auto-detect selected: "Your files" with the badge "Required without a register" and the help "Select all files at once."; the "Surveillance sample register" field with the badge "Optional" and its "what is this?" disclosure; the limits line "Up to 20 files, 10 MB in total. One analysis at a time; uploads kept up to 30 minutes, results up to 10 minutes, sometimes less." (no sleep sentence: the app was not on Render); the publication checkbox, "Review files", and the data note with "Open saved studies"; the card "No data yet?" with one button "See an example dashboard (simulated data)" and the closed "Other examples (4)"; the closed disclosures below. |
+| `visitor_upload_page_360.jpg` | The same page at 360 px in one column; no sideways scrolling. |
+| `visitor_register_review_1440.jpg` | The review after the synthetic register was uploaded alone in the register field, 1440 px (full page, 0.6 scale): "Ready to analyze", "1 file recognized as surveillance sample register only.", the saved-study pointer, Run analysis enabled, one row in the files table (10 specimen rows), "Surveillance overview from the sample register" under the analyses that will run, and the note "This register alone gives the Surveillance overview only …". The sticky action bar appears mid-page because of the full-page capture. |
+| `visitor_register_only_results_1440_top.jpg` | The results of that run, first screen at 1440 x 900: "On this page" lists only Overview and Data and methods; the heading "Surveillance sample register" with the badge "Overview only"; the data line; the cards 8 received, 6 sequenced, 4 usable ("linkage to sequences appears after a detailed analysis") and 66.7% recovery; the plain sentence; the top of the two charts. No run-count line and no findings column. |
+| `visitor_register_only_results_360_top.jpg` | The same page, first screen at 360 x 780: the toolbar, "On this page", the heading with "Overview only", "Download results", the data line, and the first two cards; no sideways scrolling. |
+
 The width and zoom measurements behind these captures (six widths, 34 zoom and text-size conditions, Letter and A4
 prints) are summarized in `../SURVEILLANCE_CAPABILITIES.md`.
 
 ## Sample exports (`sample_exports/`)
 
-Made from the bundled synthetic surveillance example through the ordinary one-off route (upload page, example
-"Surveillance overview", then run). The application names every download of a simulated run with the prefix
+Made from the bundled synthetic surveillance example through the ordinary one-off route (the form field
+`run_surveillance_example`, which stages the example files for the review, then run; since December 7, 2026 this
+two-step path has no button on the upload page, and the button "See an example dashboard (simulated data)" runs the
+same files straight to the results). The application names every download of a simulated run with the prefix
 `SIMULATED_`, and each file also says inside that its records are simulated.
 
 | File | What it is |

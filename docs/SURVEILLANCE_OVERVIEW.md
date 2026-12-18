@@ -6,8 +6,11 @@ settings, scientific-file corrections, the new page order, the five review fix r
 commit `6c5fdfa` on that branch, which was pushed to GitHub under the same name on December 3. The label-spelling
 rules of December 4 ("Label spellings" below) are a later commit on that branch, made after that push. The simpler
 layout of the overview block described in "The results page, top to bottom" is a later change on this branch, made
-on December 6, 2026 after commit `5bce444`: it changes what the page shows and where, not any number, rule or
-export file. Nothing was merged into `main` or deployed by this work.
+on December 6, 2026 after commit `5bce444` (commit `add09ce`): it changes what the page shows and where, not any
+number, rule or export file. What a visitor can upload in the one-off route (rules V-A1 and V-A2 under
+"Validation", the register field in Auto-detect, the example button) is a later change on this branch, made on
+December 7, 2026 after commit `add09ce`; the hosted staging site runs `add09ce` (updated on December 7, 2026) and
+does not have it. Nothing was merged into `main`.
 
 The surveillance overview is the top of the existing results page. The detailed analyses follow underneath. One
 result object (`genomics/surveillance_overview.py`) feeds the page, the summary sentence, the charts, the overview
@@ -128,8 +131,10 @@ sent through the individual FASTA-metadata validator.
   column list (a test keeps the checked-in copy equal). Download it from the upload page or
   `/examples/surveillance_register_template.csv`. The upload page's column list is built from the same schema.
 - **Synthetic worked example:** `examples/surveillance/synthetic_surveillance_register.csv` (8 individual and 2
-  pooled invented specimens). "Try an example > Surveillance overview" runs it with the integrated example files
-  through the normal review. All example data are synthetic.
+  pooled invented specimens). Since December 7, 2026 the upload page's button "See an example dashboard (simulated
+  data)" (under "No data yet?") runs it with the integrated example files and shows the results at once, without a
+  review step. The form field `run_surveillance_example` runs the same files through the normal review for scripts
+  (`validation/make_surveillance_sample_exports.py`) and has no button. All example data are synthetic.
 
 ### Recognition, aliases, and column mapping
 
@@ -143,9 +148,19 @@ sent through the individual FASTA-metadata validator.
 - **Automatic recognition (one-off upload).** A table is a register when it has Specimen_ID and Sample_Kind (by
   name or alias) and an outcome column (Sequenced or Genome_QC_Status). An early-stage register without outcome
   columns is recognized by Specimen_ID and Sample_Kind alone, but only when no other role fits the table. Pooled
-  metadata with only a Specimen_ID column is never taken for a register.
+  metadata with only a Specimen_ID column is never taken for a register. Rule V-A2 (December 7, 2026; recognition
+  itself is unchanged): a table that is not recognized but looks like a register (at least three register fields
+  by name or alias, at least one of them register-specific: Specimen_ID, Sample_Kind, Sequenced,
+  Genome_QC_Status, Genome_QC_Rule, Representative_Sequence_ID or Typing_Scheme; and a required field missing) is
+  named in the review: "<file> looks like a surveillance sample register (it has 'h1', 'h2', …) but has no X
+  column under this name or a documented alias. Choose 'Surveillance sample register' for this file in the table
+  below to pick its columns, or choose 'Not used' to leave it out. If it is sample metadata, choose its role
+  instead." Its role select shows "Choose…", and Run stays disabled until a role is chosen. Before, the app
+  suggested "Not used" for such a table and Run was enabled, so the file could be left out silently. A saved
+  study's batch form is unchanged.
 - **Declared register.** A file put in the register field, or given the role "Surveillance sample register" in
-  the review, is a register whatever its headers.
+  the review, is a register whatever its headers. Since December 7, 2026 the register field is also shown in
+  Auto-detect (badge "Optional"), and the Auto-detect file box reads "Required without a register".
 - **Mapping in the one-off review.** For a register, "Columns used from <file>" shows one select per field (the
   current column preselected, and "(not used)"), and lists the unused columns. Two headers for one field (also an
   exact duplicate header), or one column chosen for two fields, must be settled by a choice. A missing required
@@ -232,7 +247,12 @@ exactly as written; look-alike genotype names are only named. IDs are only flagg
 Refused, with row numbers: missing required columns; a blank Specimen_ID; a value outside the allowed list; pass or
 fail without Sequenced = yes; a date that is not YYYY-MM-DD; two sequence IDs in one cell; one sequence ID for two
 specimens; a Genotype without a Typing_Scheme; the same Specimen_ID twice with different values (also when they
-differ only in the spelling of a label).
+differ only in the spelling of a label). Since December 7, 2026 these messages also name the specimen and the
+value, for example "Collection_Date must be YYYY-MM-DD (no date is guessed): row 3, SYN-SP002, '2026-13-09'. Write
+dates as YYYY-MM-DD, for example 2026-03-09." (values and IDs cut to 40 characters, at most 6 rows listed, then
+"and N more"; values shown as written; the page escapes them). Only the wording changed: the same registers are
+refused or accepted, with the same rows and warnings, and each message keeps its earlier opening words. A missing
+Sample_Kind or Specimen_ID column adds "If the file has no such column, add one …" to "Choose the column for X.".
 
 Warned: an exact repeat of a row (counted once); a year-only or year-month date (kept, but left out of charts by
 date); ignored extra columns; representative IDs in pooled rows (ignored); genotype labels in pooled rows (not
@@ -242,13 +262,42 @@ that matches an uploaded
 sequence record only when letter case is ignored (not linked). Listed as information ("Label spellings"): the
 label spellings that will be counted together and the look-alike genotype names that will be counted separately.
 
-An invalid register disables Run and names only the register; the scientific files are not changed. A register
-uploaded alone in the one-off route gives one message with the next step. When saved studies are switched on, it
-names both ways (add sequences or pooled variant files, or keep the records in a saved study) and the review shows
-the note on saved studies. When they are switched off, it reads "The surveillance sample register is used together
-with individual sequences or pooled variant files; add those files, or the register alone cannot be analyzed.",
-the analysis-plan row reads "Needs individual sequences or pooled variant files", and saved studies are not
-mentioned.
+An invalid register disables Run and names only the register; the scientific files are not changed.
+
+**Rule V-A1, a register alone in the one-off route (changed December 7, 2026).** Before, a register uploaded
+alone was refused: with saved studies switched off the message read "The surveillance sample register is used
+together with individual sequences or pooled variant files; add those files, or the register alone cannot be
+analyzed." (with saved studies on, "A sample register cannot be analyzed on its own here. …"), and the
+analysis-plan row read "Needs individual sequences or pooled variant files". A register with only a reference
+FASTA was not refused: it ran and gave a page headed "Individual Pathogen Sequences" with "0 linked" and no detailed
+section. Now:
+- A valid register with nothing else, or with only a reference FASTA, is ready. The review note reads
+  "<file> (surveillance sample register): This register alone gives the Surveillance overview only (specimen
+  cards and charts). Add individual sequences with their metadata, or a pooled variant table, for the detailed
+  analyses." and, with a reference, adds "The reference genome <file> is checked but not used by any analysis
+  without individual sequences or a pooled variant table." With saved studies switched on, the ready text is
+  followed by "To keep these specimen records between visits, use a saved study: Open saved studies."
+- The run gives a page titled "Surveillance sample register" with the badge "Overview only": the overview (data
+  line, cards, plain sentence, charts, notes, exports) and "Data and methods". It is built with
+  `build_overview(linked=False)`, the path a saved study without a detailed analysis already uses, so the
+  usable-genome card says "linkage to sequences appears after a detailed analysis" and the existing note "No
+  detailed analysis has run for these data yet …" is shown. No run-count line, no findings column, no
+  "Unavailable analyses" block. The numbers are those the same register gives beside a pooled variant table.
+- Any other file in use that needs a partner file (sample metadata without sequences; a per-position table or
+  pooled-sample metadata without a pooled variant table; an annotation, variant profiles or masked sites without
+  either) keeps the review not ready, with a problem that names it, for example "<file> (Individual-sequence
+  metadata) is not used without individual sequences (FASTA). Upload individual sequences (FASTA) with it, or
+  choose 'Not used' for this file; the register alone gives the Surveillance overview only." A file set to "Not
+  used" does not count; a file the app does not recognize or cannot read is listed in the files table with its
+  reason and does not stop the run, as beside sequences.
+- Only an upload with no detailed input at all (no sequences, no pooled variant table) reaches the overview-only
+  page. A failed sequence comparison or pooled analysis with a register behaves as before (the review is returned
+  with "Your files are still on the server", and the files are kept). A saved study's run is never shown as
+  overview only.
+Reason: the owner's request of December 6, 2026 for "a working example where people can upload and test things
+and have a actual dashboard that works"; rule V-A1 is the coordinator's reading of it. Tested locally on one
+computer with the Flask test client and simulated files; tests named `test_v_a1_…` in
+`tests/test_register_mapping.py`, `tests/test_mode_upload.py` and `tests/test_study_integration.py`.
 
 ## How each number is calculated
 

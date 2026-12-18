@@ -35,6 +35,8 @@ ORDER = {
     "combined": ["overview", "cross-source", "relationships", "variation", "temporal", "quality", "advanced",
                  "downloads"],
     "separate": ["overview", "relationships", "variation", "temporal", "quality", "advanced", "downloads"],
+    # A register without sequences or a pooled variant table (rule V-A1): the overview and the downloads only.
+    "register": ["overview", "downloads"],
 }
 # Figures drawn inside their own panels (annotation, experimental grouping), not in the figure lists.
 PANEL_FIGURES = {"mutation_annotation_overview", "mutation_profile_heatmap", "mutation_group_heatmap",

@@ -1280,12 +1280,14 @@ def build_overview(result, register=None, source_label=UPLOADED, analysis_time=N
                             "unused_columns": list(register.get("ignored_columns") or []),
                             "original_headers": list(register.get("original_headers") or [])}
     kinds = (f" ({len(individual):,} individual, {len(pooled):,} pooled)" if len(pooled) and len(individual) else "")
+    # The words about detailed sections are written only when a detailed analysis exists (`linked`).
     if active:
         overview["scope"] = (f"Uploaded register, filtered view: {len(table):,} of {selection['total']:,} "
-                             f"specimen(s){kinds}; {selection['text']}. Detailed sections below are not filtered")
+                             f"specimen(s){kinds}; {selection['text']}"
+                             + (". Detailed sections below are not filtered" if linked else ""))
     else:
-        overview["scope"] = (f"Uploaded register: {len(table):,} specimen(s){kinds}; detailed sections below use "
-                             "only the files analyzed in this run")
+        overview["scope"] = (f"Uploaded register: {len(table):,} specimen(s){kinds}"
+                             + ("; detailed sections below use only the files analyzed in this run" if linked else ""))
     if record.get("scope"):  # a saved study describes its own scope (study, revisions)
         overview["scope"] = record.pop("scope")
     overview["pooled"] = pooled_summary(pooled, ids, linked)
