@@ -354,6 +354,17 @@ class BuiltScriptAndSourcesTest(unittest.TestCase):
         built = (ROOT / "static" / "app" / "app.css").read_text(encoding="utf-8")
         self.assertRegex(built, r"\.tw\\:border-control-border \{\s*border-color: var\(--control-border\);\s*\}")
 
+    def test_the_chosen_appearance_segment_is_marked_in_forced_colours(self):
+        # Repair after the step 5 checks (C-S1): forced colours drop the accent fill, the only mark of the chosen
+        # segment, so it gets a thicker edge (no colour: system colours are not allowed, test_frontend_tokens), in the
+        # source and in the built stylesheet.
+        rule = (r'@media \(forced-colors: active\) \{\s*\.shell-segments \[role="radio"\]\[data-state="checked"\] '
+                r'\{\s*border-width: 3px !important;\s*\}')
+        shell = without_comments((SOURCE / "styles" / "shell.css").read_text(encoding="utf-8"))
+        self.assertRegex(shell, rule)
+        built = (ROOT / "static" / "app" / "app.css").read_text(encoding="utf-8")
+        self.assertRegex(built, rule)
+
 
 if __name__ == "__main__":
     unittest.main()

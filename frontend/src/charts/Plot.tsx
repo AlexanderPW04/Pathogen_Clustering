@@ -10,11 +10,14 @@ declare global {
   interface Window { Plotly?: typeof PlotlyTypes }
 }
 
+/** What startHere below reads and writes of one of Plotly's axes (the range its "Reset axes" button goes back to). */
+type PlotAxis = { range: unknown[]; autorange?: boolean | string; _autorangeInitial?: boolean | string; _rangeInitial0?: unknown; _rangeInitial1?: unknown }
+
 /** The element Plotly draws into, with what Plotly adds to it. */
 export type PlotElement = HTMLDivElement & {
   data: PlotlyTypes.Data[]
   layout: Partial<PlotlyTypes.Layout>
-  _fullLayout?: { margin?: { b?: number } }
+  _fullLayout?: { margin?: { b?: number }; xaxis?: PlotAxis; yaxis?: PlotAxis }
   on(event: 'plotly_click', handler: (event: PlotlyTypes.PlotMouseEvent) => void): void
   on(event: 'plotly_selected', handler: (event: PlotlyTypes.PlotSelectionEvent | undefined) => void): void
   on(event: 'plotly_relayout', handler: (event: PlotlyTypes.PlotRelayoutEvent) => void): void
@@ -25,12 +28,41 @@ export type PlotElement = HTMLDivElement & {
 // chart then shrank to its box's minimum height after a resize). The ResizeObserver below follows the box instead.
 // The image button is removed: the chart's own download buttons write the filters into the picture.
 // The mode bar is always shown (not only on hover), so a touch user finds zoom and reset too. Its buttons cannot be
-// reached with the keyboard (Plotly draws them as links without an address): a keyboard user has each chart's own
-// controls (its range fields, where it has them) and "Reset view", but no keyboard way to zoom, pan or box-select.
+// reached with the keyboard (Plotly draws them as links without an address): a keyboard user zooms from the chart
+// menu (pressZoom below). Moving the view sideways and the box selection have no keyboard way: the data table lists
+// the values.
 export const PLOT_CONFIG: Partial<PlotlyTypes.Config> = {
   responsive: false, displaylogo: false, scrollZoom: false, displayModeBar: true,
   modeBarButtonsToRemove: ['toImage', 'lasso2d', 'autoScale2d', 'hoverCompareCartesian', 'hoverClosestCartesian',
                            'toggleSpikelines'],
+}
+
+export type Zoom = 'in' | 'out' | 'reset'
+
+/** Plotly's toolbar links have no name, so a screen reader would read them as empty links. They are hidden from it:
+ *  the chart menu is the way for a keyboard and a screen reader (rulings F27 item 5). A mouse still uses them. */
+export function hideToolbarFromReaders(plot: PlotElement | null) {
+  plot?.querySelector('.modebar')?.setAttribute('aria-hidden', 'true')
+}
+
+/** What "Zoom in", "Zoom out" and "Reset zoom" of the chart menu do: a click on that button of the plot's own toolbar
+ *  (data-attr and data-val are Plotly's names for it), so every kind of axis zooms exactly as it does with the mouse. */
+export function pressZoom(plot: PlotElement | null, zoom: Zoom) {
+  plot?.querySelector<HTMLElement>(`.modebar-btn[data-attr="zoom"][data-val="${zoom}"]`)?.click()
+}
+
+/** The ranges a reset (the toolbar's, the menu's, a double click) goes back to are those of the view drawn now. Plotly
+ *  itself keeps the ranges of its very first drawing, so after a control gave the chart another scale or another range
+ *  (a linear axis after a logarithmic one, a mutation with higher frequencies) a reset would show the wrong part. This
+ *  is Plotly's own rule for the first drawing: an end that is found from the data is left open. */
+function startHere(plot: PlotElement) {
+  for (const axis of [plot._fullLayout?.xaxis, plot._fullLayout?.yaxis]) {
+    if (!axis?.range) continue
+    const auto = axis.autorange
+    axis._autorangeInitial = auto
+    axis._rangeInitial0 = auto === true || auto === 'min' || auto === 'max reversed' ? undefined : axis.range[0]
+    axis._rangeInitial1 = auto === true || auto === 'max' || auto === 'min reversed' ? undefined : axis.range[1]
+  }
 }
 
 const NARROW_PLOT = 560  // below this width (CSS pixels) the legend goes under the chart
@@ -101,12 +133,30 @@ export function fitNarrow(narrow: boolean, figure: Figure, viewKey = 0, width = 
              legend: { ...layout.legend, orientation: 'h', x: 0, xanchor: 'left', yref: 'container', y: 1 - MODE_BAR / height,
                        yanchor: 'top' } as Partial<PlotlyTypes.Legend> }
   }
-  const room = LEGEND_ROW * (names.length >= 2 ? legendRows(names, (width || NARROW_PLOT) - 16) : 0)
+  // Plotly 2.35 draws a legend under the plot at most as tall as the plot and scrolls the rest, so the room made for it
+  // is never more than that (else a long legend left a blank band above it). In the expanded view (grow false) the
+  // plot and the legend share the fixed height, so the legend gets at most half of it.
+  const plotHeight = (layout.height || 400) - (fitted.margin?.t ?? MODE_BAR) - (margin.b ?? 60)
+  const rows = LEGEND_ROW * (names.length >= 2 ? legendRows(names, (width || NARROW_PLOT) - 16) : 0)
+  const room = Math.max(0, Math.min(rows, Math.floor(grow ? plotHeight : plotHeight / 2)))
+  const yaxis = layout.yaxis || {}
   return { ...fitted, height: (layout.height || 400) + (grow ? room : 0),
            legend: { ...layout.legend, orientation: 'h', x: 0, xanchor: 'left', yref: 'container', y: 0, yanchor: 'bottom',
                      font: { ...layout.legend?.font, size: NARROW_LEGEND_FONT } } as Partial<PlotlyTypes.Legend>,
            margin: { ...fitted.margin, l: Math.min(margin.l ?? 64, 48), r: 8, b: (margin.b ?? 60) + room },
-           xaxis: { ...fitTitle(layout.xaxis, (width || NARROW_PLOT) - 64), nticks: 4 }, yaxis: { ...layout.yaxis, nticks: 5 } }
+           xaxis: { ...fitTitle(layout.xaxis, (width || NARROW_PLOT) - 64), nticks: 4 },
+           // A category axis keeps every name (nticks would let Plotly leave out most of them); listed tick names are
+           // shortened to a little over half the plot's width (the hover and the data table keep the whole name).
+           yaxis: { ...yaxis, ...(yaxis.type === 'category' ? {} : { nticks: 5 }),
+                    ...(Array.isArray(yaxis.ticktext) ? { ticktext: yaxis.ticktext.map((text) => shortLabel(String(text), (width || NARROW_PLOT) * 0.55)) } : {}) } }
+}
+
+/** A tick name cut at its end with an ellipsis when it is wider than `room` pixels (12 px text, about 6 px a letter). The name is already
+ *  escaped for Plotly (plotText), so an entity such as &amp; counts as one letter and is never cut in two. */
+export function shortLabel(text: string, room: number): string {
+  const letters = text.match(/&(#\d+|\w+);|[\s\S]/g) || []
+  const most = Math.max(12, Math.floor(room / 6))
+  return letters.length <= most ? text : `${letters.slice(0, most - 1).join('').trimEnd()}\u2026`
 }
 
 /**
@@ -170,7 +220,8 @@ export function Plot({ figure, label, describedBy, onClick, onSelected, onRelayo
     drawnKey.current = latest.current.viewKey
     const draw = () => window.Plotly!.react(plot, figure.data as PlotlyTypes.Data[],
                                             fitNarrow(narrow, figure, latest.current.viewKey, width, !fixedHeight), PLOT_CONFIG)
-    ;(sameView ? keep(draw) : draw()).then(() => latest.current.onDrawn?.(), (error) => latest.current.onError?.(error))
+    const drawing = sameView ? keep(draw) : draw().then(() => startHere(plot))
+    drawing.then(() => { hideToolbarFromReaders(plot); latest.current.onDrawn?.() }, (error) => latest.current.onError?.(error))
   }, [figure])
 
   // Once: the event handlers, and a watcher of the box's width (opening a disclosure, a navigation that changes

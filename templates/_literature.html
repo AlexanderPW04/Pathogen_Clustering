@@ -180,7 +180,7 @@
               <p class="quote">“{{ fact.quote }}”</p>
               <p class="help">{{ fact.title or fact.article }} · {{ fact.article }} · {{ fact.section or 'section unknown' }} · passage {{ fact.passage }}{% if fact.url %} · <a href="{{ fact.url }}" rel="noopener noreferrer" target="_blank">open publication</a>{% endif %}</p>
               <table class="score-components"><tbody>
-                {% for item in sc.components %}<tr><td>{{ item.name }}</td><td class="score-value">{{ item.points }}/{{ item.maximum }}</td><td><span class="component-state {{ item.state }}">{{ {'supports': 'Supports', 'missing': 'Missing', 'contradicts': 'Contradicts'}[item.state] }}</span></td><td class="help">{{ item.finding }}</td></tr>{% endfor %}
+                {% for item in sc.components %}<tr><th scope="row">{{ item.name }}</th><td class="score-value">{{ item.points }}/{{ item.maximum }}</td><td><span class="component-state {{ item.state }}">{{ {'supports': 'Supports', 'missing': 'Missing', 'contradicts': 'Contradicts'}[item.state] }}</span></td><td class="help">{{ item.finding }}</td></tr>{% endfor %}
               </tbody></table>
               <p class="help">{{ sc.note }} Technical status: {{ fact.status }}; {{ fact.comparison }}{% if fact.second_stage %}; second check: {{ fact.second_stage }}{% endif %}. Link: {{ fact.linkage }}.{% if fact.notes %} {{ fact.notes }}{% endif %}</p>
               {% if fact.reasoning %}<p class="help">Model summary: {{ fact.reasoning }}</p>{% endif %}
@@ -238,7 +238,7 @@
 
   <details id="technical-details"><summary>Technical details: evidence, record links, requests, and limitations</summary>
     {% if lit.pre_analysis and lit.gaps %}
-      <h4>Metadata that could be improved</h4>
+      <h3 class="as-h4">Metadata that could be improved</h3>
       <p>{{ lit.gaps|length }} of {{ lit.gap_total }} samples have missing or broad collection details. Your original files and values are kept unchanged.</p>
       <div class="scroll" role="region" aria-label="Table: metadata that could be improved" tabindex="0"><table><thead><tr><th>Sample</th><th>Source</th><th>Location</th><th>Date</th><th>What could be improved</th></tr></thead>
         <tbody>{% for row in lit.gaps %}<tr><td>{{ row.Sample_ID }}</td><td>{{ row.Sample_Source }}</td><td>{{ row.Location or '—' }}</td><td>{{ row.Collection_Date or '—' }}</td><td>{{ row.Gaps|join('; ') }}</td></tr>{% endfor %}</tbody></table></div>
@@ -298,7 +298,7 @@
     {% if lit.download_id and lit.files %}
       <p class="section-downloads"><strong>Evidence downloads:</strong> {% for name in lit.files %}<a href="{{ url_for('result_download', download_id=lit.download_id, filename=name) }}">{{ name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
     {% endif %}
-    <h4>Uncertainty and limitations</h4>
+    <h3 class="as-h4">Uncertainty and limitations</h3>
     <ul class="notes">
       <li>A publication being linked to a sample does not mean the article describes that sample's collection site.</li>
       <li>Model output is checked for exact quotations and for the sample being named, but a quotation can still be misread; every change needs a person's approval.</li>

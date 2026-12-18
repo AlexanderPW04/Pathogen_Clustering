@@ -1,6 +1,10 @@
 // The chart frame of increment 11 (DESIGN.md 5.2 and 5.5), by keyboard, in the installed Chrome (test tooling; never
 // shipped): for every plot of every chart kind, the chart menu (Enter opens it on "Expand", the arrow keys move,
-// Escape closes it and the focus is back on "Chart menu"); the expanded view (Enter on "Expand": a dialog with the
+// Escape closes it and the focus is back on "Chart menu"); the zoom items of that menu (build step 5, rulings F28 item
+// 2: in, in, out, reset give the ranges that the same clicks on Plotly's toolbar give, with the menu open and
+// the focus on the item all along; the genome chart's From and To follow; after another scale was chosen a reset goes
+// back to that scale's own range; a zoom made this way survives a change of theme; nothing is requested or stored);
+// the expanded view (Enter on "Expand": a dialog with the
 // focus inside, a second plot drawn wider than the chart, at the view the chart shows; Escape closes it, the focus is
 // back on "Chart menu" and the chart's own view is unchanged); and the data table (opened from the keyboard, a column
 // sorted ascending, descending and back by Enter on its name, with aria-sort; a missing value "—" last both ways; the
@@ -39,13 +43,55 @@ const focusBack = (page) => page.waitForFunction(() => document.activeElement.cl
 const liveRange = (plot) => plot.evaluate((p) => [p._fullLayout.xaxis.range, p._fullLayout.yaxis.range]
   .map((r) => r.map((v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v))))
 
+// How long a zoom takes to be drawn, also where the chart draws itself again from it (the genome chart).
+const drawn = (page) => page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 90)))
+// The same view. An axis that Plotly fits to the data comes back a little different when the plot's size has changed
+// since (its room is in pixels): ends may differ by half a percent of the range. Dates are compared as times.
+const number = (value) => (typeof value === 'string' && Number.isNaN(Number(value)) ? Date.parse(`${value.replace(' ', 'T')}Z`) : Number(value))
+const near = (a, b) => a.every((range, axis) => {
+  const [from, to] = range.map(number), [from2, to2] = b[axis].map(number)
+  return Math.max(Math.abs(from - from2), Math.abs(to - to2)) <= 0.005 * Math.abs(to - from)
+})
+const ZOOMS = [['in', 'Zoom in'], ['in', 'Zoom in'], ['out', 'Zoom out'], ['reset', 'Reset zoom']]
+// A person presses the next key once the focus is on a row; so do these checks.
+const onRow = (page, text) => page.waitForFunction((t) => document.activeElement.getAttribute('role') === 'menuitem'
+  && document.activeElement.textContent === t, text, { timeout: 2000 }).catch(() => null)
+const openMenu = async (page, menu) => {
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('[role="menu"]')
+  await onRow(page, 'Expand')
+}
+const closeMenu = async (page) => {
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('[role="menu"]', { state: 'detached' })
+  await focusBack(page)
+}
+/** With the menu open: the arrow keys, row by row, to the item of these words, then Enter. */
+const choose = async (page, words) => {
+  const { rows, at } = await page.evaluate(() => {
+    const items = [...document.querySelectorAll('[role="menuitem"]')]
+    return { rows: items.map((item) => item.textContent), at: items.indexOf(document.activeElement) }
+  })
+  const to = rows.indexOf(words)
+  for (let row = at; row !== to;) {
+    await page.keyboard.press(to > row ? 'ArrowDown' : 'ArrowUp')
+    row += to > row ? 1 : -1
+    await onRow(page, rows[row])
+  }
+  await page.keyboard.press('Enter')
+  await drawn(page)
+}
+const positions = (plot) => plot.evaluate((p) => [...p.closest('.ichart').querySelectorAll('input[type="number"]')].map((field) => field.value))
+
 const browser = await chromium.launch({ executablePath: CHROME, headless: true })
 try {
   for (const scheme of SCHEMES) for (const width of WIDTHS) for (const name of PAGES) {
     const where = `${name} ${width} ${scheme}`
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce', acceptDownloads: true })
     const page = await context.newPage()
-    const errors = []
+    const errors = [], requests = []
+    page.on('request', (request) => { if (!/^(data|blob):/.test(request.url())) requests.push(`${request.method()} ${request.url()}`) })
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
     page.on('pageerror', (e) => errors.push(String(e)))
     await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)) })
@@ -87,28 +133,73 @@ try {
       await page.keyboard.press('Enter')
       await page.waitForSelector('[role="menu"]')
       const items = await page.locator('[role="menu"] [role="menuitem"]').allTextContents()
-      // a person presses the next key once the focus is on a row; so does this check
-      const onRow = (text) => page.waitForFunction((t) => document.activeElement.getAttribute('role') === 'menuitem'
-        && document.activeElement.textContent === t, text, { timeout: 2000 }).catch(() => null)
-      await onRow('Expand')
+      await onRow(page, 'Expand')
       const first = await focused(page)
       await page.keyboard.press('ArrowDown')
-      await onRow('Download current chart (PNG)')
+      await onRow(page, 'Zoom in')
       const second = await focused(page)
       await page.keyboard.press('Escape')
       await page.waitForSelector('[role="menu"]', { state: 'detached' })
       await focusBack(page)
       const back = await focused(page)
-      check(`${label}: the menu opens with Enter on "Expand", holds the three items, the arrow moves, Escape gives the focus back`,
-        same(items, ['Expand', 'Download current chart (PNG)', 'Download current chart (SVG)']) && first.text === 'Expand' && first.role === 'menuitem'
-          && second.text === 'Download current chart (PNG)' && back.menuButton, { items, first, second, back })
+      check(`${label}: the menu opens with Enter on "Expand", holds the six items, the arrow moves, Escape gives the focus back`,
+        same(items, ['Expand', 'Zoom in', 'Zoom out', 'Reset zoom', 'Download current chart (PNG)', 'Download current chart (SVG)']) && first.text === 'Expand' && first.role === 'menuitem'
+          && second.text === 'Zoom in' && back.menuButton, { items, first, second, back })
+      // the zoom: the same four steps with the mouse on Plotly's toolbar and by keyboard in the menu
+      const atFirst = await liveRange(plot)
+      const mouse = []
+      for (const [val] of ZOOMS) {
+        const button = plot.locator(`.modebar-btn[data-attr="zoom"][data-val="${val}"]`)
+        await button.evaluate((b) => b.scrollIntoView({ block: 'center' }))
+        await button.click()
+        await drawn(page)
+        mouse.push({ range: await liveRange(plot), fields: await positions(plot) })
+      }
+      const sent = requests.length
+      const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]))
+      const keys = [], places = []
+      await openMenu(page, menu)
+      for (const [, words] of ZOOMS) {
+        await choose(page, words)
+        keys.push({ range: await liveRange(plot), fields: await positions(plot) })
+        const at = await focused(page)
+        places.push(at.role === 'menuitem' && at.text === words)
+      }
+      await closeMenu(page)
+      const backAgain = await focused(page)
+      check(`${label}: Zoom in, in again, out and Reset zoom by keyboard give the toolbar's ranges; the menu stays open with the focus on the item; Escape gives the focus back; no request, nothing stored`,
+        keys.every((step, i) => near(step.range, mouse[i].range) && same(step.fields, mouse[i].fields))
+          && !near(keys[0].range, atFirst) && !near(keys[1].range, keys[0].range) && near(keys[3].range, atFirst)
+          && places.every(Boolean) && backAgain.menuButton && requests.length === sent
+          && stored === await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])),
+        { atFirst, mouse, keys, places, backAgain, requests: requests.slice(sent) })
+      if (kind === 'genome_positions') {
+        const round = (range) => [String(Math.max(1, Math.round(range[0]))), String(Math.round(range[1]))]
+        check(`${label}: a zoom by keyboard writes From and To, a reset empties them`,
+          same(keys[1].fields, round(keys[1].range[0])) && same(keys[3].fields, ['', '']), keys.map((k) => [k.range[0], k.fields]))
+      }
+      if (kind === 'depth_distribution') {
+        const scale = page.locator('.ichart[data-chart="depth_distribution"] select', { has: page.locator('option[value="linear"]') })
+        await scale.selectOption('linear')
+        await drawn(page)
+        const linear = await liveRange(plot)
+        await openMenu(page, menu)
+        await choose(page, 'Zoom in')
+        const zoomed = await liveRange(plot)
+        await choose(page, 'Reset zoom')
+        const reset = await liveRange(plot)
+        await closeMenu(page)
+        check(`${label}: on the linear scale Reset zoom goes back to the linear range`, linear[0][0] === 0 && !near(zoomed, linear) && near(reset, linear), { linear, zoomed, reset })
+        await scale.selectOption('log')
+        await drawn(page)
+      }
       // the expanded view by keyboard
       const before = await liveRange(plot)
       const inlineWidth = await plot.evaluate((p) => p.clientWidth)
       await menu.focus()
       await page.keyboard.press('Enter')
       await page.waitForSelector('[role="menu"]')
-      await onRow('Expand')
+      await onRow(page, 'Expand')
       await page.keyboard.press('Enter')
       await page.waitForSelector('[role="dialog"] .ichart-plot.expanded .main-svg', { timeout: 10000 })
       await page.waitForTimeout(300)
@@ -116,13 +207,13 @@ try {
       const expanded = page.locator('[role="dialog"] .js-plotly-plot')
       const dialog = await page.locator('[role="dialog"]').evaluate((d) => {
         const r = d.getBoundingClientRect()
-        return { title: d.querySelector('h2')?.textContent, w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), top: Math.round(r.top) }
+        return { title: d.querySelector('h2')?.textContent, modal: d.getAttribute('aria-modal'), w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), top: Math.round(r.top) }
       })
       const expandedWidth = await expanded.evaluate((p) => p.clientWidth)
       const opened = await liveRange(expanded)
       await page.screenshot({ path: path.join(outDir, `${name}_${width}_${scheme}_${index}_${kind}.jpg`), type: 'jpeg', quality: 60 })
       check(`${label}: Expand opens the dialog with the focus inside, the chart's title, a plot as wide as the box allows, at the chart's view`,
-        inDialog.inDialog && dialog.title && expandedWidth >= Math.min(inlineWidth, width - 40) && same(opened, before)
+        inDialog.inDialog && dialog.title && dialog.modal === 'true' && expandedWidth >= Math.min(inlineWidth, width - 40) && same(opened, before)
           && (width <= 640 ? dialog.w === width : dialog.w === Math.round(Math.min(width * 0.96, 1400))),
         { inDialog, dialog, inlineWidth, expandedWidth, before, opened })
       await page.keyboard.press('Escape')
@@ -132,6 +223,24 @@ try {
       check(`${label}: Escape closes the dialog; the focus is back on "Chart menu"; the chart's own view is unchanged`,
         after.menuButton && same(await liveRange(plot), before), { after })
     }
+    // A zoom made by keyboard stays when the theme changes (here the system's setting: nothing is saved).
+    const all = page.locator('.ichart[data-state="ready"] .ichart-plot')
+    const views = async () => { const list = []; for (let i = 0; i < count; i++) list.push(await liveRange(all.nth(i))); return list }
+    const unzoomed = await views()
+    for (let index = 0; index < count; index++) { await openMenu(page, menus.nth(index)); await choose(page, 'Zoom in'); await closeMenu(page) }
+    const zoomedIn = await views()
+    const mark = requests.length
+    await page.emulateMedia({ colorScheme: scheme === 'dark' ? 'light' : 'dark' })
+    await page.waitForFunction((t) => document.documentElement.getAttribute('data-theme') === t, scheme === 'dark' ? 'light' : 'dark')
+    await page.waitForTimeout(500)
+    check(`${where}: every plot's keyboard zoom is kept through a change of theme; no request`,
+      zoomedIn.every((view, i) => !near(view, unzoomed[i])) && same(await views(), zoomedIn) && requests.length === mark, { unzoomed, zoomedIn, after: await views(), requests: requests.slice(mark) })
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.waitForTimeout(300)
+    for (let index = 0; index < count; index++) { await openMenu(page, menus.nth(index)); await choose(page, 'Reset zoom'); await closeMenu(page) }
+    const back = await views()
+    check(`${where}: after the theme changed twice, Reset zoom still goes back to the first view of every plot`, back.every((view, i) => near(view, unzoomed[i])), { unzoomed, back })
+
     // The data tables: sorted from the keyboard; the CSV does not follow the sort.
     const frames = page.locator('.ichart[data-state="ready"] details.more')
     for (let index = 0; index < await frames.count(); index++) {

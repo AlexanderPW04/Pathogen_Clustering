@@ -1690,6 +1690,177 @@ blocks its inline scripts; this is the preview tool, not the application.
 Not checked in this run: the real `/run` results page, the PNG and SVG
 downloads, other widths.
 
+### Frontend overhaul, fifth and last build step: keyboard zoom, corrected read-depth bars, print, reduced motion, accessibility repairs and the completion report (December 16 and 17, 2026)
+
+A later change on this branch, built on December 16 and 17, 2026 after the
+fourth build step above; not committed, not pushed, not deployed. The last
+build step of the frontend overhaul: increment 15 of the design, the lists
+left open by rulings F25 and F27, the check of the 22 confirmations of the
+owner's request (its section 18) and the completion report. Rulings:
+`.claude/specs/frontend/RULINGS.md` F28 (the plan), F29 (the step accepted,
+a finishing round) and F30 (the finishing round accepted). Build records:
+`.claude/specs/frontend/build_6/` (`progress.md`, the `verify_*.md` notes,
+`coverage.md`, `result_step5.json`, `result_step5b.json`, pictures in
+`pictures/`). The one full account of the whole overhaul, with the 22
+confirmations, the backend dependencies, the known limits and the pictures,
+is `docs/FRONTEND_OVERHAUL_REPORT.md` (pictures in `docs/frontend_evidence/`).
+
+Files changed: only `frontend/`, the built files in `static/app/`,
+`tests/test_frontend_*.py` and two places of `templates/_literature.html`
+(the score table's row names, ruling F28 item 8; two headings, F29 item 2;
+CRLF kept). No Python outside `tests/`, and no route, calculation,
+threshold, chart-data file, package or security policy was changed;
+`app.py` (with the Content-Security-Policy text) and every other template
+are byte-identical to the tree before the step (compared by sha256).
+
+What a visitor sees:
+- Keyboard zoom (F28 item 2): each "Chart menu" has "Zoom in", "Zoom out"
+  and "Reset zoom" after "Expand". They press the plot's own Plotly toolbar
+  buttons, so date and logarithmic axes behave as with the mouse, and the
+  menu stays open after a zoom item. A reset (menu, toolbar or double
+  click) now goes back to the range of the view drawn now; before, it went
+  back to the first drawing (after "Scale: Linear" it showed 1.3 to 2.4
+  reads). A reset of the genome chart also empties From and To and sets
+  Region to "Whole genome".
+- Read-depth bars, a documented change of displayed counts (F28 item 3;
+  the owner was told on December 10): the first and the last bin edge are
+  now the exact smallest and largest depth, so the last bar counts the
+  records at the largest depth. On the log scale the synthetic example's
+  bars sum to 22 instead of 19, the saved study's to 9 instead of 6, and
+  "All listed positions" to 940 instead of 826; the linear scale did not
+  change. The first and the last edge in the table and the CSV are now
+  the exact depths (260, not 259.9999999999999). No Python value changed.
+- After a finished re-run the notice "Settings changed …" goes away; it
+  comes back when a setting differs (compared field by field, the sites as
+  a set).
+- The sampling timeline's note reads "N sample(s) without a date are not
+  drawn and not listed in the data table."
+- A stored false shows "false" (a true "true") in two chart data tables,
+  the same word as their CSV; it was an empty cell. The CSV did not change.
+- Every dialog has `aria-modal="true"`. Plotly's toolbar is hidden from
+  screen readers (its links had no name); the chart menu is the keyboard
+  and screen-reader way.
+- Print, by stylesheet only: open dialogs, menus and browser charts never
+  print (each chart prints as the server's picture, as before); pictures
+  print without their 8 px white room; a table's heading row is not left
+  alone at a page's foot; words and numbers in table cells stay whole
+  while they fit (at 360 px a cell may still break anywhere, so nothing is
+  wider than the page); the legacy wastewater
+  page prints the note of its form and not its download buttons; the
+  legacy environmental chart stays with its heading and note (A4: 5 pages
+  instead of 4). The file review page and the publication review now print
+  their content (F29 item 3): chosen values, ticks and selects in black on
+  white, without buttons, file fields or "press Update review" lines.
+  Before, each file review page printed one page with only the header,
+  and the publication review printed without its proposed changes. Two
+  sentences that also say something else still mention "Update review"
+  and print whole.
+- Added by the coordinator after the finishing round (F30 item 2): an
+  empty field prints empty (no grey example), the settings box that holds
+  the genetic code takes the whole width so the chosen text is not cut
+  off, and a publication card's title stays with its facts (8 titles
+  stood alone at a page foot before, 0 after; in the long details list an
+  article's title can still end a page).
+- Reduced motion: the two chart buttons that scrolled the page smoothly by
+  script ("Show its frequencies over time", "Open its changes over time")
+  now jump.
+- Focus and forced colours: after "Skip to content" the next focused
+  control's outline shows whole. In forced colours the chosen Light, Dark
+  or System segment in Settings has a 3 px edge.
+- Screen readers: the score table's first cells are row headers, and the
+  headings "Metadata that could be improved" and "Uncertainty and
+  limitations" are one level up (drawn as before), so no page skips a
+  heading level. Nothing changes on screen.
+- Under 560 px only: a long chart legend sits right under its plot, the
+  estimated-change chart names every mutation (12 of 12; before, 4), and
+  a site name longer than about half the plot's width ends in "…" on the
+  sampling chart ("Kingsbury County, South Da…" on a phone); the pop-up
+  and the data table give the whole name.
+- Cleanup: CSS rules and three tokens (`--sprint4`, `--shadow`, `--focus`)
+  that no page used are gone; every page's computed style was the same
+  apart from those three tokens.
+
+Tests:
+- New modules `tests/test_frontend_print.py`, `test_frontend_motion.py`,
+  `test_frontend_score_table.py`, `test_frontend_cleanup.py` and
+  `test_frontend_headings.py`. Changed: `test_frontend_appearance.py`,
+  `test_frontend_chart_frame.py`, `test_frontend_header.py`,
+  `test_frontend_settings.py`, `test_frontend_tokens.py`,
+  `test_frontend_type.py`. The frontend test that pinned the old 19 bars
+  now checks that the bars sum to the records inside the range.
+- The frontend's own tests are now 212 in 20 files (`cd frontend && npx
+  tsc --noEmit && npx vitest run`; the Python command does not run them).
+- Mutations: builder A 17 of 17, builder B 14 of 14 and the boundary
+  checker 27 of 27 were each caught by a test; so were those of the
+  finishing round.
+
+Verified locally (headless Chrome on one Windows computer, by the builders,
+independent checkers, repairs and confirmations):
+- At the finishing round's confirmation (before the coordinator's three
+  print rules): a clean `npm ci --ignore-scripts && npm run build`, twice,
+  gave the 22 files of `static/app/` byte for byte; `npm ci` 0
+  vulnerabilities; `npx tsc --noEmit` exit 0; `npx vitest run`: 212 tests
+  in 20 files passed.
+- Chart parity (`chart_numbers.mjs`, before against after): every
+  difference was one of the intended changes above (depth bars, "false"
+  cells, the sampling sentence). After the finishing round: 0 differences
+  at 1440 px; at 360 px only the estimate chart's ticks and the one
+  shortened site name.
+- Chrome checks at the finishing round's confirmation (before the
+  coordinator's three print rules): chart frame 1056 checks, 0 failed;
+  chart theme 58, 0 failed; figure Expand 328, 0 failed; results page 252,
+  0 failed; focus walk 10025 Tab stops, 0 problems; 354 page views with
+  every disclosure open, 0 scrolling sideways; 0 kinds of text off the type
+  scale; heading outline of the 59 rendered pages: 2 skipped levels before,
+  0 after. At the step's own confirmation, before the finishing round:
+  contrast sweep in light and dark, 118 page pictures each, 0 with
+  failures; Settings dialog 774 of 774; header 569 of 569.
+- Print with Chrome's page.pdf (59 rendered pages, A4 and Letter, light and
+  dark choice): a dark choice prints light; the finishing round changed
+  only the 10 review and publication pages (472 PDFs; all 158 pages of
+  those 10 looked at). After the coordinator's three rules, by the
+  coordinator's own run (236 PDFs compared, 6 of the changed pages
+  looked at): only the review pages and two publication pages differ;
+  then `npx tsc --noEmit` exit 0, vitest 212 tests in 20 files and 36
+  quick Python frontend tests passed.
+- At the step's confirmation, before the finishing round, the running
+  application, local, synthetic files, real MAFFT: upload,
+  review and run of the three data kinds, the examples, the offline
+  publication review, the legacy pages, system status, and saved studies
+  (sign in, create, batch, commit, detailed analysis, a correction batch,
+  settings, retained reports, three roles, sign out), with JavaScript on
+  and off at 1440 and 360 px (the saved-study pages walked at 1440, and at
+  360 only for the skip link and sideways scrolling). Keyboard zoom worked
+  in all 8 chart menus, a re-run hid "Settings changed …", the log-scale
+  depth bars summed to 22, and PNG and CSV exports were byte-identical in
+  light and dark. That walk had 0 console errors and 0 requests to another
+  host.
+- The 22 confirmations: 21 confirmed; one (profile actions) has nothing to
+  run, because the site has no profile pages (`build_6/verify_finish.md`).
+- Python: the final confirmation's 30 guard modules, "Ran 529 tests",
+  "OK".
+- The whole suite after this change (2026-12-17):
+  "Ran 1761 tests in 4408.576s", "OK (skipped=1)".
+
+Known limits (F29 item 5, F30):
+(a) For the owner to decide: the table titles "… (first 30)" and "… (first
+25)" come from Python (`integrated_view.py`) while "Show more" lists up to
+120 and 225 rows (it was so before the overhaul); "Copy summary" shows without
+JavaScript although it needs it; the overview block's own chart
+(increment 16) is built only on the owner's yes.
+(b) Kept: an empty typed depth range lists 30 bins of 0 (true counts); two
+neighbouring depth bars can name the same whole number in their pop-ups;
+a box selection's outline goes away at a theme change (the selected points
+stay); Plotly's zoom box and its tip still fade with reduced motion
+(opacity only); moving the view sideways and box selection have no
+keyboard way (the data table lists the values); a reset relies on three
+private fields of the pinned Plotly 2.35.2 (a Python test fails when they
+are gone).
+(c) Not built: increments 13 and 17, styled error pages, profile pages.
+(d) Not checked: a real print dialog, browsers other than Chrome, a screen
+reader, touch, Windows High Contrast itself (Chrome's emulation only), the
+Docker image, the hosted site.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

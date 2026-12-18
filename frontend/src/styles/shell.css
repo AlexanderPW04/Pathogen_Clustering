@@ -9,6 +9,9 @@
 /* The skip link jumps to <main>, which can take the focus for that (tabindex="-1"). The jump itself shows where
    the keyboard is, so the whole content gets no focus outline. */
 main:focus-visible { outline: none; }
+/* The page scrolls so that <main> starts 8px below the window's top: the outline (2px and its 2px offset) of the
+   Tab stops at its top edge, the next ones after the skip link, stays whole inside the window (ruling F28 item 10). */
+main#main { scroll-margin-top: 0.5rem; }
 
 /* The header control is an item of the header's own row and goes to a further line when the row is too narrow,
    as the study links do among themselves. On the results page and the saved-study pages the header is such a
@@ -58,6 +61,12 @@ main:focus-visible { outline: none; }
 }
 @media screen and (max-width: 420px) {
   .shell-segments { flex-direction: column; }
+}
+/* Forced colours (Windows High Contrast) drop the accent fill, the only mark of the chosen segment: it gets a
+   thicker edge instead, drawn in the system's colour ("!important": the 1px edge is a Tailwind utility, a later
+   layer). */
+@media (forced-colors: active) {
+  .shell-segments [role="radio"][data-state="checked"] { border-width: 3px !important; }
 }
 
 /* Keyboard focus: the skip link, the controls and their dialog use the page's outline (components.css). Only

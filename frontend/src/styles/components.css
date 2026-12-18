@@ -241,7 +241,6 @@
   .visually-hidden { clip: rect(0 0 0 0); height: 1px; margin: -1px; overflow: hidden; position: absolute; width: 1px; }
   .files-step { margin-top: var(--space-4); }
   .upload-limits { margin: var(--space-2) 0 0; }
-  .step-title { color: var(--heading); font-size: var(--text-lg); font-weight: 600; margin: 0 0 var(--space-2); }
   .mode-hint { color: var(--ink-muted); margin: 0 0 var(--space-3); }
   .mode-hint[hidden] { display: none; }
   .upload-fields { display: grid; gap: var(--space-4); }
@@ -328,11 +327,6 @@
   .meet { background: var(--accent-soft); border: 1px solid var(--accent-soft-border); border-radius: var(--radius); display: grid; gap: 0.25rem; padding: 0.6rem 0.8rem; }
   .glossary dt { font-weight: 600; }
   .glossary dd { color: var(--ink-muted); margin: 0 0 0.4rem; }
-  .pathway { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 0.5rem 0; padding: 0; }
-  .pathway li { background: var(--accent-soft); border-radius: var(--radius-small); font-size: var(--text-sm); padding: 0.3rem 0.55rem; }
-  .dot { border-radius: 50%; display: inline-block; height: 0.7rem; margin-right: 0.35rem; width: 0.7rem; }
-  .dot.s2 { background: var(--individual); } .dot.s3 { background: var(--pooled); }
-  .dot.s23 { background: linear-gradient(90deg, var(--individual) 50%, var(--pooled) 50%); }
   .status-panel { box-shadow: none; }
   .status-table td { min-width: 9rem; }
   .status-panel form { margin-top: var(--space-3); }                 /* the two check buttons stand apart from the table and each other */
@@ -385,7 +379,9 @@
   .score.band-contradicted .score-value { color: var(--error-ink); }
   .score-value { color: var(--heading); font-variant-numeric: tabular-nums; font-weight: 600; }
   .score-components { border-collapse: collapse; font-size: var(--text-sm); }
-  .score-components td { border-bottom: 1px solid var(--surface-sunken); padding: 0.3rem 0.5rem; }
+  .score-components td, .score-components th { border-bottom: 1px solid var(--surface-sunken); padding: 0.3rem 0.5rem; }
+  /* Each row's name is its header cell (ruling F28 item 8), drawn as the other cells: not a column heading. */
+  .score-components th { background: none; color: inherit; font-weight: 400; position: static; top: auto; }
   .component-state { font-size: var(--text-xs); font-weight: 600; }
   .component-state.supports { color: var(--good-ink); }
   .component-state.missing { color: var(--ink-muted); }
@@ -393,7 +389,6 @@
   .decision { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
   .decision label { align-items: center; display: inline-flex; font-weight: normal; gap: 0.4rem; }  /* the radio level with its word */
   .quote { border-left: 3px solid var(--border-strong); color: var(--ink); font-style: italic; margin: 0.3rem 0; padding: 0.2rem 0.7rem; }
-  .review-table td label { font-weight: normal; white-space: nowrap; }
 
   /* Results ---------------------------------------------------------------------------------- */
   /* Section navigation: a sidebar from 1500px (the content column then stays wider than 1200px); below that a
@@ -450,8 +445,6 @@
   .limits ul { margin: 0.3rem 0 0.4rem; }
   .unavailable-list { margin: 0.4rem 0; padding-left: 1.1rem; }
   .unavailable-list li { margin: 0.3rem 0; }
-  .where { line-height: 2; }
-  .where a { white-space: nowrap; }
   .summary-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin: var(--space-2) 0 var(--space-3); }
   .summary-grid p { background: var(--surface-alt); border-radius: var(--radius-small); margin: 0; padding: 0.6rem 0.75rem; }
   .summary-grid p.stat { font-size: var(--text-xl); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--heading); }
@@ -486,7 +479,6 @@
   .selector-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; margin: var(--space-3) 0 0.2rem; }
   .selector-row label { font-weight: 600; }
   .selector-row select { max-width: 100%; min-width: 0; }
-  .findings.connected li { margin-bottom: 0.35rem; }
   .consequence-summary { margin: var(--space-3) 0; }
   .consequence-bar { background: var(--surface-sunken); border-radius: var(--radius-small); display: flex; height: 1.1rem; overflow: hidden; }
   .consequence-bar .seg { display: block; height: 100%; min-width: 3px; }
@@ -550,7 +542,6 @@
     .mode-option span { padding: 0.45rem 0.6rem; text-align: center; }
     .mode-option:nth-child(3) span { border-left: 0; }
     .mode-option:nth-child(n+3) span { border-top: 1px solid var(--border); }
-    .steps li:not([aria-current]) .step-label-long { display: none; }
     .question { font-size: var(--text-lg); line-height: var(--line-md); }
     .results-page .lead { display: none; }  /* on a phone the results start sooner; the tagline is on the upload page */
     .field-grid { grid-template-columns: 1fr; }
@@ -932,4 +923,35 @@
     .metric-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .print-only { display: block; }
     .static-figure[hidden] { display: block !important; }  /* printing shows the static chart of the full analysis */
+    /* Build step 5 (ruling F28 item 9). An open dialog or menu and the browser charts never print: their portals
+       sit outside the page's no-print parts, and each chart prints as the server's picture beside it. */
+    .ichart, [role="dialog"], [role="menu"], .shell-scrim, .legacy-page a.download { display: none !important; }
+    figure img, .legacy-page section > img { padding: 0; }  /* the white room round a picture is for the dark screen */
+    .steps3 li[aria-current] { background: #fff; border: 1px solid #000; color: #000; }  /* the current step, without the dark fill */
+    /* A legacy page's upload form keeps only its note on paper (the fields and the button do not print). */
+    .legacy-page form:has(> .note) { display: block !important; }
+    .legacy-page form:has(> .note) > :not(.note) { display: none !important; }
+    .legacy-page section > :has(+ img) { break-after: avoid; break-inside: avoid; }  /* a legacy chart stays with its heading and its whole note */
+    thead { break-after: avoid; }  /* a table's heading row never stands alone at the foot of a page */
+    .scroll td { overflow-wrap: break-word; }  /* on a page, a cell's words and numbers stay whole while they fit */
+    /* Ruling F29 item 3. A form that holds a table is a page's content (the file review, the proposed changes with
+       their score tables); every other form (upload, sign-in, settings, filters, one-button forms) is only
+       controls and stays off paper. Its buttons, file fields and the lines that only say which button to press
+       do not print, nor the score bar (its number is printed beside it, and paper without background colours
+       would show an empty bar); a chosen value prints black on white. */
+    form:has(table) { display: block !important; }
+    form:has(table) :is(label:has(input[type="file"]), .help:has(> em):not(p), .review-status .help:has(> em), .action-bar + .note, #mapping-profile:not(:has(.notes)), .score-meter) { display: none !important; }
+    form:has(table) :is(input, select, textarea) { accent-color: #000; background: #fff; border-color: #000; color: #000; }
+    form:has(table) fieldset { break-inside: avoid; }  /* two settings boxes side by side: no empty half box on the next page */
+    .score-components td { overflow-wrap: break-word; }  /* "30/30" and "Supports" stay whole */
+    form:has(table) ::placeholder { color: transparent; }  /* an empty field prints empty: its grey example is not an answer */
+    form:has(table) fieldset:has(select) { grid-column: 1 / -1; }  /* the whole width, so the chosen genetic code is not cut off */
+    .pub-title { break-after: avoid; }  /* a publication's title stays with its facts */
+  }
+  /* Printed on a very narrow page (or a phone's print preview), a table with many columns still fits. */
+  @media print and (max-width: 30rem) {
+    th, td { padding-left: 0.15rem; padding-right: 0.15rem; }
+    table { font-size: 7pt; }
+    .scroll td { overflow-wrap: anywhere; }
+    form:has(table) .scroll th { overflow-wrap: anywhere; }  /* the file previews' headings are column names such as Collection_Date */
   }

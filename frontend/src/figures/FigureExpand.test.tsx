@@ -108,7 +108,7 @@ describe('the button and its dialog', () => {
     const box = dialog()!
     expect(box).not.toBeNull()
     expect(box.contains(document.activeElement)).toBe(true)
-    expect(box.getAttribute('aria-modal') ?? 'true').toBe('true')
+    expect(box.getAttribute('aria-modal')).toBe('true')
     expect(box.querySelector('h2')!.textContent).toBe('Title plain')
     const image = box.querySelector('img')!
     expect(image.getAttribute('src')).toBe(`${PNG}#plain`)

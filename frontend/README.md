@@ -162,7 +162,7 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
 | `src/styles/app.css` | entry of `app.css`: the order of the layers (Tailwind theme, tokens, page rules, Tailwind utilities), the `tw:` prefix, the folders Tailwind may scan, the utility colour names mapped onto the site's tokens (`@theme inline`; Tailwind's own palette is switched off), what a `tw:dark:` utility would mean (the `data-theme` attribute, screens only), and at the end the one rule kept outside every layer (`.upload-fields [hidden]`, so the no-JavaScript rule of `_upload.html` still wins) |
 | `src/styles/fonts.css` | the six `@font-face` rules: IBM Plex Sans 400 and 600 and IBM Plex Mono 400, each as a latin and a latin-ext file, with `font-display: swap` and the package's own `unicode-range`. The files come from the two Fontsource packages; the build copies them to `static/app/assets/` |
 | `src/styles/tokens.css` | design tokens (CSS variables): the light set (`:root`; since increment 4 with the design's values for edges, focus, hover, score bands, corners and shadows, and with the type scale: `--font-sans`, `--font-mono`, `--text-*`, `--line-*`) and the dark set (`@media screen { :root[data-theme="dark"] { ... } }`); `--surface-raised` (increment 1d) is the fill of the menu and of the Settings dialog; `--overlay-scrim` (increment 3) is the dimmed layer behind the dialog. The only file that gives a token a value |
-| `src/styles/shell.css` | the rules of the shared header that are not page rules or utility classes: the skip link, the row that holds the control on the upload and review headers (`.header-top`), the control's place (with JavaScript on, the empty place keeps the box of the drawn controls; with JavaScript off and on paper it has no box), the underline of the current study link, the menu's shadow, the Settings dialog (dimmed layer, box, title row, the lines between groups, the full-window sheet at 640 px and below, the stacked segments at 420 px and below); of focus only two things since increment 4: no outline on `<main>`, and the outline of a menu row drawn inside the row |
+| `src/styles/shell.css` | the rules of the shared header that are not page rules or utility classes: the skip link, the row that holds the control on the upload and review headers (`.header-top`), the control's place (with JavaScript on, the empty place keeps the box of the drawn controls; with JavaScript off and on paper it has no box), the underline of the current study link, the menu's shadow, the Settings dialog (dimmed layer, box, title row, the lines between groups, the full-window sheet at 640 px and below, the stacked segments at 420 px and below); of focus only two things since increment 4: no outline on `<main>`, and the outline of a menu row drawn inside the row; since build step 5 `<main>` stops 8 px below the window's top after the skip link |
 | `src/styles/components.css` | the page rules of the former `_styles.html`, same order (media blocks depend on the order). Since increment 4 every size, weight, line height, corner and shadow in it comes from a token (three sizes do not: the body's 16 px, as before, `code` at 0.88em of its surroundings, and a subscript, which keeps the browser's own "smaller"), and one rule draws the focus outline of every element (a second shows it on a date field while its calendar button has the focus). Near the end, before the print rules, the rules that apply in dark only |
 | `src/appearance/core.ts` | the appearance rules, written once: the storage key, how a saved word is read, how light or dark is decided, what is set on `<html>`, and `initTheme` |
 | `src/theme-init.ts` | entry of `theme-init.js`: calls `initTheme(window)` and nothing else |
@@ -176,8 +176,8 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
 | `src/lib/cn.ts` | joins class names; of two utilities for the same property the later one wins (the shadcn helper; see "Packages" for why it is kept) |
 | `src/components/ui/button.tsx` | the button of React-drawn controls: always `type="button"`, and every property the page's own `button` rule sets is set again by a utility |
 | `src/components/ui/dropdown-menu.tsx` | Radix's dropdown menu (keyboard, focus, Escape, placement) with the site's classes |
-| `src/components/ui/dialog.tsx` | Radix's dialog (focus moves in and stays in, Escape, the close button, focus back to the button that opened it, the page behind cannot be scrolled or clicked) with the site's classes: a dimmed layer and a box with a title row that stays in view. The close button is an icon with the name "Close". No portal: see "The Settings dialog". Since build step 3 the sentence under the title is optional (the figure dialog is described by its caption instead) and a class can be added to the box (the figure dialog is wider) |
-| `src/components/ui/radio-group.tsx` | Radix's radio group drawn as a row of 40 px segments (arrow keys choose, Tab reaches the group once); the chosen segment has the accent fill |
+| `src/components/ui/dialog.tsx` | Radix's dialog (focus moves in and stays in, Escape, the close button, focus back to the button that opened it, the page behind cannot be scrolled or clicked; `aria-modal="true"`, written here once for every dialog, since build step 5) with the site's classes: a dimmed layer and a box with a title row that stays in view. The close button is an icon with the name "Close". No portal: see "The Settings dialog". Since build step 3 the sentence under the title is optional (the figure dialog is described by its caption instead) and a class can be added to the box (the figure dialog is wider) |
+| `src/components/ui/radio-group.tsx` | Radix's radio group drawn as a row of 40 px segments (arrow keys choose, Tab reaches the group once); the chosen segment has the accent fill; in forced colours (Windows High Contrast), which drop that fill, it has a 3 px edge instead of 1 px (`shell.css`, repair of build step 5; no system colour, which `tests/test_frontend_tokens.py` forbids) |
 | `src/shell/AppearanceMenu.tsx` | the control: the button "Appearance: ..." and its menu of three choices with the sentence "Saved in this browser."; `APPEARANCE_LABELS`, the three words, which the dialog uses too |
 | `src/shell/SettingsDialog.tsx` | the button "Settings" and its dialog: the Appearance group (the same store as the menu) and the planned groups |
 | `src/shell/PlannedRow.tsx` | one planned setting: its name, the word "Planned", its purpose. Text only: no control, no handler, no state, nothing the keyboard stops on |
@@ -811,7 +811,7 @@ The arrow between an original and a proposed value is `--ink-muted` in both them
 `#1a2530` -> `#1c2834` (1.10:1 on the surface, so striped and pale areas can be told apart), `--disabled-fill`
 `#2a3846` -> `#1c2834`, `--focus-color` `#7fd4db` (new; at least 7.2:1 on every dark surface), and the dark
 shadows in the shapes above. `--on-disabled` and `--surface-blocked` are gone (nothing uses them). `--focus`,
-`--shadow` and `--sprint4` are still defined and no longer used; the design removes them in a later increment.
+`--shadow` and `--sprint4`, no longer used since then, went in build step 5 (below).
 
 Where this differs from the design, and why, is listed in `.claude/specs/frontend/build_3/progress.md`
 (section 19, and the section "Repair" for what an independent check found later: the size of the metric
@@ -904,7 +904,8 @@ with one request per file and page), `mount.ts` (the container contract above), 
 text escaped before it goes into Plotly; rounding for display), `theme.ts` (the chart colours, `LIGHT` and `DARK`,
 and the shared layout), `Plot.tsx` (our own wrapper over `window.Plotly`: `Plotly.react` when the figure changes,
 one ResizeObserver with a 120 ms pause, the legend and the narrow layout, the view key, Plotly's resize handler and
-image button off, `Plotly.purge` on unmount), `ChartFrame.tsx` (toolbar with the chart menu, the scope sentence
+image button off, `Plotly.purge` on unmount; since the repair of build step 5 Plotly's toolbar, whose links have no
+name, is `aria-hidden` for screen readers, which use the chart menu), `ChartFrame.tsx` (toolbar with the chart menu, the scope sentence
 that describes the plot, the plot with its "nothing to show" overlay, the CSV download, the "Data table"
 disclosure), `ChartMenu.tsx`, `ExpandDialog.tsx`, `DataTable.tsx` (increment 11, below), `controls.tsx` (the
 toolbar fields; typed values act on the browser's "change" event, as before), `export.ts` (the PNG, SVG and CSV
@@ -959,15 +960,20 @@ The anatomy (`baseLayout` in `theme.ts`, the same for every chart): IBM Plex San
 titles, ticks, legend and notes, 13 px hover text; the x axis a line in the zero colour with ticks outside and no
 grid; the y axis a grid and a zero line; markers at least 8 px; lines 2 px; legend and mode bar without a
 background of their own; the mode bar always shown (room is kept for it above the plot), for mouse and touch: its
-buttons (zoom, pan, box select, zoom in and out, reset) are links without an address that the keyboard cannot reach,
-so a keyboard user has each chart's own controls (range fields where a chart has them, "Reset view") but no keyboard
-way to zoom, pan or box-select (an open item, see build_5/progress.md "Repair"). Today's tick formats and axis words
+buttons (zoom, pan, box select, zoom in and out, reset) are links without an address that the keyboard cannot reach.
+The keyboard zooms from the chart menu instead (below); moving the view sideways and the box selection have no
+keyboard way, the data table lists the values. Today's tick formats and axis words
 are kept; a count axis whose top is 10 or less has one tick per count. The legend (`fitNarrow` in `Plot.tsx`) is
 shown only for two or more entries: above the plot from its left edge, in a row of its own under the mode bar's row
 (the chart grows by that row; the legend is placed in the chart's own coordinates, so Plotly moves the plot down
 under it whatever its number of rows), or, on a plot under 560 px wide, under the plot, where the chart grows by
 20 px per legend row, the axes get 4 and 5 ticks, the left margin is at most 48 px and an x-axis title wider than
-the plot is broken into two lines (same words). Its text stays 10 px there: at 360 px the stress pages' PCoA legend
+the plot is broken into two lines (same words). There the legend's room is at most the plot's height (Plotly 2.35
+draws a legend under the plot no taller than the plot and scrolls the rest; a 44-entry legend left a 600 px blank
+band before), a category axis keeps every name (no tick limit: the estimated-change chart named 4 of 12 mutations),
+and listed tick names longer than 55 % of the plot's width are cut at their end with an ellipsis (the sampling
+chart's 80-character sites ran off the left edge; the hover and the data table keep the whole name)
+(`narrow.test.ts`). Its text stays 10 px there: at 360 px the stress pages' PCoA legend
 cuts its seven 80-character names at 12 px and at 10 px alike (DESIGN 5.3 keeps 10 px then). A box selection's
 outline is the theme's selection colour; a genome band name that does not fit at 10 px is left out of the band (its
 hover names it).
@@ -989,22 +995,39 @@ opens it uses the first one installed. Every trace is a scatter or a bar, so the
 ## The chart frame (build step 4, increment 11)
 
 - **Chart menu** (`ChartMenu.tsx`): a quiet button at the end of each chart's toolbar (one per plot; the
-  changes-over-time chart has two) with "Expand", "Download current chart (PNG)" and "Download current chart
-  (SVG)". The two downloads were buttons under the chart; they moved into the menu with their words (ruling F18).
+  changes-over-time chart has two) with "Expand", "Zoom in", "Zoom out", "Reset zoom", "Download current chart (PNG)"
+  and "Download current chart (SVG)". The two downloads were buttons under the chart; they moved into the menu with
+  their words (ruling F18).
   "Download displayed data (CSV)" stays under the chart. Radix menu: Enter or a click opens it, arrows move, Enter
   chooses, Escape closes, the focus returns to the button.
+- **Zoom by keyboard** (build step 5, ruling F28 item 2): the three zoom items click the zoom-in, zoom-out and reset
+  buttons of their own plot's toolbar (`pressZoom` in `Plot.tsx`; Plotly names them `data-attr="zoom"` and
+  `data-val="in"`, `"out"`, `"reset"`), so every axis (linear, dates, rows) zooms as with the mouse, the genome chart
+  writes the range into From and To, and the zoom survives a change of theme. The menu stays open with the focus on
+  the item. A reset (this item, the toolbar's button, a double click on the plot) goes back to the range of the view
+  drawn now: Plotly keeps the ranges of its first drawing only, so `startHere` in `Plot.tsx` writes each new view's
+  ranges over them (three private fields of Plotly's axes; `tests/test_frontend_chart_frame.py` checks that the
+  vendored file still has them). Before, "Reset axes" after "Scale: Linear" showed 1.3 to 2.4 reads, and after a
+  reset the genome chart's From and To, its sentence and its table still held the old zoom.
 - **Expanded view** (`ExpandDialog.tsx`): the app's one dialog (`components/ui/dialog.tsx`), min(96vw, 1400px) wide
   and 85% of the window high, a sheet filling the window at 640 px and below, put at the end of `<body>` (inside a
   section the sticky bar of section links would lie over it) and marked "no-print". It holds a second plot of the
   same figure at the chart's present view and with its view key; it can be zoomed on its own; the chart on the
   page keeps its zoom. Escape or the close button closes it and the focus goes back to "Chart menu". Its height is
-  the room the sheet has; on a narrow sheet the legend's rows are taken from it (`fixedHeight`), so the whole chart
+  the room the sheet has; on a narrow sheet the legend's rows are taken from it (`fixedHeight`), at most half of the plot's room, so the whole chart
   stays inside the sheet.
 - **Data table** (`DataTable.tsx`, TanStack Table): the column names are buttons; Enter or a click sorts all
   displayed rows ascending, descending, then back to the chart's own order (`aria-sort` on the sorted column), and
-  then the first 300 are listed. A missing value shows "—" and goes last both ways; 0 shows 0. The sentence above
+  then the first 300 are listed. A missing value shows "—" and goes last both ways; 0 shows 0; a stored true or
+  false shows "true" or "false", the CSV's own words (ruling F28 item 6; a false was an empty cell before). The sentence above
   it is word for word the old one. No pages, no hidden columns, no filter of its own. The CSV keeps its bytes and the
   chart's row order whatever the table's sort (ruling F26 item 5).
+- **Read-depth bars** (ruling F28 item 3): the first and the last bin edge are the smallest and largest depth
+  themselves (`edges` in `depth/buildFigure.ts`). Worked out through the logarithm the last edge of 260 reads was
+  259.9999999999999 and the records at the largest depth were in no bin; now the bars of every scale, number of bins
+  and range sum to the records inside the range (`depth/buildFigure.test.ts`).
+- **Re-run settings** (ruling F28 item 4): `sameSettings` in `longitudinal/buildFigure.ts` compares them field by
+  field, so "Settings changed ..." goes away once the results shown come from the chosen settings.
 - **Focus kept in view** (`keepFocusSteady` in `mount.ts`, ruling F25 item 13): a chart drawn above the focused
   element (its PNG replaced by the larger chart) moved a Tab stop the browser had just shown below the window or
   under the section bar. While the keyboard's focus was in view, and for 1.5 s after a Tab while the page's smooth
@@ -1047,6 +1070,57 @@ blocks are gone. The few classes of their own are drawn by the section "Legacy p
 the white figure surface). Every word, form, link, table and image stays; their own link back to the analysis and
 their title stay at the top of their content (so the page has the header's `h1`, the site's name, and its own).
 
+## Print, reduced motion, the skip link and the cleanup (build step 5, ruling F28 items 8 to 12)
+
+All in the stylesheets and two lines of chart code; one table of `templates/_literature.html` (item 8). Measured in
+Chrome; the numbers and commands are in `.claude/specs/frontend/build_6/progress.md` (builder B).
+
+- **Print** (the end of the print block in `components.css`, and one block after it). An open dialog, an open menu,
+  the dimmed layer and every browser chart (`.ichart`) never print; each chart prints as the server's picture beside
+  it, as before. Pictures print without the 8 px of white room the dark screen gives them. The current step of a
+  publication review prints black on white, not as a dark pill. A legacy page prints the note inside its upload form
+  (the fields and the button do not print) and not its download button; its chart stays on one page with its heading
+  and note. A table's heading row no longer stands alone at the foot of a page (it still repeats on the next), and a
+  cell's words and numbers stay whole while they fit (before, `feature_alpha` or `0.002` could break inside). On a page
+  30rem or narrower (the 360 px print emulation of the checks) tables get 7pt text and narrower cell padding, and a
+  cell may break anywhere, so nothing is wider than the page. A dark page prints light (the dark set is screen-only).
+- **Reduced motion.** The rule of increment 1 (`html` jumps instead of scrolling smoothly; no animation or transition)
+  already covered the stylesheet, the spinner, the menus and the dialogs (Radix animates nothing here) and Plotly's
+  own CSS transitions (the toolbar's fade). Two charts scrolled the page by script with `behavior: 'smooth'`
+  (`vaf_series` and `longitudinal`, when another chart opens them); they now give no behaviour, so the page's rule
+  decides. Left as they are: Plotly's zoom box and its tip "Double-click to zoom back out" fade in by script (opacity
+  only, nothing moves). The busy banner still says in words that it waits; only its spinner stands still.
+- **Skip link.** `main#main { scroll-margin-top: 0.5rem; }` in `shell.css`: after the skip link the outline of the
+  next Tab stops is whole inside the window (before, 2.6 to 4.4 px of it were above the window's top).
+- **Score table** (item 8). The first cell of each row of `table.score-components` is `<th scope="row">`, drawn as
+  the other cells (normal weight, left, no fill). No word and no header row were added.
+- **Cleanup** (item 12). Rules no page used are gone: `.step-title`, `.pathway`, `.pathway li`, `.dot` and its three
+  colours, `.review-table td label`, `.where`, `.where a`, `.findings.connected li`, `.steps li:not([aria-current])
+  .step-label-long`; and the tokens `--sprint4`, `--shadow`, `--focus`. `--space-6` and the status classes written
+  from data stay. The computed styles of every page were the same before and after, except that the three removed
+  custom properties are no longer listed (`snapshot.mjs`, `diff_snapshots.mjs --every`).
+- Tests: `tests/test_frontend_print.py`, `test_frontend_motion.py`, `test_frontend_score_table.py`,
+  `test_frontend_cleanup.py`, and one test in `test_frontend_header.py` (the skip link's room).
+- **Forms with content print** (ruling F29 item 3, after the print rules above). Every form is hidden on paper,
+  except a form that holds a table (`form:has(table)`): of all templates only the file review's form and the
+  publication review's proposals (`#review-form`) do, so the upload page, sign-in, settings, filters and one-button
+  forms still print nothing. Inside such a form buttons, file fields (with their label), the lines that only name a
+  button to press (a `span.help` with an `<em>`, the review status's help, the note after the action bar), the
+  mapping-profile box (unless it lists what a loaded profile did) and the score bar (its number is printed beside it)
+  do not print; fields, selects, ticks and radio buttons print black on white, so the chosen values show; a settings
+  box is not split across pages; the score table keeps "30/30" and "Supports" whole; at 30rem the file previews'
+  column-name headings may break. Sentences that also say something else (for example "Each choice is recorded in
+  import_provenance.csv ... Press Update review after a change.") print whole. Test: `tests/test_frontend_print.py`.
+- **Three more print rules** (ruling F30 item 2, added by the coordinator after the finishing round, at the end of
+  the print block): in a form that prints, an empty field prints empty (its grey placeholder is made transparent),
+  the settings box that holds a select (the genetic code) takes the whole width so the chosen text is not cut off,
+  and a publication's title (`.pub-title`) stays with its facts. Printed again with Chrome's page.pdf (59 pages, A4
+  and Letter, light and dark choice, 236 PDFs): only the review pages and the two publication pages changed. Test:
+  `tests/test_frontend_print.py`.
+- **Headings** (ruling F29 item 2). "Metadata that could be improved" and "Uncertainty and limitations" in
+  `templates/_literature.html` are `<h3 class="as-h4">` (they sat as h4 under the h2); every computed property is
+  as before. Test: `tests/test_frontend_headings.py` (no heading level skipped on the pages the test clients make).
+
 ## Checks (`checks/`)
 
 Tools to prove that a change of the stylesheet changes nothing it should not. They render the real pages and
@@ -1064,7 +1138,7 @@ compare every element's full computed style (every property Chrome lists, custom
 | `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus outline in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus outline). `--theme light` sweeps light. Since increment 4 the focus indicator must be an outline: an element the Tab key stops on that shows none fails ("no focus outline"); the outline is compared with what lies outside it, or with the element's own fill when it is drawn inside; and an outline that an enclosing scroll box cuts off fails ("cut"). It does not see an outline inside a chart area (nothing there can be focused until a chart is used; `chart_focus.mjs` does that). A page that does not include `_styles.html` would be listed as not themed (since build step 3 every rendered page includes it). No focus ring is asked of two elements, named in the script, that the Tab key never stops on: `<main tabindex="-1">`, the target of the skip link (`shell.css` gives it no ring on purpose: with `tabindex="-1"` a click in the text also puts the focus on `<main>`, and a ring around the whole content would then appear at the next key press), and the result box `.conclusion[tabindex="-1"]` that the page's script moves the focus to; any other element with `tabindex="-1"` is measured. The link in the purple strip "LOCAL UI PREVIEW" is left out too: the strip belongs to the tool that renders the test pages, and the site has none |
 | `chart_focus.mjs` | the focus outline on a chart area, in light and in dark, on a results page: filters the first chart until it shows "No variants match these filters.", reaches its button "Clear filters" with the Tab key, and requires a 2 px outline of at least 3:1 against the chart area behind it, and the button's fill at least 3:1 against it too (since build step 4 the area is the chart paper of the theme; before, it stayed white in dark and the outline took the chart's dark ink). Writes a picture for each theme; exit code 1 when a check fails |
 | `chart_theme.mjs` | build step 4, increment 10: on a results page and a saved study's results (system dark), a sample found, a depth typed and a base switched off, then a zoom drawn with the mouse on the PCoA and a box selection on the depth/frequency chart; then Light, Dark, System and Light from the header control: every chart in the new theme's paper, the zoom, the selection, the found sample, the filters and the typed values kept, no request, only `ugs.appearance` stored. On the dark page every chart's PNG and SVG are saved (through the chart menu): the PNG's four corners white, the SVG's paper white with none of the dark chart colours, the page still dark, the choice still "dark", the view unchanged. Records which face a saved PNG's text is drawn in. `--pages`, `--width`. Exit code 1 when a check fails |
-| `chart_frame.mjs` | build step 4, increment 11, by keyboard, at 1440, 1100, 900, 768, 640 and 360 px in light and dark: the layout of every drawn plot (no legend entry under Plotly's mode bar, no axis title cut at the plot's edge); for every plot, the chart menu (Enter opens it on "Expand", ArrowDown moves, Escape closes, the focus is back on "Chart menu"), the expanded view (focus inside, the chart's title, a wider plot at the chart's view; Escape gives the focus back; the chart's own view unchanged), and the data table (sorted ascending, descending and back by Enter, `aria-sort`, "—" last both ways, the same rows and sentence; the CSV the same bytes after the sort). No form, every button `type="button"`. Exit code 1 when a check fails |
+| `chart_frame.mjs` | build step 4, increment 11, by keyboard, at 1440, 1100, 900, 768, 640 and 360 px in light and dark: the layout of every drawn plot (no legend entry under Plotly's mode bar, no axis title cut at the plot's edge); for every plot, the chart menu (Enter opens it on "Expand", ArrowDown moves, Escape closes, the focus is back on "Chart menu"), since build step 5 its zoom items (in, in, out, reset give the ranges that the same mouse clicks on the toolbar give; the menu stays open with the focus on the item; From and To of the genome chart follow; on the linear read-depth scale a reset gives the linear range; the zoom is kept through a change of theme; no request, nothing stored), the expanded view (`aria-modal`, focus inside, the chart's title, a wider plot at the chart's view; Escape gives the focus back; the chart's own view unchanged), and the data table (sorted ascending, descending and back by Enter, `aria-sort`, "—" last both ways, the same rows and sentence; the CSV the same bytes after the sort). No form, every button `type="button"`. Exit code 1 when a check fails |
 | `focus_while_charts_load.mjs` | build step 4 (ruling F25 item 13): the eight results pages at 1440 and 360 px in light and dark, with reduced motion and with the default (smooth) scrolling, are walked with the Tab key from the moment they have loaded, so the charts are drawn during the walk (unlike `focus_seen.mjs`, which draws them first). Every stop and its outline must lie inside the window and not under the section bar that sticks to the top (read once the page's scroll has come to rest, and again 250 ms later before it counts). Exit code 1 when a stop is out of view |
 | `opened_disclosures.mjs` | every rendered page of the site (the legacy pages too, since build step 3) at 1440, 1100, 900, 899, 640 and 360 px: the page must not scroll sideways as it loads, nor after every disclosure (`<details>`) on it was opened. A wide table belongs in a box that scrolls by itself. Prints each page view that scrolls sideways with the widest thing on it; exit code 1 when there is one |
 | `focus_seen.mjs` | walks every rendered page of the site with the Tab key, as a person does, at 1440, 1100, 900, 641 and 360 px (charts loaded first, the page's smooth scrolling off so that a stop is measured where it ends). At every stop: an outline of at least 2 px must show (on the element, or on the field around it), and the middle of the element must not lie under something that sticks to the window (the action bar at the bottom, the jump bar at the top). Since build step 3 also: the outline must not be cut by a box around the element that scrolls or hides its overflow, on any side (ruling F23 item 9). `--only a,b` and `--widths` pick pages and widths, `--counts` prints the number of stops of each page view. Exit code 1 when a stop has no outline, is covered or is cut |

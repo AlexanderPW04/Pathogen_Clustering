@@ -1,5 +1,6 @@
 // Increment 11 (DESIGN.md 5.2, 5.5 and 5.8): the chart menu, the expanded view and the data table under a chart,
-// in a jsdom page with a stand-in for Plotly. Proved: the menu holds "Expand" and the two picture downloads (moved
+// in a jsdom page with a stand-in for Plotly. Proved: the menu holds "Expand", the three zoom items (rulings F28 item
+// 2: each presses that button of its own plot's toolbar, and the menu stays open) and the two picture downloads (moved
 // there with their words, rulings F18) and opens from the keyboard; the dialog takes the focus, Escape closes it and
 // the focus is back on "Chart menu"; no form, every button type="button". The table sorts ALL displayed rows before
 // listing the first 300, in three states with aria-sort, "—" last both ways, 0 as 0, the count sentence word for
@@ -9,16 +10,21 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChartFrame } from './ChartFrame'
 import { DataTable, LISTED, cellText, compareCells } from './DataTable'
-import { csvText } from './export'
+import { csvCell, csvText } from './export'
 import type { Cell, ChartView } from './types'
 import chartStrings from './__fixtures__/chart_strings.json'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
+/** The toolbar as Plotly 2.35.2 writes it: links without an address, named by data-attr and data-val. */
+const MODE_BAR = '<div class="modebar"><a class="modebar-btn" data-attr="dragmode" data-val="zoom"></a>'
+  + ['in', 'out', 'reset'].map((zoom) => `<a class="modebar-btn" data-attr="zoom" data-val="${zoom}"></a>`).join('') + '</div>'
+
 function fakePlotly() {
   return {
     react: vi.fn((element: HTMLElement & Record<string, unknown>, data: unknown, layout: Record<string, unknown>) => {
       Object.assign(element, { data, layout: { ...layout, xaxis: { range: [1, 2] }, yaxis: { range: [3, 4] } }, _fullLayout: { margin: {} } })
+      if (!element.querySelector('.modebar')) element.insertAdjacentHTML('beforeend', MODE_BAR)
       element.on ??= vi.fn()
       element.removeAllListeners ??= vi.fn()
       return Promise.resolve(element)
@@ -64,11 +70,11 @@ async function openTable() {
 }
 
 describe('the data table', () => {
-  it('sorts by a column in three states with aria-sort; "—" last both ways; 0 as 0; false as an empty cell', async () => {
+  it('sorts by a column in three states with aria-sort; "—" last both ways; 0 as 0; a stored true or false in the CSV\'s word', async () => {
     const root = await frame()
     await openTable()
     expect(column(0)).toEqual(['5', '—', '0', '12', '2', '2'])  // the chart's own order first
-    expect(column(2)).toEqual(['true', '', 'true', 'true', 'true', 'true'])
+    expect(column(2)).toEqual(['true', 'false', 'true', 'true', 'true', 'true'])
     await step(() => sortButton(0).click())
     expect(ariaSort()).toEqual(['ascending', null, null])
     expect(column(0)).toEqual(['0', '2', '2', '5', '12', '—'])
@@ -124,13 +130,14 @@ describe('the data table', () => {
   it('compares numbers by size and text in its natural order', () => {
     expect([10, 9, 0, 2].sort(compareCells)).toEqual([0, 2, 9, 10])
     expect(['a10', 'a9', 'b'].sort(compareCells)).toEqual(['a9', 'a10', 'b'])
-    expect([cellText(null), cellText(0), cellText(false), cellText('x')]).toEqual(['—', '0', '', 'x'])
+    expect([cellText(null), cellText(0), cellText('x')]).toEqual(['—', '0', 'x'])
+    for (const value of [true, false, 0, 12.5, 'a site']) expect(cellText(value)).toBe(csvCell(value))  // rulings F28 item 6
     expect(DataTable).toBeTypeOf('function')
   })
 })
 
 describe('the chart menu and the expanded view', () => {
-  it('opens from the keyboard with Expand and the two downloads; Expand opens the dialog; Escape gives the focus back', async () => {
+  it('opens from the keyboard with Expand, the zoom and the two downloads; Expand opens the dialog; Escape gives the focus back', async () => {
     const root = await frame()
     const island = document.getElementById('island')!
     expect(island.querySelector('form')).toBeNull()
@@ -144,7 +151,7 @@ describe('the chart menu and the expanded view', () => {
     await step(() => key('Enter'))
     const menu = document.querySelector('[role="menu"]')!
     expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent))
-      .toEqual(['Expand', 'Download current chart (PNG)', 'Download current chart (SVG)'])
+      .toEqual(['Expand', 'Zoom in', 'Zoom out', 'Reset zoom', 'Download current chart (PNG)', 'Download current chart (SVG)'])
     expect(menu.querySelector('form, input, a')).toBeNull()
     await step(() => key('Escape'))
     expect(document.querySelector('[role="menu"]')).toBeNull()
@@ -156,6 +163,7 @@ describe('the chart menu and the expanded view', () => {
     await step(() => expand.click())
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
     expect(dialog).not.toBeNull()
+    expect(dialog.getAttribute('aria-modal')).toBe('true')  // rulings F28 item 7, set once in components/ui/dialog.tsx
     expect(dialog.querySelector('h2')!.textContent).toBe('A chart')
     expect(dialog.contains(document.activeElement)).toBe(true)
     expect(dialog.closest('.no-print')).not.toBeNull()  // never on paper
@@ -169,6 +177,46 @@ describe('the chart menu and the expanded view', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(menuButton)
     await act(async () => root.unmount())
+  })
+
+  it('zooms by keyboard: each item presses that button of its own plot\'s toolbar; the menu stays open with the focus on it', async () => {
+    const root = createRoot(document.getElementById('island')!)
+    const one = (label: string) => createElement(ChartFrame, {
+      key: label, label, toolbar: null, scope: { text: 'All rows.', partial: false }, viewKey: 1, view: () => VIEW,
+      figure: { data: [], layout: {} }, lightFigure: () => ({ data: [], layout: {} }),
+    })
+    await step(() => root.render([one('First'), one('Second')]))
+    const pressed: string[] = []
+    for (const plot of document.querySelectorAll('.ichart-plot')) for (const button of plot.querySelectorAll('.modebar-btn')) {
+      button.addEventListener('click', () => pressed.push(`${plot.getAttribute('aria-label')} ${button.getAttribute('data-attr')} ${button.getAttribute('data-val')}`))
+    }
+    const request = vi.spyOn(globalThis, 'fetch')
+    const store = vi.spyOn(Storage.prototype, 'setItem')
+    const menuButton = document.querySelector<HTMLButtonElement>('button[aria-label="Chart menu: Second"]')!
+    menuButton.focus()
+    await step(() => key('Enter'))
+    const words = () => document.activeElement!.textContent
+    for (const item of ['Zoom in', 'Zoom out', 'Reset zoom']) {
+      await step(() => key('ArrowDown'))
+      expect(words()).toBe(item)
+      await step(() => key('Enter'))
+      expect(document.querySelector('[role="menu"]')).not.toBeNull()
+      expect(words()).toBe(item)
+    }
+    await step(() => key('Enter'))  // again at once
+    expect(pressed).toEqual(['Second zoom in', 'Second zoom out', 'Second zoom reset', 'Second zoom reset'])
+    await step(() => key('Escape'))
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(document.activeElement).toBe(menuButton)
+    expect([request, store, plotly.toImage].map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0])
+    await act(async () => root.unmount())
+  })
+
+  it('hides Plotly\'s unnamed toolbar links from screen readers once the plot is drawn; they still work', async () => {
+    await frame()
+    const bar = document.querySelector('.ichart-plot .modebar')!
+    expect(bar.getAttribute('aria-hidden')).toBe('true')
+    expect(bar.querySelectorAll('.modebar-btn[data-attr="zoom"]').length).toBe(3)
   })
 
   it('saves the picture from the menu in the light theme, with the words of the status line as before', async () => {

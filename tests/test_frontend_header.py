@@ -332,6 +332,17 @@ class SharedHeaderTemplatesTest(unittest.TestCase):
         # The target takes the focus without an outline around the whole content.
         self.assertIn("main:focus-visible { outline: none; }", shell)
 
+    def test_after_the_skip_link_the_next_outline_is_whole_inside_the_window(self):
+        # Ruling F28 item 10. The jump puts <main> 8px below the window's top, so the outline (2px and its 2px
+        # offset) of the Tab stops at its top edge is not cut there (measured in Chrome on every rendered page,
+        # .claude/specs/frontend/build_6/progress.md: 2.6 to 4.4 px were above the window before).
+        shell = re.sub(r"/\*.*?\*/", "", (ROOT / "frontend/src/styles/shell.css").read_text(encoding="utf-8"), flags=re.S)
+        self.assertIn("main#main { scroll-margin-top: 0.5rem; }", shell)
+        components = (ROOT / "frontend/src/styles/components.css").read_text(encoding="utf-8")
+        self.assertIn("\n  :focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }", components)
+        built = re.sub(r"\s+", " ", (ROOT / "static/app/app.css").read_text(encoding="utf-8"))
+        self.assertIn("main#main { scroll-margin-top: 0.5rem; }", built)
+
     def test_the_brand_of_the_study_bar_gives_way_so_one_row_holds_brand_links_and_controls(self):
         # Ruling F23 item 3. Without this rule the brand keeps its full width and the controls stand alone on a
         # second row at 1440 and 1100 px. Chrome checks the row itself (frontend/checks/header.mjs, group A).

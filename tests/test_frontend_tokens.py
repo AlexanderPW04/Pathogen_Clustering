@@ -35,14 +35,19 @@ KEPT_LITERALS = [
     ("body { background: #fff; color: #000; font-size: 10pt; }", "#fff", "print: black on white paper"),
     ("body { background: #fff; color: #000; font-size: 10pt; }", "#000", "print: black on white paper"),
     (".result-section { border-top: 1px solid #888;", "#888", "print: grey rule between sections on paper"),
+    (".steps3 li[aria-current] { background: #fff;", "#fff", "print: the current step black on white (F28 item 9)"),
+    (".steps3 li[aria-current] { background: #fff;", "#000", "print: the current step black on white (F28 item 9)"),
+    ("form:has(table) :is(input, select, textarea) {", "#000", "print: a chosen value black on white (F29 item 3)"),
+    ("form:has(table) :is(input, select, textarea) {", "#fff", "print: a chosen value black on white (F29 item 3)"),
 ]
 
-# The light set of tokens.css, in the order written. The first 35 are the names the pages had before the overhaul
+# The light set of tokens.css, in the order written. The first 32 are the names the pages had before the overhaul
 # (the former templates/_styles.html); the next were added in increments 1b to 3, each with the literal it
 # replaced. Increment 4 ("type and shape") is the first step that changed light values, on purpose (ruling F21):
 # each line it changed says "was". It also took out two tokens (--on-disabled #ffffff: a disabled button now has
 # --ink-muted text; --surface-blocked #fbfbfc: a blocked proposal now stands on --surface-alt) and added
-# --shadow-up, --focus-color, the type scale and --space-7.
+# --shadow-up, --focus-color, the type scale and --space-7. Build step 5 took out three that no rule used: --sprint4
+# #0d6b75, --shadow (a pale shadow under sections) and --focus (a pale ring), ruling F28 item 12.
 LIGHT_VALUES = {
     "--page": "#f4f6f8",
     "--surface": "#ffffff",
@@ -67,11 +72,8 @@ LIGHT_VALUES = {
     "--error-border": "#c94a46",
     "--error-ink": "#8a1f1c",
     "--neutral-bg": "#edf0f3",
-    "--sprint4": "#0d6b75",
     "--radius": "8px",  # was 10px
     "--radius-small": "4px",  # was 6px
-    "--shadow": "0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05)",
-    "--focus": "0 0 0 3px rgba(13, 107, 117, 0.35)",
     "--space-1": "0.25rem",
     "--space-2": "0.5rem",
     "--space-3": "0.75rem",

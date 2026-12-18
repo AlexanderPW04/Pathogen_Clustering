@@ -522,7 +522,8 @@
  },
  "not_carried": {
   "displayed chart": "core.js's fallback name of a plot without an aria-label ('Data table: displayed chart'); every chart's plot has a name, so it was never shown, and ChartFrame always has one",
-  "system-ui, -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif": "core.js's chart font (not words a person reads); increment 10 draws the charts in the page's own face, IBM Plex Sans (DESIGN.md 5.3, rulings F23 item 9), theme.ts FONT"
+  "system-ui, -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif": "core.js's chart font (not words a person reads); increment 10 draws the charts in the page's own face, IBM Plex Sans (DESIGN.md 5.3, rulings F23 item 9), theme.ts FONT",
+  "sample(s) without a date are not drawn (they are in the data table).": "not true: the data table and its CSV list only the dated samples; the note now ends with 'are not drawn and not listed in the data table.' (RULINGS F28 item 5)"
  },
  "sentences": [
   "301 displayed row(s); the first 300 are listed here, and the CSV has all of them.",

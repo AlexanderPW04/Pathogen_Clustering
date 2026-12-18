@@ -97,6 +97,7 @@ describe('the Settings button and its dialog', () => {
     expect(box).not.toBeNull()
     expect(mount.contains(box)).toBe(true)  // drawn in the header's own element: print and the busy script leave it alone
     expect(document.getElementById(box.getAttribute('aria-labelledby')!)!.textContent).toBe('Settings')
+    expect(box.getAttribute('aria-modal')).toBe('true')
     expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent)
       .toBe('Appearance works now. The settings marked Planned do nothing yet.')
     expect(box.contains(document.activeElement)).toBe(true)

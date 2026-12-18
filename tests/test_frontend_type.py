@@ -217,9 +217,10 @@ class TypeScaleTest(unittest.TestCase):
         for value in declared(screen, "font-size"):
             if value.startswith("var("):
                 self.assertIn(value[4:-1], light_tokens())
-        # Paper has sizes of its own, in points, and its own root size.
+        # Paper has sizes of its own, in points, and its own root size (7pt: tables on a very narrow page, build
+        # step 5, ruling F28 item 9).
         self.assertEqual(sorted(set(declared(paper, "font-size"))),
-                         ["10pt", "11pt", "12.5px", "14pt", "8pt", "inherit", "var(--text-2xl)"])
+                         ["10pt", "11pt", "12.5px", "14pt", "7pt", "8pt", "inherit", "var(--text-2xl)"])
         self.assertEqual(declared(source("shell.css"), "font-size"), [])
 
     def test_only_the_two_weights_that_have_a_font_file_are_asked_for(self):

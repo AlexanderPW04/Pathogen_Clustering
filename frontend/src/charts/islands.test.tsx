@@ -185,6 +185,46 @@ describe('Plot.tsx', () => {
   })
 })
 
+describe('what a reset of the zoom goes back to', () => {
+  // As Plotly 2.35.2 does: the ranges of the first drawing are kept on the axis, whatever is drawn after it.
+  type Axis = { range: unknown[]; autorange?: boolean | string; _rangeInitial0?: unknown; _rangeInitial1?: unknown }
+  const axis = (kept: Axis | undefined, next: Axis): Axis => ({ _rangeInitial0: kept ? kept._rangeInitial0 : next.range[0],
+                                                               _rangeInitial1: kept ? kept._rangeInitial1 : next.range[1], ...next })
+  let drawnAxes: { xaxis: Axis; yaxis: Axis }
+  const start = (name: 'xaxis' | 'yaxis') => [drawnAxes[name]._rangeInitial0, drawnAxes[name]._rangeInitial1]
+
+  it('is the view drawn now: after a control gave the chart another range, not the first range; a theme change keeps it', async () => {
+    let next: { xaxis: Axis; yaxis: Axis } = { xaxis: { range: [1.3, 2.4] }, yaxis: { range: [0, 3], autorange: true } }
+    let kept: typeof drawnAxes | undefined
+    const react = plotly.react.getMockImplementation()!
+    plotly.react.mockImplementation((element, data, layout, config) => {
+      const drawing = react(element, data, layout, config)
+      drawnAxes = { xaxis: axis(kept?.xaxis, next.xaxis), yaxis: axis(kept?.yaxis, next.yaxis) }
+      kept = drawnAxes
+      Object.assign(element._fullLayout as object, drawnAxes)
+      return drawing
+    })
+    document.body.innerHTML = '<div id="island"></div>'
+    const root = createRoot(document.getElementById('island')!)
+    const draw = async (viewKey: number) => {
+      await act(async () => { root.render(createElement(Plot, { figure: { data: [], layout: {} }, viewKey, label: 'A chart', describedBy: 'scope' })) })
+      await settle()
+    }
+    await draw(1)
+    expect([start('xaxis'), start('yaxis')]).toEqual([[1.3, 2.4], [undefined, undefined]])
+    next = { xaxis: { range: [0, 260] }, yaxis: { range: [0, 90], autorange: false } }  // "Scale: Linear", another mutation
+    await draw(2)
+    expect([start('xaxis'), start('yaxis')]).toEqual([[0, 260], [0, 90]])
+    next = { xaxis: { range: [65, 195], autorange: false }, yaxis: next.yaxis }  // zoomed in, then the theme changes
+    await draw(2)
+    expect(start('xaxis')).toEqual([0, 260])
+    next = { xaxis: { range: ['2026-03-05', '2026-03-31'], autorange: 'max' }, yaxis: next.yaxis }  // only a first date chosen
+    await draw(3)
+    expect(start('xaxis')).toEqual(['2026-03-05', undefined])
+    await act(async () => root.unmount())
+  })
+})
+
 // ---------------------------------------------------------------------------------------------------------------
 // All seven charts on one page, from the saved synthetic preview files (results_combined).
 // ---------------------------------------------------------------------------------------------------------------
@@ -251,6 +291,53 @@ describe('the seven charts on one page', () => {
 
 // Review finding B5-BT-5 (build step 4 repair): a saved picture is light (rulings F9) for EVERY chart, also while the
 // page is dark: each chart hands the export its LIGHT figure, not the one drawn on the page.
+describe('a zoom of the genome chart and its fields', () => {
+  it('a zoom in or out writes From and To; a reset empties them and shows the whole genome (toolbar, menu, double click)', async () => {
+    serveFiles(ALL_FILES)
+    for (const [index, reset] of [{ 'xaxis.range': [12.45, 102.55], 'yaxis.range': [0, 6.48] }, { 'xaxis.autorange': true }].entries()) {
+      document.body.innerHTML = FIGURE.replace('depth_distribution', 'genome_positions').replace('R1', `R2${index}`)
+      mountCharts(document)
+      await allSettled()
+      const chart = document.querySelector<HTMLElement>('.ichart')!
+      const region = chart.querySelector('select')!
+      await act(async () => {
+        region.value = '0'
+        region.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      const on = (chart.querySelector('.ichart-plot') as unknown as { on: ReturnType<typeof vi.fn> }).on
+      const relayout = on.mock.calls.find(([name]) => name === 'plotly_relayout')![1] as (event: object) => void
+      const fields = () => [...chart.querySelectorAll<HTMLInputElement>('input[type="number"]')].map((field) => field.value)
+      const shown = () => (plotly.drawn.at(-1)!.layout.xaxis as { range: number[] }).range
+      await act(async () => relayout({ 'xaxis.range[0]': 34.975, 'xaxis.range[1]': 80.025, 'yaxis.range[0]': 1.6, 'yaxis.range[1]': 4.9 }))
+      expect(fields()).toEqual(['35', '80'])
+      expect(shown()).toEqual([35, 80])
+      await act(async () => relayout(reset))
+      expect(fields()).toEqual(['', ''])
+      expect(region.value).toBe('')
+      expect(shown()[0]).toBeLessThan(35)
+      expect(shown()[1]).toBeGreaterThan(80)
+    }
+  })
+})
+
+describe('the note under the sampling timeline', () => {
+  it('a sample without a date is neither drawn nor listed, and the note says so (rulings F28 item 5)', async () => {
+    const columns = combinedSampling.samples as Record<string, unknown[]>
+    const samples = Object.fromEntries(Object.entries(columns).map(([name, values]) =>
+      [name, [...values, name === 'Sample_ID' ? 'NO-DATE' : name === 'Collection_Date' ? null : values[0]]]))
+    serveFiles({ ...ALL_FILES, sampling_timeline: { ...combinedSampling, samples } })
+    document.body.innerHTML = FIGURE.replace('depth_distribution', 'sampling_timeline').replace('R1', 'R30')
+    mountCharts(document)
+    await allSettled()
+    const note = [...document.querySelectorAll('.ichart > p.help')].find((p) => p.textContent!.startsWith('Triangles:'))!
+    expect(note.textContent).toMatch(/ 1 sample\(s\) without a date are not drawn and not listed in the data table\.$/)
+    const details = document.querySelector<HTMLDetailsElement>('details.more')!
+    await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')) })
+    expect(details.textContent).not.toContain('NO-DATE')
+    expect(details.querySelectorAll('tbody tr').length).toBe(columns.Sample_ID.length)
+  })
+})
+
 describe('a picture saved from a dark page', () => {
   afterEach(() => document.documentElement.removeAttribute('data-theme'))
 
@@ -328,8 +415,12 @@ describe('the changes-over-time re-run', () => {
       + 'analysis. Show original analysis')
     expect(document.querySelector('.model-summary')!.textContent).toContain('Results fromRe-run: all sites, all dates, minimum read depth 150')
     expect(button(settings, 'Show original analysis').hidden).toBe(false)
+    // The results shown come from the chosen settings: "Settings changed" is gone (rulings F28 item 4) ...
+    const changed = settings.querySelector<HTMLElement>('.ichart-notice')!
+    expect(changed.hidden).toBe(true)
     await act(async () => { button(note, 'Show original analysis').click() })
     expect(note.hidden).toBe(true)
+    expect(changed.hidden).toBe(false)  // ... and is back beside the original results, which they did not make
     expect(document.querySelector('.model-summary')!.textContent).toContain('Results fromOriginal analysis')
     expect(button(settings, 'Show re-run results').hidden).toBe(false)
   })

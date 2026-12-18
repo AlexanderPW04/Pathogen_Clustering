@@ -2,8 +2,9 @@
 // them, sorted by a column when the visitor asks (TanStack Table), then the first 300 listed in that order. The
 // sentence above it says how many rows there are, in the words the charts always used. Sorting changes only what
 // this table shows: the CSV keeps the chart's own row order (ChartFrame), whatever is chosen here.
-// A missing value shows "—" and goes last in both directions; 0 shows 0; a stored false shows an empty cell, as
-// before. No pages, no hidden columns, no filter of the table's own: it is always exactly the displayed rows.
+// A missing value shows "—" and goes last in both directions; 0 shows 0; a stored true or false shows the word the
+// CSV writes for it (rulings F28 item 6). No pages, no hidden columns, no filter of the table's own: it is always
+// exactly the displayed rows.
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { createSortedRowModel, rowSortingFeature, tableFeatures, useTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
@@ -21,8 +22,8 @@ export function compareCells(a: Cell, b: Cell): number {
   return String(a).localeCompare(String(b), 'en', { numeric: true })
 }
 
-/** How a cell reads: "—" for a missing value, nothing for a stored false, the value itself otherwise (0 is 0). */
-export const cellText = (value: Cell | undefined) => (value === false ? '' : String(value ?? '—'))
+/** How a cell reads: "—" for a missing value, the value itself otherwise (0 is 0, false is "false", as in the CSV). */
+export const cellText = (value: Cell | undefined) => String(value ?? '—')
 
 export function DataTable({ view }: { view: ChartView }) {
   const [sorting, setSorting] = useState<SortingState>([])

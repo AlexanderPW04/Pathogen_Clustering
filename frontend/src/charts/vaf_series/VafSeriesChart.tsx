@@ -82,7 +82,7 @@ export function VafSeriesChart({ results, meta, index, entries: firstEntries, on
   useEffect(() => listen('mutation', (detail) => {
     if (detail.series && keys.includes(String(detail.key))) {
       chooseKeys([String(detail.key)])
-      chips.current!.closest('.ichart')!.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      chips.current!.closest('.ichart')!.scrollIntoView({ block: 'start' })  // smooth unless reduced motion is asked for
     }
   }), [keys])
 

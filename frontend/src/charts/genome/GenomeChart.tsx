@@ -72,14 +72,18 @@ export function GenomeChart({ data, onDrawn, onError }: Props) {
     const row = point && rows.find((item) => item.Variant_Key === point.customdata)
     if (row) choose(row, true)
   }
-  // A box drawn on the plot writes its positions into From and To; a double click (autorange) shows everything.
+  // A box drawn on the plot, or a zoom in or out, writes its positions into From and To. A reset (the toolbar, the
+  // chart menu or a double click: Plotly names the whole range at once, or "autorange") shows the whole genome.
   const onRelayout = (event: PlotlyTypes.PlotRelayoutEvent) => {
     const zoom = event as Record<string, unknown>
     if (zoom['xaxis.range[0]'] !== undefined) {
       const from = Math.max(1, Math.round(zoom['xaxis.range[0]'] as number))
       const to = Math.round(zoom['xaxis.range[1]'] as number)
       setRange(from, to)
-    } else if (zoom['xaxis.autorange']) setRange(null, null)
+    } else if (zoom['xaxis.range'] || zoom['xaxis.autorange']) {
+      setRegion('')
+      setRange(null, null)
+    }
   }
   useEffect(() => listen('mutation', (detail) => {
     if (detail.from === 'genome') return

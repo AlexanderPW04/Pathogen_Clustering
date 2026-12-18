@@ -81,6 +81,16 @@ export function familyTests(version: Version, row: Row): unknown {
   return typeof family === 'number' ? family : family?.tests
 }
 
+/** Whether two re-run settings ask for the same models, field by field (the server answers the fields in another order
+ *  than the page sends them). The order in which the sites were ticked does not matter; no choice of sites (null: all
+ *  of them) is not the same as an empty one. */
+export function sameSettings(a: RerunSettings, b: RerunSettings): boolean {
+  const sameSites = a.sites && b.sites
+    ? a.sites.length === b.sites.length && a.sites.every((site) => b.sites!.includes(site))
+    : a.sites === b.sites
+  return sameSites && a.start === b.start && a.end === b.end && a.min_depth === b.min_depth
+}
+
 export function describeSettings(settings: RerunSettings, meta: ChartMeta): string {
   const total = (meta.sites || []).length
   const sites = settings.sites ? `${settings.sites.length} of ${total} sites` : 'all sites'

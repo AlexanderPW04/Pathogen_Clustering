@@ -87,7 +87,7 @@ export function SamplingChart({ meta, data, onDrawn, onError }: Props) {
         )}
       </div>
       <p className="help">{'Triangles: individual sequences; circles: pooled samples; open markers: excluded by quality control. Points sit at the actual, irregular collection dates.'
-        + (undated ? ` ${undated} sample(s) without a date are not drawn (they are in the data table).` : '')}</p>
+        + (undated ? ` ${undated} sample(s) without a date are not drawn and not listed in the data table.` : '')}</p>
     </>
   )
   return (

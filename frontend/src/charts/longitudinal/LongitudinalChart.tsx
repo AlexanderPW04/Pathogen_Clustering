@@ -18,7 +18,7 @@ import {
 } from '../types'
 import {
   LIMITS, SORTS, START_COURSE, courseFigure, describeSettings, estimateFigure, label, makeVersion, modelSummary,
-  versionLabel, type CourseState, type EstimateState, type Model, type Version,
+  sameSettings, versionLabel, type CourseState, type EstimateState, type Model, type Version,
 } from './buildFigure'
 import { courseScope, courseView, estimateView } from './rows'
 
@@ -136,7 +136,8 @@ export function LongitudinalChart({ results, meta, index, original, start, onDra
         || list.find((item) => item.Variant_Key === detail.key)
       if (!row) return
       select(row.Id, true)
-      if (detail.open) top.current!.closest('.ichart')!.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      // No behavior given: the page's scroll-behavior decides (smooth, or a jump with reduced motion).
+      if (detail.open) top.current!.closest('.ichart')!.scrollIntoView({ block: 'start' })
     })
     const stopSample = listen('sample', (detail) => {
       if (detail.from !== 'longitudinal') setCourse((current) => ({ ...current, sample: detail.id as string }))
@@ -167,8 +168,7 @@ export function LongitudinalChart({ results, meta, index, original, start, onDra
   const { version } = model
   const rerunTests = noteVersion
     ? Object.entries(noteVersion.families).map(([source, count]) => `${formatInt(count)} tests (${source.toLowerCase()})`).join(' and ') : ''
-  // Compared as the page sends and the server answers them (as before).
-  const unchanged = JSON.stringify(pending) === JSON.stringify(version.isRerun ? version.settings : NO_SETTINGS)
+  const unchanged = sameSettings(pending, version.isRerun ? version.settings! : NO_SETTINGS)
   return (
     <>
       <div className="ichart-toolbar" ref={top}>

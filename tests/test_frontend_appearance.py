@@ -53,7 +53,6 @@ SAME_IN_DARK = {
     "--figure-ink": "text on that white surface stays dark",
     "--chart-highlight": "a highlighted sample or mutation: the same red in both themes (DESIGN.md 2.2)",
     "--chart-unknown": "Python's grey for an unknown value (OTHER_GRAY), the same in both themes (rulings F4)",
-    "--sprint4": "no rule uses it (the design removes it later)",
 }
 
 

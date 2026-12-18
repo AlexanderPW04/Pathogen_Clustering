@@ -334,11 +334,8 @@
     --error-border: #c94a46;
     --error-ink: #8a1f1c;
     --neutral-bg: #edf0f3;
-    --sprint4: #0d6b75;
     --radius: 8px;
     --radius-small: 4px;
-    --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);
-    --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
@@ -427,8 +424,6 @@
       --error-border: #d0605b;
       --error-ink: #f4a19c;
       --neutral-bg: #222e3a;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
-      --focus: 0 0 0 3px #7fd4db;
       --on-accent: #0b1117;
       --accent-soft-border: #2a6a71;
       --disabled-fill: #1c2834;
@@ -1331,12 +1326,6 @@
   .upload-limits {
     margin: var(--space-2) 0 0;
   }
-  .step-title {
-    color: var(--heading);
-    font-size: var(--text-lg);
-    font-weight: 600;
-    margin: 0 0 var(--space-2);
-  }
   .mode-hint {
     color: var(--ink-muted);
     margin: 0 0 var(--space-3);
@@ -1702,36 +1691,6 @@
     color: var(--ink-muted);
     margin: 0 0 0.4rem;
   }
-  .pathway {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    list-style: none;
-    margin: 0.5rem 0;
-    padding: 0;
-  }
-  .pathway li {
-    background: var(--accent-soft);
-    border-radius: var(--radius-small);
-    font-size: var(--text-sm);
-    padding: 0.3rem 0.55rem;
-  }
-  .dot {
-    border-radius: 50%;
-    display: inline-block;
-    height: 0.7rem;
-    margin-right: 0.35rem;
-    width: 0.7rem;
-  }
-  .dot.s2 {
-    background: var(--individual);
-  }
-  .dot.s3 {
-    background: var(--pooled);
-  }
-  .dot.s23 {
-    background: linear-gradient(90deg, var(--individual) 50%, var(--pooled) 50%);
-  }
   .status-panel {
     box-shadow: none;
   }
@@ -1954,9 +1913,16 @@
     border-collapse: collapse;
     font-size: var(--text-sm);
   }
-  .score-components td {
+  .score-components td, .score-components th {
     border-bottom: 1px solid var(--surface-sunken);
     padding: 0.3rem 0.5rem;
+  }
+  .score-components th {
+    background: none;
+    color: inherit;
+    font-weight: 400;
+    position: static;
+    top: auto;
   }
   .component-state {
     font-size: var(--text-xs);
@@ -1988,10 +1954,6 @@
     font-style: italic;
     margin: 0.3rem 0;
     padding: 0.2rem 0.7rem;
-  }
-  .review-table td label {
-    font-weight: normal;
-    white-space: nowrap;
   }
   .results-layout {
     align-items: start;
@@ -2224,12 +2186,6 @@
   .unavailable-list li {
     margin: 0.3rem 0;
   }
-  .where {
-    line-height: 2;
-  }
-  .where a {
-    white-space: nowrap;
-  }
   .summary-grid {
     display: grid;
     gap: var(--space-2);
@@ -2373,9 +2329,6 @@
   .selector-row select {
     max-width: 100%;
     min-width: 0;
-  }
-  .findings.connected li {
-    margin-bottom: 0.35rem;
   }
   .consequence-summary {
     margin: var(--space-3) 0;
@@ -2619,9 +2572,6 @@
     }
     .mode-option:nth-child(n+3) span {
       border-top: 1px solid var(--border);
-    }
-    .steps li:not([aria-current]) .step-label-long {
-      display: none;
     }
     .question {
       font-size: var(--text-lg);
@@ -3808,6 +3758,75 @@
     .static-figure[hidden] {
       display: block !important;
     }
+    .ichart, [role="dialog"], [role="menu"], .shell-scrim, .legacy-page a.download {
+      display: none !important;
+    }
+    figure img, .legacy-page section > img {
+      padding: 0;
+    }
+    .steps3 li[aria-current] {
+      background: #fff;
+      border: 1px solid #000;
+      color: #000;
+    }
+    .legacy-page form:has(> .note) {
+      display: block !important;
+    }
+    .legacy-page form:has(> .note) > :not(.note) {
+      display: none !important;
+    }
+    .legacy-page section > :has(+ img) {
+      break-after: avoid;
+      break-inside: avoid;
+    }
+    thead {
+      break-after: avoid;
+    }
+    .scroll td {
+      overflow-wrap: break-word;
+    }
+    form:has(table) {
+      display: block !important;
+    }
+    form:has(table) :is(label:has(input[type="file"]), .help:has(> em):not(p), .review-status .help:has(> em), .action-bar + .note, #mapping-profile:not(:has(.notes)), .score-meter) {
+      display: none !important;
+    }
+    form:has(table) :is(input, select, textarea) {
+      accent-color: #000;
+      background: #fff;
+      border-color: #000;
+      color: #000;
+    }
+    form:has(table) fieldset {
+      break-inside: avoid;
+    }
+    .score-components td {
+      overflow-wrap: break-word;
+    }
+    form:has(table) ::placeholder {
+      color: transparent;
+    }
+    form:has(table) fieldset:has(select) {
+      grid-column: 1 / -1;
+    }
+    .pub-title {
+      break-after: avoid;
+    }
+  }
+  @media print and (max-width: 30rem) {
+    th, td {
+      padding-left: 0.15rem;
+      padding-right: 0.15rem;
+    }
+    table {
+      font-size: 7pt;
+    }
+    .scroll td {
+      overflow-wrap: anywhere;
+    }
+    form:has(table) .scroll th {
+      overflow-wrap: anywhere;
+    }
   }
   .skip-link {
     background: var(--surface-raised);
@@ -3831,6 +3850,9 @@
   }
   main:focus-visible {
     outline: none;
+  }
+  main#main {
+    scroll-margin-top: 0.5rem;
   }
   .header-top {
     align-items: center;
@@ -3917,6 +3939,11 @@
   @media screen and (max-width: 420px) {
     .shell-segments {
       flex-direction: column;
+    }
+  }
+  @media (forced-colors: active) {
+    .shell-segments [role="radio"][data-state="checked"] {
+      border-width: 3px !important;
     }
   }
   .shell-menu :focus-visible {

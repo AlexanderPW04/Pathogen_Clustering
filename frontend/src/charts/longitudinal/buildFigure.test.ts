@@ -3,9 +3,9 @@
 // the model statistics come from the server's results as stored, and a re-run greys out what it did not use.
 import { describe, expect, it } from 'vitest'
 import { LIGHT, siteStyles } from '../theme'
-import { isLongitudinal, isLongitudinalChunk, type Longitudinal, type LongitudinalEntry } from '../types'
+import { isLongitudinal, isLongitudinalChunk, type Longitudinal, type LongitudinalEntry, type RerunSettings } from '../types'
 import {
-  START_COURSE, courseFigure, estimateFigure, estimateRows, makeVersion, modelSummary, usedByRerun, type Model,
+  START_COURSE, courseFigure, estimateFigure, estimateRows, makeVersion, modelSummary, sameSettings, usedByRerun, type Model,
 } from './buildFigure'
 import { courseScope, courseView, estimateView } from './rows'
 import meta from '../__fixtures__/combined/meta.json'
@@ -20,6 +20,26 @@ const style = siteStyles(meta, LIGHT)
 const model = (id: string, version = original): Model =>
   ({ selected: id, source: String(original.rows.get(id)!.Source), entry: entries[id], version })
 const EST = { search: '', sort: 'data', limit: '30' }
+
+describe('the settings of a re-run', () => {
+  const asked: RerunSettings = { sites: ['North', 'South'], start: '2026-03-01', end: null, min_depth: 20 }
+
+  it('are compared field by field: the order of the fields and of the ticked sites does not matter (rulings F28 item 4)', () => {
+    const answered = JSON.parse('{"end":null,"min_depth":20,"sites":["South","North"],"start":"2026-03-01"}') as RerunSettings
+    expect(sameSettings(asked, answered)).toBe(true)
+    expect(sameSettings({ ...asked, sites: null }, { ...answered, sites: null })).toBe(true)
+  })
+
+  it('a difference in any one field is a change; no site chosen is not the same as all sites', () => {
+    const others: Partial<RerunSettings>[] = [{ sites: null }, { sites: [] }, { sites: ['North'] }, { sites: ['North', 'East'] },
+                                              { start: null }, { end: '2026-03-31' }, { min_depth: null }, { min_depth: 21 }]
+    for (const other of others) {
+      expect(sameSettings(asked, { ...asked, ...other }), JSON.stringify(other)).toBe(false)
+      expect(sameSettings({ ...asked, ...other }, asked), JSON.stringify(other)).toBe(false)
+    }
+    expect(sameSettings({ ...asked, sites: [] }, { ...asked, sites: null })).toBe(false)
+  })
+})
 
 describe('longitudinal buildFigure', () => {
   it('reads the saved preview files', () => {

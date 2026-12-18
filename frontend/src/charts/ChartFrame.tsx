@@ -1,5 +1,5 @@
 // The frame every interactive chart shares, top to bottom (DESIGN.md 5.2): what the chart puts first (a method
-// note), its toolbar ending with the chart menu (Expand, and the PNG and SVG downloads), the sentence that says what
+// note), its toolbar ending with the chart menu (Expand, the zoom, the PNG and SVG downloads), the sentence that says what
 // the plot shows now (also the plot's description for screen readers), the plot with its "nothing to show" overlay,
 // what the chart puts after it (a selection panel, a note), the CSV download with its status line, and the
 // "Data table" disclosure with the displayed rows. The expanded view (a dialog) is drawn last, when it is open.
@@ -8,7 +8,7 @@ import type * as PlotlyTypes from 'plotly.js'
 import { ChartMenu } from './ChartMenu'
 import { DataTable } from './DataTable'
 import { ExpandDialog } from './ExpandDialog'
-import { Plot, type PlotElement } from './Plot'
+import { Plot, pressZoom, type PlotElement } from './Plot'
 import { downloadCSV, exportImage } from './export'
 import type { ChartView, Figure } from './types'
 
@@ -75,7 +75,8 @@ export function ChartFrame({ label, before, toolbar, scope, figure, lightFigure,
       {before}
       <div className="ichart-toolbar">
         {toolbar}
-        <ChartMenu label={label} onExpand={() => setExpanded(true)} onSave={saveImage} buttonRef={menuButton} expanding={expanding} />
+        <ChartMenu label={label} onExpand={() => setExpanded(true)} onZoom={(zoom) => pressZoom(plot.current, zoom)} onSave={saveImage}
+                   buttonRef={menuButton} expanding={expanding} />
       </div>
       <p className={scope.partial ? 'ichart-scope partial' : 'ichart-scope'} id={scopeId}>{scope.text}</p>
       {scrollLabel

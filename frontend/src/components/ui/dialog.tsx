@@ -40,7 +40,8 @@ export function DialogContent({ title, description, describedBy, bodyLabel, clas
   return (
     <>
       <RadixDialog.Overlay className="shell-scrim" />
-      <RadixDialog.Content className={className ? `shell-dialog ${className}` : 'shell-dialog'} onCloseAutoFocus={onCloseAutoFocus} {...described}>
+      {/* aria-modal: Radix hides the page behind from assistive technology itself and leaves this word out */}
+      <RadixDialog.Content aria-modal="true" className={className ? `shell-dialog ${className}` : 'shell-dialog'} onCloseAutoFocus={onCloseAutoFocus} {...described}>
         <div className="shell-dialog-head tw:flex tw:items-start tw:justify-between tw:gap-3 tw:px-4 tw:py-3">
           <div>
             <RadixDialog.Title className="tw:m-0 tw:text-xl tw:font-semibold tw:text-heading">{title}</RadixDialog.Title>

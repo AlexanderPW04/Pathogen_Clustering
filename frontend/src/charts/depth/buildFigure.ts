@@ -32,12 +32,17 @@ export function depthSets(data: DepthDistribution, meta: ChartMeta, theme: Chart
   return sets
 }
 
+/** The bin edges from `low` to `high`. The first and the last one are the given numbers themselves: worked out through
+ *  the logarithm the last edge of 260 reads came out as 259.9999999999999, and the records at 260 fell outside
+ *  (rulings F28 item 3). */
 export function edges(low: number, high: number, bins: number, log: boolean): number[] {
   const values: number[] = []
   for (let index = 0; index <= bins; index += 1) {
     values.push(log ? Math.pow(10, Math.log10(low) + ((Math.log10(high) - Math.log10(low)) * index) / bins)
       : low + ((high - low) * index) / bins)
   }
+  values[0] = low
+  values[bins] = high
   return values
 }
 

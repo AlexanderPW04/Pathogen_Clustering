@@ -26,11 +26,8 @@
     --error-border: #c94a46;
     --error-ink: #8a1f1c;
     --neutral-bg: #edf0f3;
-    --sprint4: #0d6b75;
     --radius: 8px;                                   /* increment 4: was 10px */
     --radius-small: 4px;                             /* increment 4: was 6px */
-    --shadow: 0 1px 2px rgba(18, 41, 63, 0.06), 0 2px 8px rgba(18, 41, 63, 0.05);  /* no rule uses it since increment 4 (sections keep their 1px border); removed in the cleanup increment */
-    --focus: 0 0 0 3px rgba(13, 107, 117, 0.35);     /* no rule uses it since increment 4 (see --focus-color); removed in the cleanup increment */
     --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-5: 1.5rem; --space-6: 2rem;
     --measure: 63ch;  /* reading width of prose. "ch" is the width of the digit 0, which is wide in IBM Plex Sans (9.6px at the usual text size), so 63ch is 605px: the line length the pages had in the system font before increment 4 (70ch, 604px; ruling F23 item 6) */
     /* Increment 1b: colours that were written into the page rules, now tokens, so the dark set can change them in
@@ -102,7 +99,8 @@
    Not repeated here because the light value is right in dark too: --figure-surface and --figure-ink (figures stay a
    white surface with dark text, rulings F4), --chart-highlight and --chart-unknown (the chart colours that are the
    same in both themes, DESIGN.md 2.2), the sizes and the type (--radius,
-   --space-*, --measure, --font-*, --text-*, --line-*), and --sprint4 (no rule uses it). */
+   --space-*, --measure, --font-*, --text-*, --line-*). --sprint4, --shadow and --focus, which no rule used, went in
+   build step 5 (ruling F28 item 12). */
 @media screen {
   :root[data-theme="dark"] {
     color-scheme: dark;  /* native controls, scroll bars and the browser's own form colours */
@@ -129,8 +127,6 @@
     --error-border: #d0605b;
     --error-ink: #f4a19c;
     --neutral-bg: #222e3a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);  /* chosen in 1c: the light shape, darker than the page */
-    --focus: 0 0 0 3px #7fd4db;                      /* unused, as in light */
     --on-accent: #0b1117;
     --accent-soft-border: #2a6a71;                   /* chosen in 1c */
     --disabled-fill: #1c2834;                        /* increment 4: the dark --surface-alt, as the design asks (was #2a3846) */
