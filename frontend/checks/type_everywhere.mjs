@@ -10,7 +10,7 @@
 //     size    a size of the type scale (12, 14, 16, 18, 20, 24 or 28 px). An identifier in <code> is 0.88 of the
 //             text it stands in and at least 12 px; a subscript or superscript keeps the browser's own
 //             "smaller" and is at least 12 px
-//   Not read: what a chart draws (Plotly's own text, static/charts), pictures, hidden parts, and the purple
+//   Not read: what a chart draws (Plotly's own text, frontend/src/charts), pictures, hidden parts, and the purple
 //   strip "LOCAL UI PREVIEW" of the tool that renders the test pages (the site has none).
 //   This reads what the stylesheet asks for. Which font file drew a single character is not seen here: the
 //   arrows of the "Back" buttons and the sign for "at most" are not in the font files and come from the system.

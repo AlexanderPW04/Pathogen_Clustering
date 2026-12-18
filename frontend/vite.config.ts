@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 // Builds src/main.ts and its stylesheet into ../static/app/ (served by Flask at /static/app/).
 // The entry files keep fixed names (app.js, app.css) so templates can link them; later chunks and fonts get a
-// hash in their names. emptyOutDir clears static/app/ only: static/charts and static/vendor are never touched.
+// hash in their names. emptyOutDir clears static/app/ only: static/vendor is never touched.
 //
 // The CSS is written as authored: Tailwind's optimizer and Vite's CSS minifier (both Lightning CSS) are off. They
 // rewrote rules, e.g. "background: transparent" into "background: 0 0" (a different background-position) and

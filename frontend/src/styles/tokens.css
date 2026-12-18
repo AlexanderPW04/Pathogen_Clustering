@@ -41,8 +41,7 @@
     --row-hover: #f6f9fb;                            /* table row under the pointer; increment 4: was #fafcfd */
     --score-moderate: #2c7e88;                       /* evidence score meter, "moderate"; increment 4: was #3f8f99 */
     --score-low: #758594;                            /* evidence score meter, "low"; increment 4: was #93a4b3 (2.2:1 on the meter's track). The three bands now step from dark to light, each 3:1 or more on the track (ruling F17 item 2) */
-    --figure-surface: #ffffff;                       /* behind figures and charts: white in both themes (F4) */
-    --figure-veil: rgba(255, 255, 255, 0.94);        /* a message laid over a chart area */
+    --figure-surface: #ffffff;                       /* behind figures (PNG images): white in both themes (F4); the interactive charts have --chart-paper */
     --inverse-bg: #12293f;                           /* busy banner, current step of the publication review */
     --inverse-ink: #ffffff;                          /* text and spinner on --inverse-bg */
     --inverse-track: rgba(255, 255, 255, 0.35);      /* the spinner's ring on --inverse-bg */
@@ -74,6 +73,25 @@
     --accent-active: #08474e;                        /* a primary button while it is pressed */
     --field-bg: #ffffff;                             /* the fill of text fields and selects: the surface in light, the sunken fill in dark */
     --ink-disabled: #7d8a97;                         /* the value inside a disabled field only (contrast exempt, WCAG 1.4.3) */
+    /* Build step 4 (increment 10): the interactive charts' own colours (DESIGN.md 2.2). The same values are written
+       once more in src/charts/theme.ts, for Plotly, which draws without CSS; src/charts/charts.test.ts keeps the two
+       equal. Colours Python fixes (sites, bases, categories, the PCoA scale) are not tokens: they come with the data. */
+    --chart-paper: #ffffff;                          /* the chart area */
+    --chart-ink: #1b2430;                            /* axis titles, legend, annotations, hover text */
+    --chart-muted: #556270;                          /* tick labels; the edge of a mark in a colour Python fixes */
+    --chart-grid: #e6eaee;                           /* y grid (decorative) */
+    --chart-zero: #8a96a3;                           /* the x axis line, the zero line, thresholds */
+    --chart-hover-bg: #ffffff;
+    --chart-hover-border: #b9c6d2;
+    --chart-select: #0d6b75;                         /* the ring of a selected point */
+    --chart-select-fill: rgba(13, 107, 117, 0.12);   /* the row of the selected mutation */
+    --chart-highlight: #e34948;                      /* a highlighted sample or mutation */
+    --chart-unknown: #8a8985;                        /* a value that is not known (Python's OTHER_GRAY), drawn below 0 */
+    --chart-excluded: #c9c8c3;                       /* depths of records excluded by quality control */
+    --chart-band-1: #e6eaee;                         /* annotated regions under the genome (decorative) */
+    --chart-band-2: #d3d2cd;
+    --chart-mean-band: rgba(27, 36, 48, 0.1);        /* the band around the mixed-effects mean */
+    --chart-veil: rgba(255, 255, 255, 0.94);         /* the "nothing to show" message laid over the chart area */
   }
 
 /* The dark set (increment 1c). The init script (src/theme-init.ts) puts data-theme on <html> before the first
@@ -81,8 +99,9 @@
    Inside "screen" on purpose: paper never sees this block, so a page prints in the light set whatever is chosen,
    and with JavaScript off there is no data-theme, so the page is light. There is no second copy of these values
    for the system setting: the script reads that setting and sets the attribute.
-   Not repeated here because the light value is right in dark too: --figure-surface, --figure-veil and --figure-ink
-   (figures and chart areas stay a white surface with dark text, rulings F4), the sizes and the type (--radius,
+   Not repeated here because the light value is right in dark too: --figure-surface and --figure-ink (figures stay a
+   white surface with dark text, rulings F4), --chart-highlight and --chart-unknown (the chart colours that are the
+   same in both themes, DESIGN.md 2.2), the sizes and the type (--radius,
    --space-*, --measure, --font-*, --text-*, --line-*), and --sprint4 (no rule uses it). */
 @media screen {
   :root[data-theme="dark"] {
@@ -132,5 +151,19 @@
     --accent-active: #3ba3ac;
     --field-bg: #0b1117;
     --ink-disabled: #6f7d8b;
+    --chart-paper: #16202a;                          /* the chart area is the card's colour: no white block in dark (F22 S2) */
+    --chart-ink: #e6ecf2;
+    --chart-muted: #a7b4c2;
+    --chart-grid: #26333f;
+    --chart-zero: #6f8293;
+    --chart-hover-bg: #1d2935;
+    --chart-hover-border: #3e5062;
+    --chart-select: #7fd4db;
+    --chart-select-fill: rgba(127, 212, 219, 0.16);
+    --chart-excluded: #6b7480;
+    --chart-band-1: #1d2935;
+    --chart-band-2: #26333f;
+    --chart-mean-band: rgba(230, 236, 242, 0.14);
+    --chart-veil: rgba(22, 32, 42, 0.94);
   }
 }

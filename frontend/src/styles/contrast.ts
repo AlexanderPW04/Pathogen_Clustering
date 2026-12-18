@@ -102,6 +102,13 @@ export const PAIRS: Array<[string, string, number]> = [
   // the evidence score meter's track has the controls' edge, so its length shows also where the bar is short
   // (increment 6; the track's fill alone is 1.17:1 on white)
   ['--control-border', '--surface-sunken', EDGE],
+  // the interactive charts (increment 10, DESIGN.md 2.2): their text and tick labels on the chart paper and in the
+  // hover label; the x axis and zero line, the ring of a selected point and a highlighted point against the paper;
+  // the "nothing to show" message on its veil, with its "Clear filters" button (the accent fill and its text) and
+  // the focus outline on the chart paper (these took dark-only rules while the chart area was white in dark)
+  ['--chart-ink', '--chart-paper', TEXT], ['--chart-muted', '--chart-paper', TEXT], ['--chart-ink', '--chart-hover-bg', TEXT],
+  ['--chart-zero', '--chart-paper', EDGE], ['--chart-select', '--chart-paper', EDGE], ['--chart-highlight', '--chart-paper', EDGE],
+  ['--chart-ink', '--chart-veil', TEXT], ['--accent', '--chart-veil', EDGE], ['--focus-color', '--chart-paper', EDGE],
 ]
 
 /** Pairs below their ratio in LIGHT, with the ratio measured. Empty since increment 4, which fixed the eleven

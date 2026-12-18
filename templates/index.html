@@ -369,7 +369,7 @@
       {% set chart = interactive_figures.get(item.name) %}
       <figure{% if chart %} class="has-ichart"{% endif %}>
         <p class="figure-title"><strong>{{ item.title }}</strong></p>
-        {# Interactive chart (static/charts): shown by the script when its data loads; the static PNG below stays for printing, the PDF, and as the fallback. #}
+        {# Interactive chart (frontend/src/charts, built into static/app): shown by the script when its data loads; the static PNG below stays for printing, the PDF, and as the fallback. #}
         {% if chart %}<div class="ichart no-print" data-chart="{{ chart }}" data-results="{{ item.download_id }}" data-title="{{ item.title }}"{% if simulated_run(item.download_id) %} data-simulated="yes"{% endif %} hidden></div>{% endif %}
         <div class="static-figure">
         {% if item.wide %}<div class="scroll wide-figure" role="region" aria-label="Wide figure: {{ item.title }}" tabindex="0"><img src="{{ item.data_uri }}" alt="{{ item.title }}. {{ item.caption }}"></div>
@@ -1293,8 +1293,7 @@
   </script>
   {% if interactive_figures %}
   {# Plotly.js 2.35.2 (MIT, basic bundle) is served from this server: the page loads no outside scripts. #}
-  <script src="{{ url_for('static', filename='vendor/plotly-basic-2.35.2.min.js') }}" defer></script>
-  <script type="module" src="{{ url_for('static', filename='charts/main.js') }}"></script>
+  <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='vendor/plotly-basic-2.35.2.min.js') }}" defer></script>
   {% endif %}
 </body>
 </html>

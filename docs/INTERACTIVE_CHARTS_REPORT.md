@@ -1,5 +1,9 @@
 # Interactive results charts (2026-11-30)
 
+> Note added December 10, 2026: since the frontend overhaul's fourth build step of December 10, 2026, the chart
+> code that this report places in `static/charts/` (the paragraph "New dependency" and the row "Browser"
+> below) is TypeScript in `frontend/src/charts/`, built into `static/app/`; `static/charts/` no longer exists.
+
 Branch `feat/interactive-charts` (from `feat/usability-performance` at a273c8a). The results page now has
 interactive versions of eight charts. Python still does every scientific calculation; the browser only draws,
 filters, sorts, and bins values the analysis already produced. No calculation, threshold, model, quality filter,

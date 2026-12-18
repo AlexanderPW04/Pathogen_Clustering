@@ -1,6 +1,6 @@
 // A menu that opens from a button, in the shadcn style. Radix does the behaviour: opening, the arrow keys, Enter,
 // Escape, focus going back to the button, and the aria attributes. This file adds the looks. Only the parts in
-// use are here; add the next one (a plain item, a separator) when an island needs it.
+// use are here; add the next one (a separator, ...) when an island needs it.
 import type { ComponentProps } from 'react'
 import { Check } from 'lucide-react'
 import { DropdownMenu as Menu } from 'radix-ui'
@@ -38,5 +38,15 @@ export function DropdownMenuRadioItem({ className, children, ...props }: Compone
       </span>
       {children}
     </Menu.RadioItem>
+  )
+}
+
+/** One action of a menu (the chart menu): a 36px row, highlighted while pointed at or reached by the keyboard. */
+export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof Menu.Item>) {
+  return (
+    <Menu.Item
+      className={cn('tw:flex tw:min-h-9 tw:cursor-default tw:items-center tw:rounded-sm tw:px-2 tw:select-none tw:data-[highlighted]:bg-accent-soft', className)}
+      {...props}
+    />
   )
 }

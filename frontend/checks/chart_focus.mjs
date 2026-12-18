@@ -1,13 +1,14 @@
-// The focus outline of a control that stands on the white chart area, in light and in dark, in the installed
-// Chrome (test tooling; never shipped). Ruling F22, confirmation C5: a chart area stays white in dark, and the
-// dark theme's pale focus colour is 1.7:1 on white, so there the outline takes the chart's dark ink
-// (components.css, "Dark theme"). contrast_sweep.mjs cannot see this: the only such control, the button
-// "Clear filters", appears when a chart's filters leave nothing to show.
+// The focus outline and the fill of a control that stands on a chart area, in light and in dark, in the installed
+// Chrome (test tooling; never shipped). Ruling F22, confirmation C5: while a chart area was white in dark, the dark
+// theme's pale focus colour was 1.7:1 there and needed a rule of its own. Since increment 10 (build step 4) the chart
+// area is the chart paper of the theme (dark in dark), so the page's own focus outline and button colours are used
+// there; this check still measures both against what is behind them. contrast_sweep.mjs cannot see this: the only
+// such control, the button "Clear filters", appears when a chart's filters leave nothing to show.
 // Usage: node checks/chart_focus.mjs <output folder> [--base URL] [--page results_combined]
 //   The pages must be served by serve.py (default base http://127.0.0.1:5941). On the page's first chart every
 //   number field is set far outside the data; the chart area then shows a sentence and the button. The Tab key
-//   is pressed until the button has the focus, and its outline is measured against the chart area behind it
-//   (3:1 or more, 2px solid). Writes one picture per theme. Exit code 1 on a failure.
+//   is pressed until the button has the focus, and its outline and its fill are measured against the chart area
+//   behind it (3:1 or more each; the outline 2px solid). Writes one picture per theme. Exit code 1 on a failure.
 import { chromium } from 'playwright-core'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -32,6 +33,7 @@ const FACTS = (button) => {
   const cs = getComputedStyle(button)
   return { text: button.textContent.trim(), focused: document.activeElement === button, focusVisible: button.matches(':focus-visible'),
     outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`, offset: cs.outlineOffset, behind, ratio: ratio(cs.outlineColor, behind),
+    fill: cs.backgroundColor, fillRatio: ratio(cs.backgroundColor, behind),
     theme: document.documentElement.getAttribute('data-theme'), inChartArea: !!button.closest('.ichart-plot') }
 }
 
@@ -57,9 +59,10 @@ try {
     await fields.nth(count - 1).focus()
     for (let i = 0; i < 12 && !(await button.evaluate((b) => document.activeElement === b)); i++) await page.keyboard.press('Tab')
     const facts = await button.evaluate(FACTS)
-    const ok = facts.theme === theme && facts.inChartArea && facts.focused && facts.focusVisible && facts.outline.startsWith('2px solid') && facts.ratio >= 3
+    const ok = facts.theme === theme && facts.inChartArea && facts.focused && facts.focusVisible && facts.outline.startsWith('2px solid')
+      && facts.ratio >= 3 && facts.fillRatio >= 3
     if (!ok) failures++
-    console.log(`${theme}: ${ok ? 'ok' : 'FAIL'} the focus outline of "${facts.text}" on the chart area is ${facts.ratio}:1 (at least 3:1)`, JSON.stringify(facts))
+    console.log(`${theme}: ${ok ? 'ok' : 'FAIL'} the focus outline of "${facts.text}" on the chart area is ${facts.ratio}:1, its fill ${facts.fillRatio}:1 (at least 3:1 each)`, JSON.stringify(facts))
     await button.scrollIntoViewIfNeeded()
     const box = await chart.locator('.ichart-plot').boundingBox()
     await page.screenshot({ path: path.join(outDir, `chart_focus_${theme}.png`), clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(box.width + 16, 1440), height: Math.min(box.height + 16, 500) } })

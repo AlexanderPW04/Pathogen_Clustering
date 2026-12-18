@@ -87,7 +87,6 @@ LIGHT_VALUES = {
     "--score-moderate": "#2c7e88",  # was #3f8f99
     "--score-low": "#758594",  # was #93a4b3 (2.2:1 on the meter's track)
     "--figure-surface": "#ffffff",
-    "--figure-veil": "rgba(255, 255, 255, 0.94)",
     "--inverse-bg": "#12293f",
     "--inverse-ink": "#ffffff",
     "--inverse-track": "rgba(255, 255, 255, 0.35)",
@@ -124,6 +123,26 @@ LIGHT_VALUES = {
     "--accent-active": "#08474e",
     "--field-bg": "#ffffff",
     "--ink-disabled": "#7d8a97",
+    # build step 4, increment 10: the interactive charts' own colours (DESIGN.md 2.2), the same values as LIGHT in
+    # frontend/src/charts/theme.ts (charts.test.ts keeps the two equal). --chart-veil replaces --figure-veil
+    # (rgba(255, 255, 255, 0.94), the same light value): the "nothing to show" message now lies on the chart paper of
+    # the theme, which is no longer white in dark.
+    "--chart-paper": "#ffffff",
+    "--chart-ink": "#1b2430",
+    "--chart-muted": "#556270",
+    "--chart-grid": "#e6eaee",
+    "--chart-zero": "#8a96a3",
+    "--chart-hover-bg": "#ffffff",
+    "--chart-hover-border": "#b9c6d2",
+    "--chart-select": "#0d6b75",
+    "--chart-select-fill": "rgba(13, 107, 117, 0.12)",
+    "--chart-highlight": "#e34948",
+    "--chart-unknown": "#8a8985",
+    "--chart-excluded": "#c9c8c3",
+    "--chart-band-1": "#e6eaee",
+    "--chart-band-2": "#d3d2cd",
+    "--chart-mean-band": "rgba(27, 36, 48, 0.1)",
+    "--chart-veil": "rgba(255, 255, 255, 0.94)",
 }
 
 # The one place where a stylesheet other than tokens.css gives a token a value: (file, its line, why).

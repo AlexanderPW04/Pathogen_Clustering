@@ -6,8 +6,9 @@
 // No portal: the dialog is drawn where it is written. Today that is inside the header's own element for React
 // (.shell-mount), which nothing clips or stacks, so the dialog still covers the whole window. Staying there
 // means print leaves it out with the rest of that element, and the page's "busy" script, which leaves that
-// element's buttons alone, leaves the dialog's alone too. A dialog opened from a place that an ancestor clips
-// (a chart inside a scrolling box) would need Radix's Portal here.
+// element's buttons alone, leaves the dialog's alone too. A dialog opened from inside the page's content (the
+// expanded chart) is put at the end of <body> by its own component (charts/ExpandDialog.tsx): inside a section,
+// the page's sticky bar of section links would be drawn over it.
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Dialog as RadixDialog } from 'radix-ui'
@@ -24,6 +25,8 @@ type DialogContentProps = {
   bodyLabel: string
   /** A class added to the box (the figure dialog is wider: components.css). */
   className?: string
+  /** Where the focus goes when the dialog closes, for a dialog opened from a menu item rather than a trigger. */
+  onCloseAutoFocus?: (event: Event) => void
   children: ReactNode
 }
 
@@ -31,13 +34,13 @@ type DialogContentProps = {
  *  the content, which scrolls when the box is taller than the window. The content is a region with a name of
  *  its own (bodyLabel) and a Tab stop (tabIndex 0, no handler): with the focus on it, the browser's own arrow,
  *  Page, Home and End keys scroll it. Controls inside it keep their own keys. */
-export function DialogContent({ title, description, describedBy, bodyLabel, className, children }: DialogContentProps) {
+export function DialogContent({ title, description, describedBy, bodyLabel, className, onCloseAutoFocus, children }: DialogContentProps) {
   // Radix names the description itself when there is one; otherwise the given id (or none) is passed on.
   const described = description === undefined ? { 'aria-describedby': describedBy } : {}
   return (
     <>
       <RadixDialog.Overlay className="shell-scrim" />
-      <RadixDialog.Content className={className ? `shell-dialog ${className}` : 'shell-dialog'} {...described}>
+      <RadixDialog.Content className={className ? `shell-dialog ${className}` : 'shell-dialog'} onCloseAutoFocus={onCloseAutoFocus} {...described}>
         <div className="shell-dialog-head tw:flex tw:items-start tw:justify-between tw:gap-3 tw:px-4 tw:py-3">
           <div>
             <RadixDialog.Title className="tw:m-0 tw:text-xl tw:font-semibold tw:text-heading">{title}</RadixDialog.Title>

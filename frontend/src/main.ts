@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/app.css'
 import { showSavedPreferenceIfNoneShown } from './appearance/store'
+import { mountCharts } from './charts/mount'
 import { mountFigureExpand } from './figures/FigureExpand'
 import { keepFocusInView } from './lib/focus-in-view'
 import { whenPageIsRead } from './lib/ready'
@@ -29,4 +30,6 @@ whenPageIsRead(document, () => {
   }
   // The "Expand" button under each image-only figure (increment 8; src/figures/FigureExpand.tsx).
   mountFigureExpand(document)
+  // The interactive charts of a results page (src/charts/mount.ts); each loads its own code when it comes into view.
+  mountCharts(document)
 })

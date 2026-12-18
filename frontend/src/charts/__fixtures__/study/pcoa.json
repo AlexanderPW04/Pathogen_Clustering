@@ -1,0 +1,1 @@
+{"samples":{"Sample_ID":["PL-0901-a","PL-0901-b","PL-0902-a"],"Collection_Date":["2027-02-02","2027-02-02","2027-02-09"],"Location_Name":["Harbor Intake Basin","Harbor Intake Basin","Riverside Outfall"]},"axes":[],"explained":[],"negative_eigenvalues":0,"method":"Exploratory: PCoA of Jaccard distances between reported SNV sets","exploratory":true}

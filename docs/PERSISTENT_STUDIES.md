@@ -909,8 +909,8 @@ two sessions importing into one study at the same time. Nothing was merged into 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
   findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
   damaged before the commit), the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`), the tests of the simplified
-  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, and the tests of the third frontend build step of 2026-12-10:
-  `Ran 1723 tests … OK (skipped=1)` (2026-12-10). Study tests: `tests/test_studies.py`,
+  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, and the tests of the fourth frontend build step of 2026-12-10:
+  `Ran 1741 tests … OK (skipped=1)` (2026-12-10). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two

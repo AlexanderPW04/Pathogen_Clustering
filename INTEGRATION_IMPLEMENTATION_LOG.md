@@ -1454,6 +1454,242 @@ Known limits and things found (ruling F25):
 - Not built yet: the shared chart component (step 4) and the print and
   finishing pass (step 5).
 
+### Frontend overhaul, fourth build step: the seven interactive charts on one shared chart component, with a light and dark chart theme, a chart menu, an expand dialog and sortable data tables (December 10, 2026)
+
+A later change on this branch, built on December 10, 2026 after the third
+build step above; not committed, not pushed, not deployed. Increments 9a to
+9h, 10 and 11 of the design, and item 13 of ruling F25. Presentation files
+only: no Python outside `tests/` and the check tools in `frontend/checks/`,
+and no route, calculation, threshold, chart-data file, Python package or
+security policy was changed. `app.py` (with the Content-Security-Policy
+text), every other Python file, `Dockerfile`, `requirements.txt`,
+`migrations/`, `validation/`, `static/vendor/` and every template other than
+`templates/index.html` are byte-identical to a copy of the tree taken before
+this step (compared by sha256; 599 files before, 668 now). Built by ten
+agents: a baseline agent, three builders one after another, four independent
+checkers, a repair and an independent confirmation. Rulings:
+`.claude/specs/frontend/RULINGS.md` F26 and F27. Build records:
+`.claude/specs/frontend/build_5/` (`progress.md`, four `verify_*.md` notes,
+`verify_confirm.md`, `result_step4.json`; 112 before and after pictures and
+4 chart files saved from a dark page in `pictures/final/`, `INDEX.md` first).
+
+What moved:
+- The seven browser charts of the results pages (read depth, sampling
+  timeline, PCoA, sequencing depth and frequency uncertainty, genome
+  positions, frequencies over time, changes over time) moved one by one from
+  the JavaScript modules in `static/charts/*.js` to TypeScript in
+  `frontend/src/charts/`: one shared chart component (`Plot.tsx`, our own
+  wrapper over Plotly; `ChartFrame.tsx`; `ChartMenu.tsx`; `ExpandDialog.tsx`;
+  `DataTable.tsx`; `theme.ts`; `export.ts`; `mount.ts`; `data.ts`) and one
+  folder per chart. They are drawn by `static/app/app.js`, which loads one file
+  per chart from `static/app/chunks/` only when that chart is near the window.
+  `static/charts/` is deleted (all nine files).
+- Plotly stays the one vendored file
+  `static/vendor/plotly-basic-2.35.2.min.js` (no Plotly package from npm);
+  its script tag now carries the page's nonce as its first attribute.
+
+What did not change:
+- No Python, route, calculation, threshold, chart-data file or security
+  policy. The browser still only draws, filters, sorts and bins values the
+  server sent; pooled frequencies and individual carrier shares stay separate
+  figures.
+- For the same view, every CSV download is byte for byte what it was, in the
+  same row order, whatever the data table's sort.
+- The server's PNG of every chart stays: it is what print, a PDF, a page
+  without JavaScript and any failure (Plotly or the chart files not loaded)
+  show, as before.
+
+How parity was shown:
+- Before the move, a baseline agent recorded every chart's numbers, words,
+  controls, CSV downloads and failure cases with a new check tool
+  (`frontend/checks/chart_numbers.mjs`) on the 8 results pages that have
+  browser charts: 117 step files, 559 CSV downloads, 2123 traces and 42069
+  drawn x values; a second run and a run on a second render gave 0
+  differences, and a changed depth in a copy of a chart file was caught (107
+  differences).
+- After each of the moves 9a to 9h the comparison gave 117 files and either
+  0 differences or 72, all 72 being the one PCoA sentence on the three
+  saved-study pages (below); the first views at 360 px and in dark differed
+  only in that sentence's 6 lines. Interactions the tool does not cover (box
+  select, box zoom, the panel buttons, the 4-mutation limit, the Source
+  switch, links between charts) were scripted on the trees before and after
+  and gave identical output. The changes-over-time re-run was sent to the
+  running preview application before and after: same request body, content
+  type, texts, notice and results.
+- After the theme and the frame (increments 10 and 11) and the repair, the
+  comparison with the baseline gave 26825 differences (theme 6516, style
+  13829, data 332, words 3497, python 499, computed 2152); every difference
+  of a kind not allowed was read by hand and is one of the changes listed
+  below. The confirmation's own reading of the drawn data on the 8 pages, in
+  light and dark at 1440 px: 1836 trace fields equal, 31 CSV files
+  byte-identical, 0 console errors; the only differences are the PCoA
+  sentence and, at 360 px, two axis titles broken onto two lines.
+
+Visible differences (all intended):
+- A saved study's PCoA with no axis of positive eigenvalue (the synthetic
+  saved study: 3 samples) no longer reports a program error. It reads: "The
+  interactive chart is not available: no PCoA axis has a positive eigenvalue
+  for this result, so there are no axes to draw. The static chart below
+  shows the stored result." The static PNG stays shown.
+- Uploaded text in a trace name, a tick label or hover text (site names,
+  sample IDs, genes, protein changes, band names) prints as written: a site
+  called `<b>North</b>` shows those characters instead of bold text and
+  cannot become a link; a quote in hover text shows as a quote instead of
+  `&quot;`. The synthetic data contain none of these characters.
+- A missing value can no longer be drawn at 0 in two figures (frequency by
+  depth, frequencies over time); the server sends no such rows today, so no
+  page changes.
+- If the file of a mutation chosen later cannot be loaded, the chart shows
+  the usual failure sentence with its PNG (before, it stayed as it was).
+- If the re-run's answer has an unexpected form, the status line reads "The
+  server's answer has an unexpected form. The results shown are unchanged."
+  instead of a JavaScript error message. Real answers give the old texts.
+- Charts in dark are dark: the chart area is the theme's chart paper (white
+  in light, the card's colour in dark) with round corners; the PNG figures
+  stay on white. In light too, the x axis is a grey line (#8a96a3) with
+  ticks outside and no vertical grid; text is IBM Plex Sans, 12 px (hover
+  13 px, a narrow plot's legend 10 px); lines are 2 px; markers are at least 8 px. A count axis whose top
+  is 10 or less has one tick per count.
+- Colours that Python sets (site, base, category and width colours, the
+  PCoA date scale) are unchanged in both themes; a filled marker in one of
+  them now has a thin grey edge. In dark, the colour swatches beside legend
+  words get a thin grey border.
+- A legend shows only for two or more series, in a row of its own above the
+  plot (under 560 px: under the plot); the chart grows to make room. On a
+  narrow plot an x-axis title wider than the plot is broken onto two lines
+  with the same words (at 360 px: the estimated-changes title and the PCoA
+  axis-1 title). A genome band name that does not fit is left out of the
+  band; its hover names it.
+- Plotly's toolbar (zoom, pan, box select, reset) is always shown, for mouse
+  and touch. Changing Light, Dark or System redraws the charts and keeps the
+  zoom, a box selection, filters and typed values; nothing is sent or stored
+  but the appearance choice.
+- New words: each chart (each of the two plots of the changes-over-time
+  chart) has a "Chart menu" button at the end of its toolbar (screen-reader
+  name "Chart menu: <chart name>") with "Expand", "Download current chart
+  (PNG)" and "Download current chart (SVG)". The two downloads were buttons
+  under the chart and moved into the menu with their words; "Download
+  displayed data (CSV)" stays under the chart. Saved PNG and SVG pictures are
+  always light and show the current zoom and selection.
+- "Expand" opens a large dialog titled with the chart's name, with a
+  close button named "Close", showing the same chart at its current view (it can be
+  zoomed on its own); it fills the screen at 640 px and below, Escape closes
+  it and the focus returns to "Chart menu". It is never printed.
+- In each chart's "Data table" the column names are buttons: they sort all
+  displayed rows ascending, descending, then back to the chart's order; a
+  missing value ("—") goes last both ways; the first 300 rows are listed with
+  the same sentence as before.
+- While charts load, a focused link or button pushed down by a chart drawn
+  above it is scrolled back into view (ruling F25 item 13).
+- On the saved-study pages, a click on the first drawn point of "Sequencing
+  depth and frequency uncertainty" now selects it, as it already did on the
+  one-off results; the selected values equal the stored data.
+- The results page no longer loads `/static/charts/`; `meta.json` is still
+  asked for once per page, as before.
+
+Packages: two, both at exact versions from the npm registry, `npm audit` 0
+vulnerabilities. `@types/plotly.js` 2.35.18 is for development only (types
+for the wrapper; nothing of it is shipped). `@tanstack/react-table` 9.3.1
+sorts the chart data tables; it brings `@tanstack/table-core`,
+`@tanstack/react-store`, `@tanstack/store` and `use-sync-external-store`,
+none imported by the site's own code. No testing-library package.
+
+Templates and tests:
+- Three edits, all in `templates/index.html` (CRLF kept): the
+  `charts/main.js` script tag deleted; `nonce="{{ csp_nonce }}"` added as the
+  first attribute of the Plotly tag; one Jinja comment reworded. The rendered
+  page facts with JavaScript off equal the record made before the step.
+- Three test pins that read the deleted chart scripts now say the same of
+  the new sources: `tests/test_results_layout.py` (charts follow their
+  container; every scroll box named and reachable by keyboard),
+  `tests/test_generality.py` (a simulated run's chart pictures saved under a
+  SIMULATED_ name) and `tests/test_interactive_charts.py` (the page loads
+  the chart code and the one vendored Plotly, now with the nonce). Also
+  changed, meaning kept: `tests/test_frontend_appearance.py`,
+  `tests/test_frontend_tokens.py` and `tests/test_frontend_type.py`.
+- New test modules: `tests/test_frontend_charts.py`,
+  `tests/test_frontend_chart_page.py` and `tests/test_frontend_chart_frame.py`.
+  The frontend's own tests are now 199 in 19 files
+  (`cd frontend && npx tsc --noEmit && npx vitest run`; the Python command
+  does not run them).
+- New check tools in `frontend/checks/`: `chart_numbers.mjs`,
+  `chart_theme.mjs`, `chart_frame.mjs` and `focus_while_charts_load.mjs`.
+
+Verified locally (observed in headless Chrome on one Windows computer by the
+builders, the checkers, the repair and the confirmation):
+- A clean `npm ci --ignore-scripts && npm run build` gives the 22 files of
+  `static/app/` byte for byte, and a second build the same; `npx tsc
+  --noEmit` exits 0; `npx vitest run`: 199 tests in 19 files passed.
+- The 41 guard modules and the three new test modules: "Ran 901 tests",
+  "OK".
+- Chrome checks: first paint 264 checks, 0 failed; Appearance control 522 of
+  522; header 569 of 569; Settings dialog 774 of 774; chart focus in light
+  and dark (dark outline 9.69:1, button fill 7.03:1); chart theme 58 checks,
+  0 failed; chart frame 816 checks, 0 failed (six widths); upload data types
+  732 of 732; figure Expand 328 checks, 0 failed; results page 252 checks, 0
+  failed; contrast sweep in light and in dark: 118 page pictures each, 0 with
+  failures; 354 page views with 5526 disclosures opened, 0 scrolling
+  sideways; 708 page views at six widths in light and dark, 0 scrolling
+  sideways, 0 Content-Security-Policy violations, 0 console errors; Tab walk
+  over 295 page views and 10025 stops, 0 without an outline, 0 covered, 0
+  cut; while charts load, 64 page views and 8396 Tab stops, 0 out of view; 0
+  kinds of text off the type scale; print and JavaScript off: every PNG
+  shown.
+- The tests fail when they should: the repair's 17 mutations of the chart
+  code each made a test fail, and the boundary checker's 11 mutations of the
+  Python pins (a Plotly tag without its nonce, a `/static/charts/` link, a
+  second fetch and others) were all caught.
+- The first run of the whole suite failed 8 tests of
+  `tests/test_interactive_charts.py` ("results are no longer on the
+  server"). The cause was in the tests, not the application: the new
+  `tests/test_frontend_chart_page.py` reused that module's one example run,
+  and in the whole suite it runs so much earlier that the run had left the
+  server's ten-minute store. The new module now forgets the run when it
+  finishes; a small reproduction gave the same 8 failures before this
+  repair and none after. No application file was changed for it.
+- The whole suite after this change (2026-12-10):
+  "Ran 1741 tests in 3411.545s", "OK (skipped=1)".
+
+Known limits and what is left (ruling F27):
+(a) Plotly's own toolbar (zoom, pan, box select) cannot be reached from the
+keyboard. Charts with From and To fields can be zoomed from the keyboard; the
+PCoA and the sampling timeline cannot yet. A keyboard way is planned for the
+fifth build step.
+(b) A fault that was already in the old chart script is kept for now, so that
+the move changes no number: on the logarithmic scale the read-depth histogram
+leaves out the records at the largest depth (19 of 22 drawn on the synthetic
+example while its sentence says 22; 3 of 9 left out on the saved study; the
+linear scale counts all). It will be corrected in the fifth build step as a
+documented change.
+(c) Also already there before and left for the fifth step: after a
+successful re-run the notice "Settings changed…" stays shown; the sampling
+timeline's note says undated samples are in the data table although the
+table lists only dated ones; a stored false shows as an empty table cell;
+the expand dialog and the Settings dialog lack `aria-modal`.
+(d) Accepted as they are: filled markers in a colour set by Python now have a
+thin neutral edge (the fill colours are unchanged); open markers in three of
+Python's fixed colours are under 3:1 on white, as before; a downloaded PNG
+uses the computer's own font, because Plotly's export cannot load the page's
+font; at 360 px a gene band name that does not fit is left out (the hover
+names it).
+(e) Not checked: browsers other than Chrome, a screen reader, touch, the
+Docker image, the hosted site.
+
+Check against the running application (ruling F27 item 2): the charts were
+also tried in headless Chrome against the local preview application, not only
+against saved pages. On four results pages every chart was drawn (7, 7, 7 and
+1 charts), with no request to `/static/charts/`, no failed request and a
+nonce on every script tag. A zoom was kept through a change to Dark; the
+change sent no request and stored only `ugs.appearance`. "Expand" opened and
+Escape returned the focus to "Chart menu". The re-run request answered 200
+and both plots were drawn again. The CSV was byte-identical before and while
+the table was sorted. Found and not changed here: the developer's preview
+tool `validation/local_ui_preview.py` keeps a page's HTML for 480 seconds
+while each answer carries a new nonce, so a repeat load of a preview page
+blocks its inline scripts; this is the preview tool, not the application.
+Not checked in this run: the real `/run` results page, the PNG and SVG
+downloads, other widths.
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

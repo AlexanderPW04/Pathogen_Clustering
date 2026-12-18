@@ -635,13 +635,22 @@ class ResponsiveLayoutTest(LayoutCase):
         self.assertIn('<nav class="sections" aria-label="Result categories">', PAGES["a"])
 
     def test_charts_follow_their_container(self):
-        core = (ROOT / "static" / "charts" / "core.js").read_text(encoding="utf-8")
-        self.assertIn("new ResizeObserver", core)
-        self.assertIn("sizeWatcher.observe(plot)", core)
+        # The chart code lives in frontend/src/charts since build step 4: Plot.tsx draws every chart, ChartFrame.tsx
+        # puts the sentence that says what a plot shows above it.
+        charts = ROOT / "frontend" / "src" / "charts"
+        plot = (charts / "Plot.tsx").read_text(encoding="utf-8")
+        frame = (charts / "ChartFrame.tsx").read_text(encoding="utf-8")
+        self.assertIn("new ResizeObserver", plot)
+        self.assertIn("sizeWatcher.observe(plot)", plot)
         # The library's own resize handler removed the height of a chart: it stays off and is never called.
-        self.assertIn("responsive: false", core)
-        self.assertNotIn("Plots.resize(", core)
-        self.assertIn('plot.setAttribute("aria-describedby", note.id)', core)
+        self.assertIn("responsive: false", plot)
+        for path in charts.rglob("*.ts*"):
+            self.assertNotIn("Plots.resize(", path.read_text(encoding="utf-8"), path.name)
+        # The plot element is described by the scope sentence: the plot carries aria-describedby with the id that
+        # the frame gives the sentence.
+        self.assertIn("aria-describedby={describedBy}", plot)
+        self.assertIn("describedBy={scopeId}", frame)
+        self.assertIn("id={scopeId}>{scope.text}</p>", frame)
 
     def test_long_names_wrap_instead_of_widening_the_page(self):
         css = style_of(PAGES["a"])
@@ -891,14 +900,20 @@ class PageStructureTest(LayoutCase):
                 self.assertIn('role="region"', box, (name, box))
                 self.assertRegex(box, r'aria-label="[^"]{8,}"', (name, box))
                 self.assertIn('tabindex="0"', box, (name, box))
-        # The interactive charts build their scroll box in the browser: the script gives it the same three.
-        script = (ROOT / "static" / "charts" / "longitudinal.js").read_text(encoding="utf-8")
-        created_boxes = re.findall(r'el\("div", \{ className: "ichart-scroll"[^}]*\}', script)
+        # The interactive charts build their scroll box in the browser (frontend/src/charts, since build step 4):
+        # the chart code gives it the same three. The changes-over-time chart names its box (scrollLabel).
+        charts = ROOT / "frontend" / "src" / "charts"
+        script = "\n".join(path.read_text(encoding="utf-8") for path in sorted(charts.rglob("*.tsx"))
+                           if ".test." not in path.name)
+        created_boxes = re.findall(r'<div className="ichart-scroll"[^>]*>', script)
+        self.assertTrue(created_boxes)
         self.assertEqual(len(created_boxes), script.count('"ichart-scroll"'))
         for created in created_boxes:
-            self.assertIn('role: "region"', created)
-            self.assertIn('tabindex: "0"', created)
-            self.assertRegex(created, r'"aria-label": "[^"]{8,}"')
+            self.assertIn('role="region"', created)
+            self.assertIn("tabIndex={0}", created)
+            self.assertRegex(created, r"aria-label=\{\w+\}")
+        longitudinal = (charts / "longitudinal" / "LongitudinalChart.tsx").read_text(encoding="utf-8")
+        self.assertRegex(longitudinal, r'scrollLabel="[^"]{8,}"')
 
     def test_p7_a_named_metric_row_is_a_group(self):
         source = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")

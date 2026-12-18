@@ -49,9 +49,10 @@ ANY_DARK = re.compile(r"""\[\s*data-theme\s*[~|^$*]?=\s*["']?dark""")
 NOT_A_THEME = re.compile(r":not\((?:[^()]|\([^()]*\))*?\[\s*data-theme")
 # Colour tokens the dark set does not repeat, and why the light value is right in dark too.
 SAME_IN_DARK = {
-    "--figure-surface": "figures and chart areas stay a white surface in dark (rulings F4)",
-    "--figure-veil": "a message laid over that white chart area",
+    "--figure-surface": "figures (the PNG images) stay a white surface in dark (rulings F4)",
     "--figure-ink": "text on that white surface stays dark",
+    "--chart-highlight": "a highlighted sample or mutation: the same red in both themes (DESIGN.md 2.2)",
+    "--chart-unknown": "Python's grey for an unknown value (OTHER_GRAY), the same in both themes (rulings F4)",
     "--sprint4": "no rule uses it (the design removes it later)",
 }
 
@@ -261,8 +262,26 @@ class BuiltApplicationScriptTest(unittest.TestCase):
         # No way to send anything anywhere: a request, a beacon, a socket, an event stream, or an image whose
         # address carries the data ("new Image().src = ...").
         for forbidden in ("sessionStorage", "document.cookie", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
-                          "EventSource", "new Image", "import("):
+                          "EventSource", "new Image"):
             self.assertNotIn(forbidden, text, forbidden)
+        # Since build step 4 app.js loads code later, but only the chart code of this application: every import()
+        # names a file under static/app/chunks/ (the charts' own chunks), never another host.
+        imports = re.findall(r"import\(([^)]*)\)", text)
+        self.assertTrue(imports)
+        for call in imports:
+            self.assertRegex(call, r"^`\./chunks/[\w-]+\.js`$")
+        # The chunks: no storage, cookie, beacon, socket, stream or image either, and no further import(); their one
+        # request is the chart files' loader (frontend/src/charts/data.ts: GET /results/<id>/chart-data/<name>.json).
+        chunks = sorted((ROOT / "static" / "app" / "chunks").glob("*.js"))
+        self.assertTrue(chunks)
+        fetches = 0
+        for chunk in chunks:
+            code = chunk.read_text(encoding="utf-8")
+            for forbidden in ("localStorage", "sessionStorage", "document.cookie", "XMLHttpRequest", "sendBeacon",
+                              "WebSocket", "EventSource", "new Image", "import("):
+                self.assertNotIn(forbidden, code, (chunk.name, forbidden))
+            fetches += code.count("fetch(")
+        self.assertEqual(fetches, 1)
 
     def test_the_application_serves_the_script_as_a_module_can_load_it(self):
         response = web.app.test_client().get(APP_SRC)
@@ -426,15 +445,34 @@ class DarkSetIsForScreensOnlyTest(unittest.TestCase):
         self.assertEqual(sorted(name for name in SAME_IN_DARK if name in dark or name not in light), [])  # no stale entry
         self.assertEqual(sorted(name for name in dark if dark[name] == light[name]), [])  # a dark value differs
 
-    def test_what_lies_on_a_white_chart_area_keeps_the_dark_ink_in_dark(self):
-        # Chart areas stay white in dark (SAME_IN_DARK). Text laid over one keeps the dark ink, and a button laid
-        # over one ("Clear filters" of an empty chart) gets the dark ink as its edge: its fill, the dark theme's
-        # lighter accent, is only 2.3:1 on white. The focus outline of anything on it is the dark ink too
-        # (increment 4, confirmation C5 of ruling F22): the dark theme's pale focus colour is 1.7:1 on white.
+    def test_what_lies_on_a_chart_area_is_drawn_for_the_chart_paper_of_the_theme(self):
+        # Increment 10: the chart area is the chart paper of the theme (DESIGN.md 4 item 2), dark in dark, no longer
+        # the white figure surface (which the PNG figures keep). Text laid over it is the chart ink of the same
+        # theme, and the "nothing to show" message lies on the chart veil. So no dark-only rule changes the ink,
+        # the edge of a button ("Clear filters") or the focus outline there any more: the page's own colours hold on
+        # the dark chart paper, and the contrast gate (frontend/src/styles/contrast.ts) checks the focus outline,
+        # the button's fill and the text against the chart paper and the veil in both themes.
         rules = " ".join(self.sources()["components.css"].split())
-        self.assertIn(":root" + DARK + " .ichart-plot { color: var(--figure-ink); }", rules)
-        self.assertIn(":root" + DARK + " .ichart-plot button { border-color: var(--figure-ink); }", rules)
-        self.assertIn(":root" + DARK + " .ichart-plot :focus-visible { outline-color: var(--figure-ink); }", rules)
+        plot = re.search(r"\} \.ichart-plot \{([^}]*)\}", rules).group(1)
+        self.assertIn("background: var(--chart-paper);", plot)
+        self.assertIn("color: var(--chart-ink);", plot)
+        self.assertIn("background: var(--chart-veil);", re.search(r"\} \.ichart-empty \{([^}]*)\}", rules).group(1))
+        self.assertNotRegex(rules, r"\.ichart-(plot|empty)[^{}]*\{[^}]*--figure-")
+        self.assertNotRegex(rules, re.escape(":root" + DARK) + r" \.ichart-plot")
+        pairs = (ROOT / "frontend" / "src" / "styles" / "contrast.ts").read_text(encoding="utf-8")
+        for pair in ("['--focus-color', '--chart-paper', EDGE]", "['--accent', '--chart-veil', EDGE]",
+                     "['--chart-ink', '--chart-veil', TEXT]", "['--chart-ink', '--chart-paper', TEXT]"):
+            self.assertIn(pair, pairs)
+
+    def test_a_colour_swatch_beside_a_legend_word_has_an_edge_in_dark(self):
+        # Rulings F26 item 7 (F22 dark S5): the swatches keep the colours Python fixes (#6250d6 is 2.86:1 on the dark
+        # card); in dark they get a 1px edge of a token that reaches 3:1 on the card (--neutral-border, in the
+        # contrast gate), by the stylesheet alone. The colour itself is not changed (KEPT_LITERALS).
+        rules = " ".join(self.sources()["components.css"].split())
+        self.assertIn(":root" + DARK + " .swatch, :root" + DARK + " .ichart-swatch { border: 1px solid var(--neutral-border); }", rules)
+        self.assertIn(".overlap { background: #6250d6; }", rules)
+        pairs = (ROOT / "frontend" / "src" / "styles" / "contrast.ts").read_text(encoding="utf-8")
+        self.assertIn("['--neutral-border', '--surface', EDGE]", pairs)
 
     def test_the_shadows_of_the_sticky_bars_have_the_same_shape_in_dark_as_in_light(self):
         # The action bar sticks to the bottom of the window, so its shadow (--shadow-up) rises above it; a shadow

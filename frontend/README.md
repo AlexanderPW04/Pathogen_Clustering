@@ -105,7 +105,7 @@ The project's Python command (`python -m unittest discover -s tests`) does not r
 gate and the tests of the appearance rules, the store and the control exist only there, so run both before a
 commit: the Python suite, and `cd frontend && npx tsc --noEmit && npx vitest run`.
 
-`npm run build` empties and rewrites `static/app/` only (never `static/charts/` or `static/vendor/`): the first
+`npm run build` empties and rewrites `static/app/` only (never `static/vendor/`): the first
 step empties the folder, the second adds `theme-init.js` to it without emptying it. Two builds of the same source
 give byte-identical files.
 
@@ -172,6 +172,7 @@ Firefox 117. A browser between the two floors shows the pages as before, follows
 | `src/appearance/store.test.ts` | unit tests of the store: only the one key is written, blocked storage is survived, no listener, request or timer is added and no element or image is made (`fetch`, `XMLHttpRequest`, timers, `document.createElement`, `createElementNS` and `Image` are watched); and when `theme-init.js` did not run, the page still follows the system and other tabs. A unit test can only watch the ways of making a request that it names. The real proof that a choice makes no request is the request log of `checks/appearance_control.mjs` (every request Chrome makes is recorded, and none may follow a choice): run that check whenever `store.ts` or the control changes |
 | `src/figures/FigureExpand.tsx`, `FigureExpand.test.tsx` | build step 3, increment 8: finds the image-only figures, makes an empty `div.figure-tools.no-print` after each one's image box and draws the "Expand" button and its dialog there; the tests: which figures get it (none in the overview, none beside an interactive chart, whatever its state), the dialog (focus in, Escape, focus back, the same image and alt text, the caption as text), the server's markup left as it was, nothing sent or stored |
 | `src/lib/focus-in-view.ts`, `focus-in-view.test.ts` | build step 3: when the focus arrives inside a box that scrolls sideways (`.scroll`, `nav.sections`), the box is scrolled to show the element whole, so its outline is not cut (ruling F23 item 9); one listener on the page, nothing else |
+| `src/charts/` | the interactive results charts (build step 4; section "The interactive charts" below): `mount.ts`, `data.ts`, `types.ts`, `selection.ts`, `plotText.ts`, `theme.ts`, `Plot.tsx`, `ChartFrame.tsx`, `ChartMenu.tsx`, `ExpandDialog.tsx`, `DataTable.tsx`, `controls.tsx`, `export.ts`, and per chart `<kind>/buildFigure.ts`, `rows.ts`, `<Kind>Chart.tsx`; tests beside them; `__fixtures__/` holds the saved chart files of two preview results (synthetic) |
 | `src/lib/cn.ts` | joins class names; of two utilities for the same property the later one wins (the shadcn helper; see "Packages" for why it is kept) |
 | `src/components/ui/button.tsx` | the button of React-drawn controls: always `type="button"`, and every property the page's own `button` rule sets is set again by a utility |
 | `src/components/ui/dropdown-menu.tsx` | Radix's dropdown menu (keyboard, focus, Escape, placement) with the site's classes |
@@ -221,6 +222,8 @@ Tools (`devDependencies`):
   Without it the build stops at the first `<Button>`.
 - **@types/react 19.3.3**, **@types/react-dom 19.3.0** — the type descriptions of React for the type check.
   They hold no code that runs.
+- **@types/plotly.js 2.35.18** — the type descriptions of Plotly 2.35 for the type check (build step 4, increment 9a).
+  Types only, no code: the charts use the one Plotly the site already serves (`static/vendor/plotly-basic-2.35.2.min.js`, read as `window.Plotly`); `npm audit` after adding it: 0 vulnerabilities (2026-12-10).
 - **@fontsource/ibm-plex-sans 5.3.1**, **@fontsource/ibm-plex-mono 5.3.2** — the font files of IBM Plex Sans and
   IBM Plex Mono as `.woff2` (SIL Open Font License 1.1).
   No code of theirs runs and none of their stylesheets is used: `src/styles/fonts.css` names six of their files
@@ -243,8 +246,14 @@ Built into `app.js` (`dependencies`):
 - **tailwind-merge 3.7.3** — when two utilities set the same property, keeps the later one.
   So a caller of `Button` can override one of its classes without both ending up in the markup.
 - **lucide-react 1.88.0** — icons as React components; two are used, the check mark of the chosen row and the
-  cross of the dialog's close button.
+  cross of the dialog's close button (since build step 4 also the chart menu's chevron and the sort arrows of a
+  chart's data table, each beside its words).
   Only the icons that are imported are built in.
+- **@tanstack/react-table 9.3.1** — sorts the rows of the data table under a chart (build step 4, increment 11;
+  `src/charts/DataTable.tsx`): all displayed rows, before the first 300 are listed.
+  It brings `@tanstack/table-core`, `@tanstack/react-store`, `@tanstack/store` and `use-sync-external-store` with it
+  (its own internals: nothing in `src/` imports them, so no state library is used by the site's code); built into the
+  charts' shared chunk, not into `app.js`. `npm audit` after adding it: 0 vulnerabilities (2026-12-10).
 
 Three of these do little work. Until increment 3 no caller passed a `className`, `variant` or `size` to `Button`
 or to the menu parts; now one does: the dialog's close button passes a narrower padding, and `tailwind-merge`
@@ -255,8 +264,8 @@ this step measured it in a scratch build (`.claude/specs/frontend/build_2/verify
 32 kB of `app.js` for the three (about 10 kB gzipped), and 3 kB more for `lucide-react`'s one icon. If the later
 islands turn out not to need them, drop them then.
 
-The testing-library packages were not added: the tests of the control need nothing beyond React's own `act`.
-TanStack Table is added by the increment that first uses it.
+The testing-library packages were not added: the tests of the control, and those of the charts' menu, dialog and
+table, need nothing beyond React's own `act`.
 
 ## How the theme is chosen
 
@@ -708,7 +717,8 @@ stylesheet asks for them at `/static/app/assets/...`, which the site's policy al
   packages holds the others (read from the files' character maps). On Windows they are drawn in Segoe UI. Not
   changed: it would need another font file or other characters in the pages.
 - A page on paper can ask for a font file the screen did not need (opened panels with identifiers in Mono).
-- The charts keep their own font: they are drawn by `static/charts/`, which this work does not touch.
+- The charts keep their own font: they were drawn by `static/charts/`, which this work did not touch; since build
+  step 4 they are drawn by `src/charts/` with the same font until the chart theme step (increment 10).
 
 **The scale** (`tokens.css`; in rem, so the browser's text size setting still applies; `--text-md` is `1rem`):
 
@@ -737,8 +747,10 @@ itself.
 `:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }` (1 px away on fields). Before,
 the indicator was a 3 px glow at 35% that could not be seen on light fills. The outline is drawn inside the
 element where an outline outside would be cut off: on the rows of the Appearance menu, and on the segments of the
-upload page's mode switch (on the chosen segment in that segment's text colour). On the white chart area in dark
-it takes the chart's dark ink (`checks/chart_focus.mjs` puts the focus there and measures it). Two elements show no outline on purpose: `<main>`, the skip link's target, and the
+upload page's mode switch (on the chosen segment in that segment's text colour). On a chart area it is the same
+outline: since build step 4 the chart area is the chart paper of the theme, on which the focus colour holds
+(before, the area stayed white in dark and the outline took the chart's dark ink; `checks/chart_focus.mjs` puts
+the focus there and measures it). Two elements show no outline on purpose: `<main>`, the skip link's target, and the
 result box that the page's own script moves the focus to after an analysis (`.conclusion:focus`; that rule is
 older than this work and now leaves the box without any indicator, where it used to get the glow).
 
@@ -860,6 +872,148 @@ the page's "busy" script marks these buttons as unavailable like every other but
 "The header control and how an island is built"): a click on them then opens no dialog, and in a dialog that is
 already open the Close button is dimmed too, while Escape still closes it (measured in Chrome after build step 3).
 
+## The interactive charts (build step 4, increments 9a to 9h)
+
+The seven browser charts of the results pages moved one by one from the old modules in `static/charts/` onto one
+shared chart frame in `src/charts/` (DESIGN.md section 5, rulings F3, F9, F26): `depth_distribution` (9a),
+`sampling_timeline` (9b), `pcoa` (9c), `vaf_depth` (9d), `genome_positions` (9e), `vaf_series` (9f),
+`longitudinal` (9g). While they moved, `static/charts/main.js` mounted only the names still in its `MODULES`
+table, so no chart was ever drawn by both. Increment 9h deleted `static/charts/` and its script tag; the vendored
+Plotly tag carries the page's nonce. Up to 9h the charts looked exactly as before; increments 10 and 11 (below)
+gave them the theme and the frame.
+
+How a chart is drawn:
+1. The server writes an empty, hidden `div.ichart[data-chart][data-results]` beside each chart's static PNG
+   (`templates/index.html`, macro `show_figure`); those lines did not change.
+2. `main.ts` calls `mountCharts(document)` inside its one wait for the page. `charts/mount.ts` watches the
+   figure of each chart it knows (IntersectionObserver, 400 px ahead) and, when Plotly has loaded, imports that
+   chart's own chunk (`static/app/chunks/<Kind>Chart-<hash>.js`, with a shared chunk for the frame).
+3. The chunk's `load()` asks for `meta.json` and the chart's own files (`data.ts`: GET
+   `/results/<id>/chart-data/<name>.json`, the existing route; `vaf_series` and `longitudinal` also the chunk file
+   of the shown mutation, `<name>/<n>.json`) and checks their form (`types.ts`). The one other request is the
+   changes-over-time re-run (`postJSON`: POST `/results/<id>/longitudinal/rerun` with today's JSON body); `data.ts`
+   is the only file that calls `fetch`.
+4. React draws the chart into the container; after Plotly's first drawing the container gets `data-state="ready"`,
+   the static PNG is hidden and its link reads "Download report version of this chart (PNG, full analysis)".
+   Otherwise `data-state="failed"`, the PNG stays and one sentence says why (the same sentences as before; for a
+   PCoA with no axis the sentence of ruling F20 below).
+
+The files: `types.ts` (the chart files' forms and their guards; null means missing, never 0), `data.ts` (loading
+with one request per file and page), `mount.ts` (the container contract above), `selection.ts` (the window events
+`ichart:sample` and `ichart:mutation` that link the charts, also with the old modules), `plotText.ts` (uploaded
+text escaped before it goes into Plotly; rounding for display), `theme.ts` (the chart colours, `LIGHT` and `DARK`,
+and the shared layout), `Plot.tsx` (our own wrapper over `window.Plotly`: `Plotly.react` when the figure changes,
+one ResizeObserver with a 120 ms pause, the legend and the narrow layout, the view key, Plotly's resize handler and
+image button off, `Plotly.purge` on unmount), `ChartFrame.tsx` (toolbar with the chart menu, the scope sentence
+that describes the plot, the plot with its "nothing to show" overlay, the CSV download, the "Data table"
+disclosure), `ChartMenu.tsx`, `ExpandDialog.tsx`, `DataTable.tsx` (increment 11, below), `controls.tsx` (the
+toolbar fields; typed values act on the browser's "change" event, as before), `export.ts` (the PNG, SVG and CSV
+downloads). Per chart: `buildFigure.ts` (a pure function from the chart file and the chart's state to Plotly's
+data and layout), `rows.ts` (the displayed rows for the table and the CSV, and the sentences), `<Kind>Chart.tsx`
+(the state and the controls). The changes-over-time chart (`longitudinal/`) has two figures in two frames (the
+time course, and the estimated changes in a named scroll box, `ChartFrame`'s `scrollLabel`), the model summary and
+the "Analysis settings" re-run panel. Pooled frequencies (VAF) and individual carrier shares (100 x Carriers /
+Callable_Sequences, the one sum done here) are always separate figures.
+
+What each chart keeps as React state (for the theme, menu and table steps): depth `{set, log, bins, from, to}`;
+sampling `{sites, start, end, selected}`; pcoa `{x, y, color, selected}`; vaf_depth `{view, sample, mutation, from,
+to}` plus `chosen` (the box-selected rows, which do not redraw the plot); genome `{bases, pooled, individual, from,
+to, selected}` plus the Region value; vaf_series `{keys, sites, start, end, showUnc}` plus the loaded mutations;
+longitudinal `model {selected, source, entry, version}` (redraws both figures), `course` and `est` (each its own
+figure), and the re-run's `pending` settings. A new state object makes a new figure and a new view key
+(`useViewKey` in `Plot.tsx`), so the zoom is reset where the old charts also redrew; see "The chart theme" below.
+
+The old modules' words are kept: `__fixtures__/chart_strings.json` holds every sentence, label and note of
+`static/charts/*.js`, extracted before 9h deleted them, and `charts.test.ts` checks that each is in the sources with
+their comments taken out (a word kept only in a comment does not count). Known limit: this reads the code's text,
+not what is drawn; `checks/chart_numbers.mjs` compares the drawn words with the baseline. Each chart's test also pins
+the exact list of series it draws from the saved files, so a series computed in the browser cannot be added unseen.
+
+What changes for a reader, on purpose: uploaded names in trace names, tick labels and hover text now print as
+written (a site called `<b>North</b>` shows those characters instead of bold text; a quote shows as a quote, where
+hover text showed `&quot;` before); the saved study's PCoA, which has no axis with a positive eigenvalue, says so
+instead of reporting a program error ("The interactive chart is not available: no PCoA axis has a positive
+eigenvalue for this result, so there are no axes to draw. The static chart below shows the stored result.").
+
+How a move is proved: `checks/chart_numbers.mjs` on the rendered pages against the record made before step 4
+(`compare` must say "0 difference(s)" apart from the F20 sentence), the tests in `src/charts/**/*.test.ts(x)`,
+`tests/test_frontend_charts.py` and `tests/test_frontend_chart_page.py` (every script tag of a results page
+carries the nonce first; no `/static/charts/`).
+
+## The chart theme (build step 4, increment 10)
+
+The charts follow Light, Dark and System like the rest of the page (DESIGN.md 5.3; rulings F4, F9, F22, F23 item
+9, F26). `theme.ts` holds the chart's own colours twice, `LIGHT` and `DARK`, and `tokens.css` holds the same values
+as `--chart-*` tokens (with `--chart-veil`, the "nothing to show" overlay); `theme.test.tsx` keeps them equal, and
+the contrast gate (`src/styles/contrast.ts`) checks the chart pairs: text and tick labels on the chart paper and
+in the hover label (4.5:1), the axis and zero line, the selected and highlighted rings, the focus outline and the
+"Clear filters" button on the paper and its veil (3:1). The colours Python fixes (site palette, base and category
+colours, `WIDTH_COLORS`, the PCoA date scale, the consequence colours) are not tokens and are the same in both
+themes; a mark filled with one gets a 1 px edge in the muted chart colour, so its lightest and darkest steps show on
+either paper. The chart area (`.ichart-plot`) is the chart paper: white in light, the card's colour in dark, with
+round corners; the PNG figures keep the white figure surface. In dark a colour swatch beside a legend's word
+(`.swatch`, `.ichart-swatch`) gets a 1 px edge in `--neutral-border` (ruling F26 item 7: `#6250d6` is 2.86:1 on the
+dark card, 3:1 or more with the edge).
+
+The anatomy (`baseLayout` in `theme.ts`, the same for every chart): IBM Plex Sans, the page's face; 12 px axis
+titles, ticks, legend and notes, 13 px hover text; the x axis a line in the zero colour with ticks outside and no
+grid; the y axis a grid and a zero line; markers at least 8 px; lines 2 px; legend and mode bar without a
+background of their own; the mode bar always shown (room is kept for it above the plot), for mouse and touch: its
+buttons (zoom, pan, box select, zoom in and out, reset) are links without an address that the keyboard cannot reach,
+so a keyboard user has each chart's own controls (range fields where a chart has them, "Reset view") but no keyboard
+way to zoom, pan or box-select (an open item, see build_5/progress.md "Repair"). Today's tick formats and axis words
+are kept; a count axis whose top is 10 or less has one tick per count. The legend (`fitNarrow` in `Plot.tsx`) is
+shown only for two or more entries: above the plot from its left edge, in a row of its own under the mode bar's row
+(the chart grows by that row; the legend is placed in the chart's own coordinates, so Plotly moves the plot down
+under it whatever its number of rows), or, on a plot under 560 px wide, under the plot, where the chart grows by
+20 px per legend row, the axes get 4 and 5 ticks, the left margin is at most 48 px and an x-axis title wider than
+the plot is broken into two lines (same words). Its text stays 10 px there: at 360 px the stress pages' PCoA legend
+cuts its seven 80-character names at 12 px and at 10 px alike (DESIGN 5.3 keeps 10 px then). A box selection's
+outline is the theme's selection colour; a genome band name that does not fit at 10 px is left out of the band (its
+hover names it).
+
+A change of theme redraws each chart once (`useChartTheme`: one subscription to the appearance store for the whole
+page). The zoom rule: each chart has a view key (`useViewKey`), the plot's `uirevision`; it goes up only when the
+chart's data or state changes, exactly where the old charts redrew, so a zoom, a box selection or a series hidden in
+the legend survive a theme change, a refit and the expanded view, and are reset by a control as before. While Plotly
+draws the same view again, the selection and zoom events it sends on the way are not taken for the visitor's.
+
+Saved pictures are always light (rulings F9): `export.ts` draws the chart again from the same state with `LIGHT`,
+off the page, and takes only the present view from the plot on the page (axis ranges, box selection, hidden
+series); the page's theme and the saved choice are not touched. Known limit (ruling F26 item 8): Plotly makes the
+PNG from its SVG through an image, which cannot load the page's font files, so a saved PNG's text is in the first
+face of the list installed on the computer (measured on Windows: Segoe UI, through `system-ui`;
+`checks/chart_theme.mjs` records it). A saved SVG names the same list of faces and embeds none, so a program that
+opens it uses the first one installed. Every trace is a scatter or a bar, so the SVG is vector throughout.
+
+## The chart frame (build step 4, increment 11)
+
+- **Chart menu** (`ChartMenu.tsx`): a quiet button at the end of each chart's toolbar (one per plot; the
+  changes-over-time chart has two) with "Expand", "Download current chart (PNG)" and "Download current chart
+  (SVG)". The two downloads were buttons under the chart; they moved into the menu with their words (ruling F18).
+  "Download displayed data (CSV)" stays under the chart. Radix menu: Enter or a click opens it, arrows move, Enter
+  chooses, Escape closes, the focus returns to the button.
+- **Expanded view** (`ExpandDialog.tsx`): the app's one dialog (`components/ui/dialog.tsx`), min(96vw, 1400px) wide
+  and 85% of the window high, a sheet filling the window at 640 px and below, put at the end of `<body>` (inside a
+  section the sticky bar of section links would lie over it) and marked "no-print". It holds a second plot of the
+  same figure at the chart's present view and with its view key; it can be zoomed on its own; the chart on the
+  page keeps its zoom. Escape or the close button closes it and the focus goes back to "Chart menu". Its height is
+  the room the sheet has; on a narrow sheet the legend's rows are taken from it (`fixedHeight`), so the whole chart
+  stays inside the sheet.
+- **Data table** (`DataTable.tsx`, TanStack Table): the column names are buttons; Enter or a click sorts all
+  displayed rows ascending, descending, then back to the chart's own order (`aria-sort` on the sorted column), and
+  then the first 300 are listed. A missing value shows "—" and goes last both ways; 0 shows 0. The sentence above
+  it is word for word the old one. No pages, no hidden columns, no filter of its own. The CSV keeps its bytes and the
+  chart's row order whatever the table's sort (ruling F26 item 5).
+- **Focus kept in view** (`keepFocusSteady` in `mount.ts`, ruling F25 item 13): a chart drawn above the focused
+  element (its PNG replaced by the larger chart) moved a Tab stop the browser had just shown below the window or
+  under the section bar. While the keyboard's focus was in view, and for 1.5 s after a Tab while the page's smooth
+  scroll may still be moving to it, the page scrolls back the shortest way at once when a chart's size changes and
+  again when that scroll has ended (`scrollend`); a focus the visitor scrolled away from (wheel, touch, mouse, a key
+  other than Tab) is left alone. `checks/focus_while_charts_load.mjs` walks every page with reduced motion and with
+  the default (smooth) motion.
+- No loading line: nothing shows while a chart loads (its PNG is in place until it is drawn), as before.
+
 ## Saved-study pages, sign-in and the legacy pages (build step 3, increments 12 and 14)
 
 The saved-study pages (`templates/studies/*.html`) and the sign-in page use the shared components above; the
@@ -903,21 +1057,27 @@ compare every element's full computed style (every property Chrome lists, custom
 |---|---|
 | `render_pages.py` | renders 59 pages with Flask's test client (since build step 3: the upload page in each data type, with a notice and an error; reviews ready, with problems, with a missing file and with the server busy; the system status page with made-up diagnostics; the publication review's confirmation, running, applied states and results with the enrichment report, the two before/after tables with a stress row; the legacy pages with an error and a result; sign-in with an error and in the wait; saved-study pages as owner, viewer and uploader, my studies empty) into an output folder; imports the application read-only. The module's docstring lists the states and what it cannot render |
 | `serve.py` | serves those pages on 127.0.0.1 with the application's exact Content-Security-Policy and a fresh nonce per response; `/static/` comes from the repository folder you name. `/page/<name>?pause_after_head=1500` sends the page up to `</head>`, waits that many milliseconds and sends the rest (a page whose header arrives late). A form sent to it (POST) is read, held for 4 seconds and answered with "204 No Content", so a check can look at a page while its submission is on its way |
-| `snapshot.mjs` | opens every page in headless Chrome at 1440 and 360 px wide, with JavaScript on, JavaScript off and print emulation, and at 1440 with hover, focus, focus-visible and active forced on every interactive element ("forced"); writes the computed styles of `<html>`, `<body>` and every element, their boxes to 1/100 px, CSP violations, console errors and failed requests (about 400 MB for the 32 pages at two widths). Options: `--widths 1440,1100,900,899,640,360` (other widths: the header control changes place at 900 px, the page rules at 640 px; about three times the time and space), `--modes print,nojs` (only these modes), `--scheme dark` (the system setting the browser reports; default light), `--store dark` (a saved appearance choice), `--shots` (a picture of each page). `index.json` also records `sideways`: by how many px a page is wider than the window (0 when it does not scroll sideways). Compare only snapshots made by the same version of the tool |
+| `chart_numbers.mjs` | build step 4: what every interactive chart of every results page shows, as numbers and words, so that a chart moved to the new chart code can be compared with the old one. For each page and each step (the first view; one filter or control per chart; an empty state; the linked selections between charts) it opens a fresh window, waits until every chart is drawn, acts like a person and reads every chart: its state, the PNG beside it, Plotly's traces and layout, the SVG words, the texts and controls outside the plot, the data tables and the CSV of "Download displayed data (CSV)"; then the same page with the Plotly file blocked and with the chart files blocked. `compare <before> <after>` lists every difference with its kind (data, python, words, theme, style, computed) and exits 1 for a kind not named in `--allow`. Options `--only`, `--jobs 3`, `--width`, `--scheme dark`, `--steps initial`, `--no-blocked`. The header comment of the script says the rest |
+| `snapshot.mjs` | opens every page in headless Chrome at 1440 and 360 px wide, with JavaScript on, JavaScript off and print emulation, and at 1440 with hover, focus, focus-visible and active forced on every interactive element ("forced"); writes the computed styles of `<html>`, `<body>` and every element, their boxes to 1/100 px, CSP violations, console errors and failed requests (about 400 MB for the 32 pages at two widths). Options: `--widths 1440,1100,900,899,640,360` (other widths: the header control changes place at 900 px, the page rules at 640 px; about three times the time and space), `--modes print,nojs` (only these modes), `--scheme dark` (the system setting the browser reports; default light), `--store dark` (a saved appearance choice), `--shots` (a picture of each page), `--full` (with `--shots`: the whole page, not only the window). `index.json` also records `sideways`: by how many px a page is wider than the window (0 when it does not scroll sideways). Compare only snapshots made by the same version of the tool |
 | `diff_snapshots.mjs` | compares two snapshot folders and lists every difference; exit code 1 when anything differs. An element's position and size are reported as `box x`, `box y`, `box w`, `box h` (before the repair of build step 1, part 2, the position was never compared: the computed values of the CSS properties `x` and `y` were written over it, so a page that moved showed only the sizes that changed). `--allow-added-custom-properties` hides only custom properties (`--name`) whose name the BEFORE snapshot does not have at all, i.e. tokens a change adds; standard properties and custom properties present on both sides are still compared, and the hidden names are printed. Elements are matched by their place in the page, so a change that adds an element before or around existing ones needs `--added skip-link` (an added element: listed, not compared, not counted among its siblings) and `--wrapper header-top` (an added element around existing ones: its children are compared as children of its parent); everything else is still compared in full. `--every file.jsonl` writes every single difference as one line, so that each can be sorted into a kind |
 | `page_facts.mjs` | opens every rendered page in Chrome with JavaScript off and writes, as one text file per page, what must not change when only the looks change: the title, every heading, every link with its target, every form with its method, action, CSRF field and fields (tag, type, name, value), every table's header cells, number of rows and (since build step 3) every row's cells, every image with its alt, every id a label, aria attribute or in-page link names (MISSING when none has it), the text Chrome shows at 1440 and 360 px, and every piece of text in the page. Values that differ from run to run (the CSRF value, clock times, random parts of addresses) are written as a word in angle brackets, so two renders of the same tree give the same files. Two folders of facts are compared with `diff -r` |
 | `contrast_sweep.mjs` | opens every page in one theme (default dark, asked for the way a visitor's system does) at 1440 and 360 px, saves a picture of each, and measures the WCAG contrast of every visible text, field, control border and focus outline in three states (as shown with every disclosure opened; with hover and keyboard focus forced; with every hidden part shown). Writes `report.json` and `INDEX.md`; exit code 1 when anything is below 4.5:1 (text) or 3:1 (large text, borders of controls, focus outline). `--theme light` sweeps light. Since increment 4 the focus indicator must be an outline: an element the Tab key stops on that shows none fails ("no focus outline"); the outline is compared with what lies outside it, or with the element's own fill when it is drawn inside; and an outline that an enclosing scroll box cuts off fails ("cut"). It does not see an outline inside a chart area (nothing there can be focused until a chart is used; `chart_focus.mjs` does that). A page that does not include `_styles.html` would be listed as not themed (since build step 3 every rendered page includes it). No focus ring is asked of two elements, named in the script, that the Tab key never stops on: `<main tabindex="-1">`, the target of the skip link (`shell.css` gives it no ring on purpose: with `tabindex="-1"` a click in the text also puts the focus on `<main>`, and a ring around the whole content would then appear at the next key press), and the result box `.conclusion[tabindex="-1"]` that the page's script moves the focus to; any other element with `tabindex="-1"` is measured. The link in the purple strip "LOCAL UI PREVIEW" is left out too: the strip belongs to the tool that renders the test pages, and the site has none |
-| `chart_focus.mjs` | the focus outline on the white chart area, in light and in dark, on a results page: filters the first chart until it shows "No variants match these filters.", reaches its button "Clear filters" with the Tab key, and requires a 2 px outline of at least 3:1 against the chart area (in dark the outline is the chart's dark ink, not the pale focus colour). Writes a picture for each theme; exit code 1 when a check fails |
+| `chart_focus.mjs` | the focus outline on a chart area, in light and in dark, on a results page: filters the first chart until it shows "No variants match these filters.", reaches its button "Clear filters" with the Tab key, and requires a 2 px outline of at least 3:1 against the chart area behind it, and the button's fill at least 3:1 against it too (since build step 4 the area is the chart paper of the theme; before, it stayed white in dark and the outline took the chart's dark ink). Writes a picture for each theme; exit code 1 when a check fails |
+| `chart_theme.mjs` | build step 4, increment 10: on a results page and a saved study's results (system dark), a sample found, a depth typed and a base switched off, then a zoom drawn with the mouse on the PCoA and a box selection on the depth/frequency chart; then Light, Dark, System and Light from the header control: every chart in the new theme's paper, the zoom, the selection, the found sample, the filters and the typed values kept, no request, only `ugs.appearance` stored. On the dark page every chart's PNG and SVG are saved (through the chart menu): the PNG's four corners white, the SVG's paper white with none of the dark chart colours, the page still dark, the choice still "dark", the view unchanged. Records which face a saved PNG's text is drawn in. `--pages`, `--width`. Exit code 1 when a check fails |
+| `chart_frame.mjs` | build step 4, increment 11, by keyboard, at 1440, 1100, 900, 768, 640 and 360 px in light and dark: the layout of every drawn plot (no legend entry under Plotly's mode bar, no axis title cut at the plot's edge); for every plot, the chart menu (Enter opens it on "Expand", ArrowDown moves, Escape closes, the focus is back on "Chart menu"), the expanded view (focus inside, the chart's title, a wider plot at the chart's view; Escape gives the focus back; the chart's own view unchanged), and the data table (sorted ascending, descending and back by Enter, `aria-sort`, "—" last both ways, the same rows and sentence; the CSV the same bytes after the sort). No form, every button `type="button"`. Exit code 1 when a check fails |
+| `focus_while_charts_load.mjs` | build step 4 (ruling F25 item 13): the eight results pages at 1440 and 360 px in light and dark, with reduced motion and with the default (smooth) scrolling, are walked with the Tab key from the moment they have loaded, so the charts are drawn during the walk (unlike `focus_seen.mjs`, which draws them first). Every stop and its outline must lie inside the window and not under the section bar that sticks to the top (read once the page's scroll has come to rest, and again 250 ms later before it counts). Exit code 1 when a stop is out of view |
 | `opened_disclosures.mjs` | every rendered page of the site (the legacy pages too, since build step 3) at 1440, 1100, 900, 899, 640 and 360 px: the page must not scroll sideways as it loads, nor after every disclosure (`<details>`) on it was opened. A wide table belongs in a box that scrolls by itself. Prints each page view that scrolls sideways with the widest thing on it; exit code 1 when there is one |
 | `focus_seen.mjs` | walks every rendered page of the site with the Tab key, as a person does, at 1440, 1100, 900, 641 and 360 px (charts loaded first, the page's smooth scrolling off so that a stop is measured where it ends). At every stop: an outline of at least 2 px must show (on the element, or on the field around it), and the middle of the element must not lie under something that sticks to the window (the action bar at the bottom, the jump bar at the top). Since build step 3 also: the outline must not be cut by a box around the element that scrolls or hides its overflow, on any side (ruling F23 item 9). `--only a,b` and `--widths` pick pages and widths, `--counts` prints the number of stops of each page view. Exit code 1 when a stop has no outline, is covered or is cut |
 | `figure_expand.mjs` | the "Expand" button of image-only figures (build step 3, increment 8) on two results pages and a retained report, light and dark, 1440 and 360 px. A: the buttons stand exactly under the figures with an image box and no interactive chart (none in the overview, none on the retained report); Enter opens the dialog with the focus inside, Tab stays inside, the dialog shows the figure's image (same address and alt) and caption, Escape gives the focus back; every image of the server page stays; no sideways scrolling. B: JavaScript off: no button and no row, every figure complete. C: print: no button, the same figures print with their captions as without JavaScript. D: `app.js` held back 3 s: what is in the window moves by at most one button row (43.2 px), at the top of the page and with a figure at the top of the window. CSP violations 0. Exit code 1 when a check fails |
 | `results_page.mjs` | the results page around its charts (increment 7). A: the jump bar on a one-off and a saved study's results at 1600, 1440 and 360 px: `--jump-bar-height` is 0px where the bar is a sidebar (1500 px and wider) and the bar's height where it runs across the page, and after each of its links the target's top lies just below the bar. B: the report links, answered by the check itself (a file, then an error page): the page's own success sentence in the status line, and "could not be prepared: ..." with "Try again" in the attention notice, text 4.5:1 on its fill, light and dark, 1440 and 360 px. C: the overview with every disclosure open at 1440 and 360 px on six pages (results, saved study, overview only, retained report): no sideways scrolling. Exit code 1 when a check fails |
 | `study_app.py`, `study_roles.mjs` | `study_app.py <repository> <new folder> <port>` runs that repository's application on 127.0.0.1 with a throwaway study database (owner, viewer, uploader and a user without a study; one committed batch with its detailed analysis and one staged batch) until it is stopped. `study_roles.mjs <out> --base <url> --study-folder <that folder> --record <file>` or `--expect <file>`: A, each role signs in through the real form and opens my studies, the study, both batches, the history, the settings and the first retained report with JavaScript off, and lists every form (method, action, fields, button words) and link drawn as a button; `--record` writes the list (run it against the tree before a change), `--expect` fails on any difference. B, the owner clicks the header's sign-out button and is signed out. C, the sign-in page with "dark" saved and the system light (and the reverse) is drawn in the saved theme at its first paint, with one script (theme-init.js with the nonce), the autocomplete attributes, no CSP violation. Exit code 1 when a check fails |
 | `upload_modes.mjs` | the upload page's data-type switch (build step 3): with JavaScript on each of the four types shows exactly its fields, groups and hints, disables the others' file fields, shows the right badges, follows the arrow keys and sends nothing; with JavaScript off every field is shown; sending the form shows the busy banner with the page's own words, no percentage or progress bar, inside the window and wide enough at 360 px; no sideways scrolling. 1440 and 360 px, light and dark. Exit code 1 when a check fails |
-| `type_everywhere.mjs` | every rendered page of the site at 1440 and 360 px with every disclosure opened: each element that holds text of its own and each form control (also the button a file field draws) must name IBM Plex Sans or IBM Plex Mono first, have the weight 400 or 600, and a size of the scale (12, 14, 16, 18, 20, 24, 28 px); `code` must be 0.88 of the text it stands in and at least 12 px, a subscript smaller than its text and at least 12 px. Charts are left out (they keep their own font), and so is the purple strip of the tool that renders the test pages. It reads what the stylesheet asks for, not which font file drew a character. Exit code 1 when a kind of text is off |
+| `type_everywhere.mjs` | every rendered page of the site at 1440 and 360 px with every disclosure opened: each element that holds text of its own and each form control (also the button a file field draws) must name IBM Plex Sans or IBM Plex Mono first, have the weight 400 or 600, and a size of the scale (12, 14, 16, 18, 20, 24, 28 px); `code` must be 0.88 of the text it stands in and at least 12 px, a subscript smaller than its text and at least 12 px. Charts are left out (since build step 4 they name IBM Plex Sans first themselves, `src/charts/theme.ts`, at 12 px, the hover text 13 px and the narrow legend 10 px; `checks/chart_theme.mjs` and `theme.test.tsx` cover them), and so is the purple strip of the tool that renders the test pages. It reads what the stylesheet asks for, not which font file drew a character. Exit code 1 when a kind of text is off |
 | `first_paint.mjs` | proves the theme is set before the first paint: delays the stylesheet, records when `data-theme` appears and when Chrome first paints, for each combination of system setting and saved choice; then a live change of the system setting, a choice saved in another tab, JavaScript off, and print while dark is shown. Exit code 1 when a check fails |
 | `appearance_control.mjs` | uses the Appearance control like a person, on the upload, review, results, saved-study and study-list pages: with the mouse and with the keyboard alone (applies at once, saves only `ugs.appearance`, no request, no reload, typed text kept, reload and other pages keep the choice, the sign-in page follows and has no control); the looks of every state in light and dark with the contrast of each colour pair; that the two header buttons stand on one line and overlap nothing in the header at 1440, 1100, 900, 899, 640 and 360 px and the menu stays inside the window; and the page with `app.js` blocked, with `theme-init.js` blocked, with JavaScript off, and in print. Exit code 1 when a check fails. The number of buttons it expects in the header's place is one constant (`BUTTONS`), here and in `header.mjs` |
-| `header.mjs` | the shared header. A (ruling F23 item 2): on the upload, review, publication review, results, saved study's results, my-studies and study-settings headers at 1440, 1100, 900, 899, 640 and 360 px, light and dark, with `app.js` held back 3 s: the empty place already has the controls' box, the header's height changes by 0 px and its parts move by at most 1 px when they are drawn, Chrome's layout-shift score for that arrival is 0, no sideways scrolling; on the study bar (a saved study's results, my studies, study settings) at 1440 and 1100 px the brand, the study links and the controls share one row (ruling F23 item 3); in light also `app.js` never arriving (the empty box overlaps nothing), JavaScript off (no box) and print (no box), with pictures. B (on the upload, review, results, my-studies, saved-study and sign-in pages): the skip link (first reached by Tab, out of sight until then, visible and outlined when focused, Enter moves the focus to `<main>`, the next Tab is inside the content; JavaScript off; print). C: the Tab key reaches the header's parts in the order they are seen. D: `app.js` held back 3 s delays neither the page's ready moment nor the charts. E: `app.js` that runs before the header has been read still draws one control. F: while a form is being sent the control is not dimmed and still works. Exit code 1 when a check fails |
+| `header.mjs` | the shared header. A (ruling F23 item 2): on the upload, review, publication review, results, saved study's results, my-studies and study-settings headers at 1440, 1100, 900, 899, 640 and 360 px, light and dark, with `app.js` held back 3 s: the empty place already has the controls' box, the header's height changes by 0 px and its parts move by at most 1 px when they are drawn, Chrome's layout-shift score for that arrival is 0, no sideways scrolling; on the study bar (a saved study's results, my studies, study settings) at 1440 and 1100 px the brand, the study links and the controls share one row (ruling F23 item 3); in light also `app.js` never arriving (the empty box overlaps nothing), JavaScript off (no box) and print (no box), with pictures. B (on the upload, review, results, my-studies, saved-study and sign-in pages): the skip link (first reached by Tab, out of sight until then, visible and outlined when focused, Enter moves the focus to `<main>`, the next Tab is inside the content; JavaScript off; print). C: the Tab key reaches the header's parts in the order they are seen. D: `app.js` held back 3 s delays neither the page's ready moment nor Plotly; until it arrives the first chart's
+static PNG shows, and once it has arrived the chart becomes ready (since build step 4 the charts are drawn by
+`app.js`). E: `app.js` that runs before the header has been read still draws one control. F: while a form is being sent the control is not dimmed and still works. Exit code 1 when a check fails |
 | `settings_dialog.mjs` | the Settings button and its dialog on the upload page, a results page and a saved-study page (`--pages` names others, `--only` picks groups). A: by mouse at 1440 and 360 px in light and dark: opens over the whole window with the focus inside and the design's words; every element of every planned group is clicked and keyed while requests, storage, cookies, timers, the address, the history and every change of the document are watched (nothing may happen); a choice in the dialog applies at once, saves only `ugs.appearance`, survives a reload and shows in the header menu, and the other way round; the close button, Escape and a click beside the box close it with the focus back on Settings and the typed text kept. B: the same by keyboard alone, at 1440 x 700 and 360 x 740 (Tab order Close, "All settings", the segment; focus kept inside; arrow keys choose; with the focus on "All settings" ArrowDown, End, Home and PageDown scroll it and End brings the last planned group into view). C: sizes, colours and the contrast of every text (4.5:1) and of every edge, the icon and the focus outline (3:1), at rest and pointed at; nothing animated. D: place and size at 1440, 1100, 900, 899, 641, 640, 420 and 360 px and in two low windows; no sideways scrolling; the page behind does not scroll. E: print with the dialog open (measured once the fonts that only paper asks for have arrived). F: while a form is being sent the dialog's buttons are not dimmed and work. G: a choice made in another tab shows in the open dialog; no button without `app.js` or without JavaScript; a server without saved studies. Writes `report.json` (with tables of sizes and colours) and pictures; exit code 1 when a check fails |
 
 What only Chrome can show. The Python tests and vitest read the source and the built files: they pin the rules
@@ -943,6 +1103,9 @@ node checks/appearance_control.mjs "$OUT/control" --base http://127.0.0.1:5941
 node checks/header.mjs "$OUT/header" --base http://127.0.0.1:5941
 node checks/settings_dialog.mjs "$OUT/settings" --base http://127.0.0.1:5941
 node checks/chart_focus.mjs "$OUT/chart_focus" --base http://127.0.0.1:5941
+node checks/chart_theme.mjs "$OUT/chart_theme" --base http://127.0.0.1:5941
+node checks/chart_frame.mjs "$OUT/chart_frame" --base http://127.0.0.1:5941
+node checks/focus_while_charts_load.mjs "$OUT/focus_while_charts_load.jsonl" --base http://127.0.0.1:5941
 node checks/opened_disclosures.mjs "$OUT/render" --base http://127.0.0.1:5941
 node checks/focus_seen.mjs "$OUT/render" --base http://127.0.0.1:5941
 node checks/type_everywhere.mjs "$OUT/render" --base http://127.0.0.1:5941

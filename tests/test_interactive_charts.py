@@ -73,7 +73,11 @@ class ChartPageTest(unittest.TestCase):
         # Each interactive container sits right before its static chart (kept for print and as the fallback).
         self.assertEqual(len(re.findall(r'class="ichart[^"]*"[^>]*hidden></div>\s*<div class="static-figure">', self.page)), 7)
         self.assertIn("/static/vendor/plotly-basic-2.35.2.min.js", self.page)
-        self.assertIn('<script type="module" src="/static/charts/main.js">', self.page)
+        # Since build step 4 (increment 9h) the charts are drawn by the application's own bundle (app.js, which
+        # loads each chart's code from static/app/chunks/); the vendored Plotly tag carries the page's nonce.
+        self.assertRegex(self.page, r'<script nonce="[^"]+" src="/static/vendor/plotly-basic-2\.35\.2\.min\.js" defer></script>')
+        self.assertRegex(self.page, r'<script nonce="[^"]+" type="module" async src="/static/app/app\.js"></script>')
+        self.assertNotIn("/static/charts/", self.page)
         status, meta = get_json(f"/results/{self.id}/chart-data/meta.json")
         self.assertEqual(status, 200)
         self.assertEqual(sorted(meta["charts"]), ["depth_distribution", "genome_positions", "longitudinal", "pcoa",

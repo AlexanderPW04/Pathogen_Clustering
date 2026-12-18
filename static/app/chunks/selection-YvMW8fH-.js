@@ -1,0 +1,1 @@
+function e(e,t){window.dispatchEvent(new CustomEvent(`ichart:${e}`,{detail:t}))}function t(e,t){let n=e=>t(e.detail);return window.addEventListener(`ichart:${e}`,n),()=>window.removeEventListener(`ichart:${e}`,n)}export{t as n,e as t};

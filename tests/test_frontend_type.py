@@ -271,10 +271,12 @@ class ShapeAndFocusTest(unittest.TestCase):
         # controls): the result of a publication review and the page's main content.
         self.assertEqual(re.findall(r"([^{}\n]+)\{[^{}]*outline: (?:none|0)\b", rules + shell),
                          ["  .conclusion:focus ", "main:focus-visible "])
-        # Every outline is 2px solid in the focus colour; the two other colours are for a fill the focus colour
-        # does not show on (the chosen mode's accent fill; the white chart area in dark).
+        # Every outline is 2px solid in the focus colour; the one other colour is for a fill the focus colour does
+        # not show on (the chosen mode's accent fill). Since increment 10 a chart area is the chart paper of the
+        # theme, on which the focus colour holds (contrast.ts: --focus-color on --chart-paper), so it needs no
+        # colour of its own any more (before: --figure-ink on the white chart area in dark).
         self.assertEqual(sorted(set(declared(rules + shell, "outline"))), ["2px solid var(--focus-color)", "none"])
-        self.assertEqual(sorted(set(declared(rules + shell, "outline-color"))), ["var(--figure-ink)", "var(--on-accent)"])
+        self.assertEqual(sorted(set(declared(rules + shell, "outline-color"))), ["var(--on-accent)"])
         self.assertEqual(declared(shell, "outline"), ["none"])  # the header's controls and dialog use the page's outline
         self.assertEqual(light_tokens()["--focus-color"], light_tokens()["--accent"])
         # The former indicators are used by no rule: a pale ring drawn as a shadow, and a shadow under sections.

@@ -1407,8 +1407,9 @@ class SimulatedDownloadNameTest(CreatedStudyCase):
         real = self.create_study("Real harbor cohort")
         self.send("accessions-feb", "2027-03-01", (COHORT, "lab_accessions_feb.csv"), COHORT_FILES, study_id=real)
         self.assertNotIn("data-simulated", self.analyze(real))
-        core = (Path(web.__file__).parent / "static" / "charts" / "core.js").read_text(encoding="utf-8")
-        self.assertIn('document.querySelector(".ichart[data-simulated]") ? "SIMULATED_" : ""', core)
+        # The browser's chart downloads are named by frontend/src/charts/export.ts (since build step 4).
+        export = (Path(web.__file__).parent / "frontend" / "src" / "charts" / "export.ts").read_text(encoding="utf-8")
+        self.assertIn("document.querySelector('.ichart[data-simulated]') ? 'SIMULATED_' : ''", export)
 
     def test_t7a_the_enrichment_downloads_of_a_simulated_example_run_are_named_simulated(self):
         import literature_view

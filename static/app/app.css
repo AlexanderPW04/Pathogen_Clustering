@@ -46,6 +46,9 @@
   .tw\:min-h-10 {
     min-height: calc(var(--tw-spacing) * 10);
   }
+  .tw\:min-h-\[2\.1rem\] {
+    min-height: 2.1rem;
+  }
   .tw\:min-h-\[2\.2rem\] {
     min-height: 2.2rem;
   }
@@ -87,6 +90,9 @@
   }
   .tw\:justify-end {
     justify-content: flex-end;
+  }
+  .tw\:gap-1 {
+    gap: var(--tw-spacing);
   }
   .tw\:gap-2 {
     gap: calc(var(--tw-spacing) * 2);
@@ -347,7 +353,6 @@
     --score-moderate: #2c7e88;
     --score-low: #758594;
     --figure-surface: #ffffff;
-    --figure-veil: rgba(255, 255, 255, 0.94);
     --inverse-bg: #12293f;
     --inverse-ink: #ffffff;
     --inverse-track: rgba(255, 255, 255, 0.35);
@@ -379,6 +384,22 @@
     --accent-active: #08474e;
     --field-bg: #ffffff;
     --ink-disabled: #7d8a97;
+    --chart-paper: #ffffff;
+    --chart-ink: #1b2430;
+    --chart-muted: #556270;
+    --chart-grid: #e6eaee;
+    --chart-zero: #8a96a3;
+    --chart-hover-bg: #ffffff;
+    --chart-hover-border: #b9c6d2;
+    --chart-select: #0d6b75;
+    --chart-select-fill: rgba(13, 107, 117, 0.12);
+    --chart-highlight: #e34948;
+    --chart-unknown: #8a8985;
+    --chart-excluded: #c9c8c3;
+    --chart-band-1: #e6eaee;
+    --chart-band-2: #d3d2cd;
+    --chart-mean-band: rgba(27, 36, 48, 0.1);
+    --chart-veil: rgba(255, 255, 255, 0.94);
   }
   @media screen {
     :root[data-theme="dark"] {
@@ -428,6 +449,20 @@
       --accent-active: #3ba3ac;
       --field-bg: #0b1117;
       --ink-disabled: #6f7d8b;
+      --chart-paper: #16202a;
+      --chart-ink: #e6ecf2;
+      --chart-muted: #a7b4c2;
+      --chart-grid: #26333f;
+      --chart-zero: #6f8293;
+      --chart-hover-bg: #1d2935;
+      --chart-hover-border: #3e5062;
+      --chart-select: #7fd4db;
+      --chart-select-fill: rgba(127, 212, 219, 0.16);
+      --chart-excluded: #6b7480;
+      --chart-band-1: #1d2935;
+      --chart-band-2: #26333f;
+      --chart-mean-band: rgba(230, 236, 242, 0.14);
+      --chart-veil: rgba(22, 32, 42, 0.94);
     }
   }
 }
@@ -3295,10 +3330,12 @@
     padding: 0.25rem 0.7rem;
   }
   .ichart-plot {
-    background: var(--figure-surface);
+    background: var(--chart-paper);
     border: 1px solid var(--border);
     border-radius: var(--radius-small);
+    color: var(--chart-ink);
     min-height: 300px;
+    overflow: hidden;
     position: relative;
     width: 100%;
   }
@@ -3326,7 +3363,7 @@
   }
   .ichart-empty {
     align-items: center;
-    background: var(--figure-veil);
+    background: var(--chart-veil);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -3364,7 +3401,7 @@
   .ichart-selection dl, .model-summary dl {
     display: grid;
     gap: 0.3rem 1rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr) minmax(min(100%, 11rem), 1fr));
     margin: 0.3rem 0 0;
   }
   .ichart-selection dt, .model-summary dt {
@@ -3494,6 +3531,32 @@
   .ichart-table {
     font-size: var(--text-xs);
   }
+  .ichart-menu {
+    margin-left: auto;
+  }
+  .ichart-table .ichart-sort, .ichart-table .ichart-sort:hover, .ichart-table .ichart-sort:active {
+    align-items: center;
+    background: none;
+    border: 0;
+    color: inherit;
+    display: inline-flex;
+    gap: 0.25rem;
+    min-height: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .ichart-table .ichart-sort:hover {
+    text-decoration: underline;
+  }
+  @media screen and (min-width: 641px) {
+    .shell-dialog.chart-dialog {
+      height: 85vh;
+      width: min(96vw, 1400px);
+    }
+  }
+  .ichart-plot.expanded {
+    min-height: 0;
+  }
   @media screen and (max-width: 640px) {
     .ichart-toolbar {
       gap: 0.4rem 0.6rem;
@@ -3536,14 +3599,8 @@
     }
   }
   @media screen {
-    :root[data-theme="dark"] .ichart-plot {
-      color: var(--figure-ink);
-    }
-    :root[data-theme="dark"] .ichart-plot button {
-      border-color: var(--figure-ink);
-    }
-    :root[data-theme="dark"] .ichart-plot :focus-visible {
-      outline-color: var(--figure-ink);
+    :root[data-theme="dark"] .swatch, :root[data-theme="dark"] .ichart-swatch {
+      border: 1px solid var(--neutral-border);
     }
     :root[data-theme="dark"] ::placeholder {
       color: var(--ink-muted);

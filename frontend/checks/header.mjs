@@ -20,7 +20,10 @@
 //   C. Tab order. Through the header, the Tab key reaches things in the order they are seen (line by line, left
 //      to right), with the two buttons of the control's place (Appearance, Settings) among them, at 1440 and 360.
 //   D. A slow app.js (held back 3 s) on the results page: the browser's "page has been read" moment
-//      (DOMContentLoaded), Plotly and the first chart no longer wait for it; the control appears when it arrives.
+//      (DOMContentLoaded) and Plotly do not wait for it; until it arrives the first chart's static PNG is shown
+//      (the interactive charts are drawn by app.js since build step 4, increment 9h: before, they were drawn by
+//      static/charts/main.js and this group measured that the first chart did not wait for app.js); once it has
+//      arrived the chart becomes ready (and its PNG steps aside) and the control appears.
 //   E. An early app.js: the server stops after </head> for 1.5 s (serve.py ?pause_after_head), so app.js runs
 //      before the header exists. It must wait and still draw the control and the Settings button, once each.
 //   F. Busy. A form is sent and its answer held back (serve.py holds every POST for 4 seconds): every button is
@@ -257,22 +260,34 @@ try {
     await run.page.waitForFunction(() => typeof window.Plotly !== 'undefined', null, { timeout: 8000 })
     const plotly = Date.now() - started
     await run.page.evaluate(() => document.querySelector('.ichart[data-chart]').parentElement.scrollIntoView({ block: 'center' }))
-    await run.page.waitForFunction(() => document.querySelector('.ichart[data-chart]').dataset.state === 'ready', null, { timeout: 8000 })
+    await run.page.waitForTimeout(500)
+    // Before app.js: the first chart is not started and its static PNG is what the page shows.
+    const waiting = await run.page.evaluate(() => {
+      const chart = document.querySelector('.ichart[data-chart]')
+      const png = chart.parentElement.querySelector(':scope > .static-figure img')
+      return { at: 0, state: chart.dataset.state || null, pngShown: !!png && png.getClientRects().length > 0 && png.naturalWidth > 0,
+               control: !!document.querySelector('.shell-mount button') }
+    })
+    waiting.at = Date.now() - started
+    await run.page.waitForFunction(() => document.querySelector('.ichart[data-chart]').dataset.state === 'ready', null, { timeout: 12000 })
     const chart = Date.now() - started
-    const controlThen = await run.page.evaluate((s) => !!document.querySelector(s), BUTTON)
+    const pngAfter = await run.page.evaluate(() => document.querySelector('.ichart[data-chart]').parentElement.querySelector(':scope > .static-figure').getClientRects().length > 0)
+    const controlThen = waiting.control  // the control was not there either while app.js was held back
     await run.page.waitForSelector(BUTTON, { timeout: 8000 })
     const control = Date.now() - started
     const label = await run.page.evaluate((s) => document.querySelector(s).textContent, BUTTON)
     await run.context.close()
-    return { read, domContentLoaded: timing, plotly, chart, controlThen, arrived, control, label, errors: run.errors, csp: run.csp }
+    return { read, domContentLoaded: timing, plotly, waiting, chart, pngAfter, controlThen, arrived, control, label, errors: run.errors, csp: run.csp }
   }
   if (ONLY.includes('D')) {
     const now = await slow(BASE)
     const before = BEFORE ? await slow(BEFORE) : null
     tables.slowAppJs = { now, before }
-    check('D slow app.js', `results, app.js held back 3 s: the page has been read after ${now.domContentLoaded} ms, Plotly is there after ${now.plotly} ms and the first chart is ready after ${now.chart} ms, all before app.js arrives (${now.arrived} ms)` +
-      (before ? `; before the change: read ${before.domContentLoaded} ms, Plotly ${before.plotly} ms, chart ${before.chart} ms` : ''),
-      now.domContentLoaded < 2500 && now.plotly < now.arrived && now.chart < now.arrived && !now.controlThen, now)
+    check('D slow app.js', `results, app.js held back 3 s: the page has been read after ${now.domContentLoaded} ms and Plotly is there after ${now.plotly} ms, both before app.js arrives (${now.arrived} ms); at ${now.waiting.at} ms the first chart's static PNG is shown (chart state: ${now.waiting.state || 'not started'})` +
+      (before ? `; before the change: read ${before.domContentLoaded} ms, Plotly ${before.plotly} ms, chart ready ${before.chart} ms` : ''),
+      now.domContentLoaded < 2500 && now.plotly < now.arrived && now.waiting.at < now.arrived && now.waiting.state === null && now.waiting.pngShown && !now.controlThen, now)
+    check('D slow app.js', `results, app.js held back 3 s: the first chart is ready once app.js has arrived (${now.chart} ms) and its static PNG then steps aside`,
+      now.chart >= now.arrived && !now.pngAfter, now)
     check('D slow app.js', `results, app.js held back 3 s: the control appears when app.js has arrived (${now.control} ms, "${now.label}"); no error`,
       now.control >= 3000 && now.label === 'Appearance: System' && now.errors.length === 0 && now.csp.length === 0, now)
   }

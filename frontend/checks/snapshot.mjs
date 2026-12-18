@@ -19,6 +19,7 @@
 //     --store dark         a saved appearance choice ("ugs.appearance"), put in place before the page's scripts run
 //     --shots              a picture (JPEG, the window only) of each page with JavaScript on, and at the first width
 //                          also with JavaScript off and in print
+//     --full               with --shots: the pictures show the whole page, not only the window (build step 4)
 import { chromium } from 'playwright-core'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
@@ -30,6 +31,7 @@ const pageIndex = JSON.parse(readFileSync(path.join(renderDir, 'pages', 'index.j
 const only = option('--only', '')
 const names = Object.keys(pageIndex).filter((n) => !n.startsWith('_') && (!only || only.split(',').includes(n)))
 const SHOTS = rest.includes('--shots')
+const FULL = rest.includes('--full')
 const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(existsSync)
 const onlyModes = option('--modes', '')
 const WIDTHS = option('--widths', '1440,360').split(',').map(Number)
@@ -69,7 +71,7 @@ const SNAP = `(() => { const props = [...getComputedStyle(document.body)];
 const CSP_COLLECTOR = `window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push({ directive: e.violatedDirective, blocked: e.blockedURI, line: e.lineNumber }))`
 
 async function settle(page, mode) {
-  // Charts mount when their figure comes into view (static/charts/main.js). Bring each one into view, then wait
+  // Charts mount when their figure comes into view (frontend/src/charts/mount.ts). Bring each one into view, then wait
   // until none is still loading, so that two runs see the same charts mounted.
   if (mode === 'nojs' || !(await page.locator('.ichart[data-chart]').count())) return page.waitForTimeout(500)
   await page.evaluate(async () => {
@@ -124,7 +126,7 @@ try {
       const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
       writeFileSync(path.join(outDir, file + '.json'), JSON.stringify({ page: name, mode, width, scheme: SCHEME, stored: STORED, theme, ...snap, charts, csp, consoleErrors, failed }))
       // Pictures: JavaScript on at every width; JavaScript off and print at the first width (build step 3).
-      if (SHOTS && (mode === 'js' || (width === WIDTHS[0] && (mode === 'nojs' || mode === 'print')))) await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70 })
+      if (SHOTS && (mode === 'js' || (width === WIDTHS[0] && (mode === 'nojs' || mode === 'print')))) await page.screenshot({ path: path.join(outDir, file + '.jpg'), type: 'jpeg', quality: 70, fullPage: FULL })
       summary[file] = { elements: snap.count, height: snap.height, sideways: snap.scrollWidth - snap.clientWidth, theme, charts: charts.join(' '), csp: csp ? csp.length : null, consoleErrors: consoleErrors.length, failed: failed.length }
       console.log(file, JSON.stringify(summary[file]))
       await context.close()
