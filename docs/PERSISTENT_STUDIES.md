@@ -15,7 +15,11 @@ and their files are kept in the study's artifact folder with checksums.
 Two ways to use the application, stated once:
 - **One-off analysis** (upload → review → results): no account. Uploaded files wait on the server's temporary
   disk for the review for at most 30 minutes; they are deleted as soon as the analysis runs, and the server keeps
-  at most 6 such upload sets (an older set is removed when a newer one needs room). Result files are kept in server
+  at most 6 such upload sets (an older set is removed when a newer one needs room). Since 2026-12-17, while saved
+  studies are on, a signed-in member's own uploads can stay after an analysis that gives results, for the rest of
+  their 30 minutes, so that the member can keep them in a saved study (see "Keeping a one-off analysis in a
+  saved study"). A timer deletes every upload set at most about 30 minutes after the upload, also when nobody
+  visits the site, while the server runs. Result files are kept in server
   memory for at most 10 minutes after the analysis, and earlier when the cache is full (at most 12 result sets and
   48 MB compressed by default, `RESULT_CACHE_MB`; the least recently used set goes first). Anyone with the result
   link can download them until then; a server restart loses them. The public synthetic examples work this way.
@@ -118,6 +122,80 @@ Which outputs each combination of inputs gives: `docs/SURVEILLANCE_CAPABILITIES.
 - **Retained report** pages show the frozen overview of their revision, whether it is still current or
   superseded, the provenance block, and the CSV, PNG, and PDF (after a detailed analysis also the full PDF
   report, workbook, and summary JSON).
+
+## Keeping a one-off analysis in a saved study
+
+Added on 2026-12-17 (account group C), a later change on this branch after commit `add09ce`; not committed, not
+pushed, not deployed. Saved studies stay switched off on the hosted site, so nothing of this section is offered
+there. Code: `studies/keep.py`, `app.py` (`settle_uploads`, `kept_upload`, the expiry timer), `study_views.py`
+(`keep`), `templates/_keep_in_study.html`, `templates/studies/keep.html`.
+
+- **Who sees the box.** Only while saved studies are on, and only under the overview of a one-off results page
+  (never on a study page). A member who was signed in when uploading the files and is signed in when the run
+  ends reads "Copy the files of this analysis into a saved study. Possible for at most 30 minutes after the
+  upload." and the link **Keep this in my studies** (for the simulated example also "They stay marked as
+  simulated."). Instead, one line says why the analysis cannot be kept: to a visitor ("This analysis is not kept.
+  Invited members can keep an analysis in their saved studies: sign in first, then start again."), to a member
+  who did not upload these files while signed in to this account, after the publication review, and when the
+  files were removed during the run. A signed-out re-run of files a member is keeping shows no line about
+  keeping: their owner can still keep them after signing in again.
+- **The keep page** (`/studies/keep/<name>`). The name (`one-off-YYYYMMDD-HHMMSS-` and 8 hexadecimal characters)
+  is made at the first kept run of the files and is also the batch key of the copy. It is not a secret: only the
+  account that uploaded the files can open the page; anyone else gets the same page as for a name that does not
+  exist ("The files of this analysis are not here to copy. …"). The page lists the time of the newest run of
+  these files, the files to copy with their roles, and the files not used in the analysis (not copied). Fields:
+  "Keep in" ("A new study", or a study in which the member is uploader or owner and which is not archived), the
+  name of a new study, the source system, and the source snapshot date (filled in from the register's
+  `Snapshot_Date`). A register with several snapshot dates is refused: split it by `Snapshot_Date` and use "Add or
+  update a batch".
+- **What is stored when.** "Copy into the study and show the preview" stores the files with the study at once,
+  as one staged import batch (channel `one-off`), and deletes the uploaded set from the temporary folder. The
+  member lands on the existing batch preview; the records are added only when they press Commit. Discarding the
+  batch does not delete the stored files (only the server administrator can), and every member of the study can
+  open them. The page says both before the copy. The study then shows its own overview and runs its own detailed
+  analysis with its existing button.
+- **What is not copied.** The results page, its figures and its download links. The study reads the files again:
+  it uses the file types and the register columns chosen on the review page (a column choice only when it decides
+  something; otherwise the mapping the study last confirmed), but not the other choices of the review page, and it
+  uses the default settings, so its numbers can differ from the one-off page.
+- **Simulated files** (for example "See an example dashboard (simulated data)") go only into a new study, which is
+  marked as simulated, or into a study already marked so. The mark comes from the uploaded set, never from the
+  form. The badge "Simulated records" now also stands after the study name on the batch, History, specimen and
+  "Add or update a batch" pages of a simulated study.
+- **Refusals create nothing.** Every check (role, archived study, simulated files, name, source system, a near
+  twin of a source system already in the study, snapshot date) comes before a study is made. If storing the files
+  still fails, a new study made for them is removed again, but only while it holds no import batch. One copy runs
+  at a time: a second press at the same moment is answered at once with "The server is copying files into a study
+  just now, perhaps these. Try again in a minute …", and a later open of the same link goes to the batch ("These
+  files were already copied into …").
+- **How long uploads stay.** A visitor's uploads are deleted when the analysis runs, as before. A member's own set
+  stays after their run that gives results, for the rest of its 30 minutes, until it is copied, or until their
+  newer kept analysis of other files replaces it (one kept set per member). A re-run, "Back to upload" or the
+  publication review never removes a kept set. When the 6 upload places are full, kept sets are removed first. A
+  timer now deletes every upload set at most about 30 minutes after the upload, also when nobody visits the site,
+  while the server runs; before, an expired set stayed on disk until the next upload.
+- **Changed sentences.** While saved studies are on, every reader, a visitor too, now reads "The file review can
+  no longer be shown. Select the files again below to return to it." after "Back to file review", and the
+  files-gone text ends "uploads are kept for at most 30 minutes. Please upload them again." without "and never
+  after an analysis": a signed-out reader can be the owner of files that are still kept. With saved studies off,
+  as on the hosted site, the old sentences stay. `tests/test_ui_navigation.py` was changed for this (one test).
+  A member's own review page says that after the analysis the results page can offer to copy the files, and that
+  for this they can stay on the server for the rest of the 30 minutes. While the files stay, the results page's
+  "Data handling" says "The uploaded files are still on the server; they are deleted at most 30 minutes after the
+  upload."
+- **Started with `python app.py`.** The running module is now also registered as `app`. Without this, keeping
+  did not work when the app was started this way (found by the security check), and the result links of a
+  study's detailed analysis answered 404 (an older fault, repaired with it). `gunicorn app:app` (the Docker
+  image) was not affected.
+- **Not changed:** every calculation, threshold, validation and metadata rule; the upload limits, the 30 minutes
+  and the 6 upload sets; the result store; CSP, CSRF, escaping and role checks; the surveillance overview block.
+  No package, setting, migration or CSS rule; `frontend/` was not rebuilt.
+
+Keeping a one-off analysis in a saved study was tested locally with the Flask test client, with HTTP requests to
+the application running on 127.0.0.1 and with headless Chrome against it, each time with a temporary SQLite
+database and a local files folder, with the simulated example files, invented test files and password accounts. It
+is not configured or observed on the hosted site, where saved studies stay switched off; PostgreSQL was not used in
+these tests.
 
 ## Import rules (`studies/ingest.py`: one service for the web form, the command line, and a future connector)
 
@@ -909,8 +987,8 @@ two sessions importing into one study at the same time. Nothing was merged into 
 - **Tests.** Whole suite on the final tree, after the five review fix rounds and a closing correction of two
   findings, and two tests added afterwards for failure paths that had none (a failing overview step; a stored file
   damaged before the commit), the label-spelling tests of 2026-12-04 (`tests/test_label_spelling.py`), the tests of the simplified
-  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, and the tests of the fifth frontend build step of 2026-12-17:
-  `Ran 1761 tests … OK (skipped=1)` (2026-12-17). Study tests: `tests/test_studies.py`,
+  overview block of 2026-12-06, the tests of the visitor-upload change of 2026-12-07, the tests of the sign-in change of 2026-12-07, the tests of the first frontend build step of 2026-12-07, the tests of its second part of 2026-12-08, the tests of the second frontend build step of 2026-12-09, the tests of the third frontend build step of 2026-12-10, the tests of the fourth frontend build step of 2026-12-10, the tests of the fifth frontend build step of 2026-12-17, and the tests of keeping a one-off analysis of 2026-12-17:
+  `Ran 1809 tests … OK (skipped=1)` (2026-12-17). Study tests: `tests/test_studies.py`,
   `tests/test_study_corrections.py`, `tests/test_study_retention.py`, `tests/test_study_integration.py`,
   `tests/test_generality.py`, `tests/test_specimen_relabel.py` (explicit specimen ID corrections: without the
   instruction a new specimen; with it the same internal specimen, the worked example's 8/6/4 unchanged, two
@@ -952,6 +1030,28 @@ two sessions importing into one study at the same time. Nothing was merged into 
   showed the wait) and once in headless Chrome against local servers on 127.0.0.1, with a stand-in Google page on
   `localhost` (the invited address signed in and reached My studies; the wait page; no page scrolls sideways at
   1440 or 360 px; captures in `docs/surveillance_evidence/`).
+- **Keeping a one-off analysis (2026-12-17; see "Keeping a one-off analysis in a saved study").** It was tested
+  locally with the Flask test client, with HTTP requests to the application running on 127.0.0.1 and with headless
+  Chrome against it, each time with a temporary SQLite database and a local files folder, with the simulated
+  example files, invented test files and password accounts. It is not configured or observed on the hosted site,
+  where saved studies stay switched off; PostgreSQL was not used in these tests.
+  Tests: `tests/test_keep_in_study.py` (48 tests: the expiry timer, the owner of an upload, the record of the
+  files, the channel, whose uploads a run deletes, the box and every sentence by state, the keep page, a new and an
+  existing study, refusals, double submits, simulated files, the start as `python app.py`). Builders and checkers
+  changed the code one place at a time in copies and saw nearly every change caught by a test; not caught: the
+  largest-number check of the chosen study (SQLite answers 404 anyway; the check is for PostgreSQL) and two places
+  left without a test by agreement (the code there was read and is right). The independent checks ran the app on
+  127.0.0.1 with two or three accounts: whose files, with the folder on disk; double submits (3 rounds of 8
+  threads: one study, one batch each); 150 s of four members and two visitors with a 14 s lifetime (no wrong owner
+  or file, no folder left); CSRF, redirects and odd names; the staging token in no page, address or log line; the
+  expiry with no request (a 20 s lifetime: both folders gone at 21 s). A visitor's run of 8 example and upload
+  paths gave byte-identical downloads before and after the change, and the same files kept and imported through
+  the batch form gave the same overview numbers and 100 byte-identical result files (both measured before the
+  repairs after the three checks, which changed no file under `genomics/` or `literature/`; not measured again).
+  Headless Chrome at 1440 and 360 px, light and dark, and with JavaScript off: no page wider than the window, no
+  console error, the box and the form hidden in print. The badge on the specimen and "Add or update a batch"
+  pages was added after these checks, with a test that failed before; the whole suite (the count above) covers
+  it, no browser check does.
 - **Browser.** Headless Chrome on one Windows computer only, saved and served pages at widths 320 to 2560 px: no
   page-level horizontal scrolling on the one-off, study, register-only, settings, batch preview, and filtered
   pages. After the fifth fix round, on the finished tree: 200% browser zoom at 768, 1280, 1440, and 1920 px, 400%
@@ -1001,3 +1101,15 @@ two sessions importing into one study at the same time. Nothing was merged into 
   single-use code is the remaining guard); the development server prints the callback's `state` and `code`;
   password sign-in off with Google sign-in off leaves no way to sign in; after a restore `SECRET_KEY` must be
   changed by hand. See "Known limits of the sign-in change".
+- Keeping a one-off analysis (2026-12-17): not configured or observed on the hosted site; PostgreSQL, gunicorn and
+  browsers other than Chrome not tested. Left out: removing a member from a study, a privacy page, and deleting
+  a study, batch, file or account by its owner (only the administrator can remove stored files); keeping after
+  the publication step. The results page itself is not copied: the study reads the files again with the default
+  settings. A register with several snapshot dates is refused. One kept set per member, and it takes one of the 6
+  upload places for up to 30 minutes. After a Discard the files must be uploaded again to copy them elsewhere. The
+  staged files, the timer and the two locks live in one server process (the Docker image runs one worker);
+  several worker processes would break keeping. When the server stops, the timer is lost; a leftover folder is
+  deleted by the first upload that finds it older than 30 minutes, as before. On Windows a file that is open at
+  the expiry keeps its folder until such an upload. An owner who adds a member by user name still learns whether
+  that account exists (unchanged, by ruling). With saved studies off and `RENDER` set, the log line "Saved studies
+  stay off on this host …" is written once more per run than before.

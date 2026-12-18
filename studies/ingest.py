@@ -687,7 +687,7 @@ def stage_batch(db, store, study_id, user_id, namespace, batch_key, mode, snapsh
                             "new scientific files cannot be compared with it. Restore it from a backup first.")
         science = plan_inputs(state, incoming, scientific_mode, replaces, reference_effect, snapshot, note, namespace)
         clean = not (problems or science["problems"] or science["conflicts"])
-        if channel == "manual" and clean and (incoming or science["decisions"]):
+        if channel in ("manual", "one-off") and clean and (incoming or science["decisions"]):
             check = preview_check(apply_plan(state, science, incoming), store)
     content_hash = batch_hash(namespace, mode, snapshot, [sha256(item[0]) for item in files],
                               science["mode"], replaces, reference_effect, relabels)
@@ -1184,7 +1184,7 @@ def discard_batch(db, batch_id):
 
 
 def restage_batch(db, store, batch_id, user_id, *, scientific_mode="add", note="", replaces=(), reference_effect=None,
-                  channel="manual", mapping=None, relabels=None):
+                  channel=None, mapping=None, relabels=None):
     """"Stage these files again as ...": a new staged batch from the stored bytes of an earlier one.
 
     Nobody uploads twice to change a declaration or the register's column mapping. `mapping` ({field: column})
@@ -1207,6 +1207,8 @@ def restage_batch(db, store, batch_id, user_id, *, scientific_mode="add", note="
             mapping = earlier.get("choices")
         if relabels is None:
             relabels = (batch.summary or {}).get("relabels") or []
+        if channel is None:  # a kept one-off analysis stays "(one-off)" in History after "Stage again"
+            channel = "one-off" if batch.channel == "one-off" else "manual"
         if batch.status == "staged":
             batch.status, batch.message = "discarded", "Staged again with another declaration; nothing was imported."
     return stage_batch(db, store, *values, files, channel, scientific_mode=scientific_mode, note=note,

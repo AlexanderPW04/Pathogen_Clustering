@@ -1,0 +1,46 @@
+{% extends "studies/_layout.html" %}
+{# Group C: copy the files of a one-off analysis into a new saved study or one of the member's (study_views.keep). The facts stay outside
+   the form, so they print; every form is hidden in print. #}
+{% block title %}Keep this in my studies{% endblock %}
+{# The field a refusal is about points to its reason, so a screen reader reads both. #}
+{% macro refused(name) %}{% if refused_field == name %} aria-invalid="true" aria-describedby="keep-problem"{% endif %}{% endmacro %}
+{% block content %}
+<section>
+  <h2>Keep this in my studies</h2>
+  {% if gone %}
+  <p>The files of this analysis are not here to copy. Uploads are kept for at most 30 minutes, and sometimes for less (for example when several people upload at once, or after you analyze other files). If you copied them already, they are under My studies. Otherwise upload the files again while signed in and run the analysis again.</p>
+  <p><a href="{{ url_for('studies.index') }}">My studies</a> · <a href="{{ url_for('index') }}">New one-off analysis</a></p>
+  {% else %}
+  <dl class="facts">
+    <dt>Newest run of these files</dt><dd>{{ record.run_at.strftime('%H:%M UTC, %Y-%m-%d') }}</dd>
+    <dt>Files to copy</dt><dd>{% for index, name, role in record.files %}{{ name }} ({{ role_labels.get(role, role) }}){% if not loop.last %}; {% endif %}{% endfor %}</dd>
+    {% if record.left_out %}<dt>Not copied</dt><dd>{{ record.left_out|join('; ') }} (not used in this analysis)</dd>{% endif %}
+  </dl>
+  {% if record.simulated %}<p><span class="badge limited">Simulated records</span> These are simulated example files. The study is marked as simulated, and the mark cannot be removed. They can go into a new study or into one of yours with this mark.</p>{% endif %}
+  <p class="help">The results page itself is not copied. The study reads the files again. It uses the file types and register columns you chose, but not the other choices of the review page, and it uses the default settings, so its numbers can differ from that page.</p>
+  <p class="help">Copying stores these files with the study at once; their records are added when you press Commit on the next page. Every member of the study can open the files. Discarding the import does not delete them: only the server administrator can.</p>
+  {% if problem %}<p class="problem" role="alert" id="keep-problem">{{ problem }}</p>{% endif %}
+  {% if not several %}
+  <form method="post" class="batch-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="field-grid">
+      <label>Keep in <select name="destination"{{ refused('destination') }}>
+        <option value="new"{% if values.destination in (none, 'new') %} selected{% endif %}>A new study</option>
+        {% for number, study_name in choices %}<option value="{{ number }}"{% if values.destination == number|string %} selected{% endif %}>{{ study_name }}</option>{% endfor %}
+      </select></label>
+      <label>Name of the new study <input type="text" name="study_name" maxlength="200" value="{{ values.study_name }}"{{ refused('study_name') }}>
+        <span class="help">Used only for a new study.</span></label>
+      <label>Source system <input type="text" name="source_namespace" required maxlength="120" list="namespaces" placeholder="for example LAB-LIMS" value="{{ values.source_namespace }}"{{ refused('source_namespace') }}>
+        <span class="help">Specimen IDs are unique within one source system of this study.</span></label>
+      <datalist id="namespaces">{% for namespace in namespaces %}<option value="{{ namespace }}">{% endfor %}</datalist>
+      <label>Source snapshot date <input type="date" name="source_snapshot" required value="{{ values.source_snapshot }}"{{ refused('source_snapshot') }}>
+        <span class="help">When the source assessed these statuses (not today's upload time).{% if record.snapshot %} Filled in from the register's Snapshot_Date.{% endif %}</span></label>
+    </div>
+    <div class="form-actions"><button type="submit">Copy into the study and show the preview</button> <a href="{{ url_for('studies.index') }}">Cancel</a></div>
+  </form>
+  {% else %}
+  <p><a href="{{ url_for('studies.index') }}">My studies</a></p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

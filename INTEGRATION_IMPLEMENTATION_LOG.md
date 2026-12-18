@@ -1861,6 +1861,128 @@ are gone).
 reader, touch, Windows High Contrast itself (Chrome's emulation only), the
 Docker image, the hosted site.
 
+### Keeping a one-off analysis in a saved study (account group C, December 17, 2026)
+
+A later change on this branch, built on December 17, 2026 on top of the
+frontend overhaul and account groups A and B; not committed, not pushed, not
+deployed. Saved studies stay switched off on the hosted site, so nothing of
+this change is offered there. Design, critique and rulings:
+`.claude/specs/accounts/` (`design_C_keep.md`, `critique_C_keep.md`,
+`RULINGS.md`, group C); plan, build rulings and records:
+`.claude/specs/accounts/build_C/` (`PLAN.md`, `RULINGS_BUILD.md`,
+`progress.md`, `verify_security.md`, `verify_tests.md`, `verify_pages.md`,
+`verify_confirm.md`). The user's documentation: `docs/PERSISTENT_STUDIES.md`,
+"Keeping a one-off analysis in a saved study".
+
+What a member sees: under the overview of a one-off results page, a member
+who was signed in when uploading reads "Keep this in my studies". The keep
+page (`/studies/keep/<name>`, only for the account that uploaded the files)
+names the files and asks for a study (a new one, or one where the member is
+uploader or owner), a source system and a snapshot date. "Copy into the
+study and show the preview" stores the files with the study as one staged
+import batch (channel `one-off`); the member presses Commit on the existing
+batch preview. The study then shows its own overview and runs its own
+detailed analysis with its existing button. The results page itself is not
+copied. Simulated example files go only into a study marked as simulated.
+Others read one line saying why the analysis is not kept (visitor, another
+account, after the publication review, files removed during the run).
+
+Files: new `studies/keep.py`, `templates/_keep_in_study.html`,
+`templates/studies/keep.html`, `tests/test_keep_in_study.py`; changed
+`app.py`, `study_views.py`, `studies/ingest.py` (the analysis check of the
+batch preview also for channel `one-off`; a `one-off` batch staged again
+stays `one-off`), `studies/models.py` (one comment), `templates/index.html` (the
+review note, the box, the results-page note), `templates/_toolbar.html` (a
+comment), the badge "Simulated records" in `templates/studies/batch.html`,
+`batch_new.html`, `history.html` and `specimen.html`,
+`frontend/checks/render_pages.py` (12 more pages, 71 in all),
+`frontend/README.md`, and one test in `tests/test_ui_navigation.py`. No file
+under `genomics/`, `literature/`, `migrations/`, `static/` or
+`frontend/src/`, and no `requirements.txt`, `Dockerfile`, CSS rule or
+surveillance overview template changed; the Content-Security-Policy text is
+the same; `frontend/` was not rebuilt.
+
+Repairs and changes of rules, each with a test:
+- The expiry timer (ruling D8): one daemon timer deletes every upload set at
+  most about 30 minutes after the upload, also when nobody visits the site,
+  while the server runs. Before, `clean_staged` ran only at the next upload,
+  so an expired set stayed on disk until then. This makes the existing
+  sentence "kept for at most 30 minutes" true for everybody. It changes no
+  calculation and no result.
+- Whose uploads a run deletes: a visitor's, as before. A member's own set
+  stays for the rest of its 30 minutes (one kept
+  set per member; kept sets go first when the 6 places are full).
+- While saved studies are on, every reader, a visitor too, now reads "The
+  file review can no longer be shown. Select the files again below to return
+  to it." after "Back to file review", and the files-gone text without "and
+  never after an analysis", because a signed-out reader can be the owner of
+  files that are still kept. With saved studies off, as hosted, the old
+  sentences stay. `tests/test_ui_navigation.py` was changed for this (the
+  plan expected no test edit).
+- `python app.py` now registers the running module as `app`. Without this,
+  keeping did not work when the app was started this way (found by the
+  security check), and the result links of a study's detailed analysis
+  answered 404 (an older fault, repaired with it).
+- A failed copy deletes the new study only when it holds no import batch.
+- The badge "Simulated records" is on the batch, History, specimen and "Add
+  or update a batch" pages of a simulated study (the last two were added by
+  the coordinator after the confirmation round, with a test in
+  `tests/test_keep_in_study.py` that failed before).
+
+Tests and checks:
+- `tests/test_keep_in_study.py`, 48 tests. The tests of each step were
+  written before its code; a run that failed before the code is recorded
+  for steps C1 and C2b, for the repair and for the last badge test (for
+  step C2a only "written first" is recorded).
+- Mutations: builders and checkers changed the code one place at a time in
+  copies (about 120 runs in all, some of them the same change run again by
+  a later checker). Changes that first went unnoticed got tests, except
+  three, which are still not caught: the largest-number check of the chosen
+  study (SQLite answers 404 anyway; the check is for PostgreSQL) and two
+  places that were read and left without a test by agreement (the code
+  there is right).
+- Security check over HTTP against the app on 127.0.0.1: whose files, with
+  the folder on disk; double submits (3 rounds of 8 threads: one study, one
+  batch each); 150 s of four members and two visitors with a 14 s lifetime
+  (no wrong owner or file, no folder left, no stuck thread); CSRF, redirect
+  targets, odd names; the staging token in no page, address or log line.
+- Calculations (measured before the repairs after the three checks; those
+  repairs changed no file under `genomics/` or `literature/`, and the
+  comparison was not repeated): a visitor's run of 8 example and upload paths
+  gave byte-identical downloads before and after the change; the same files
+  kept and imported through the batch form gave equal overview numbers and 100
+  byte-identical result files.
+- Pages: headless Chrome at 1440 and 360 px, light and dark, and with
+  JavaScript off: each sentence was compared with the disk and the database
+  in every state (two false sentences and a misleading one were repaired,
+  then confirmed over HTTP); no page wider than the window, no console
+  error; the box, and the form of the keep page, hidden in print.
+- Confirmation after the repairs: 36 modules "Ran 764 tests in 1384 s", "OK";
+  a walk over HTTP with `app.py` started as `__main__`; the expiry with no
+  request at a 20 s lifetime (both folders gone at 21 s).
+- Keeping a one-off analysis in a saved study was tested locally with the
+  Flask test client, with HTTP requests to the application running on
+  127.0.0.1 and with headless Chrome against it, each time with a temporary
+  SQLite database and a local files folder, with the simulated example files,
+  invented test files and password accounts. It is not configured or observed
+  on the hosted site, where saved studies stay switched off; PostgreSQL was
+  not used in these tests.
+- The whole suite after this change (2026-12-17):
+  "Ran 1809 tests in 3402.603s", "OK (skipped=1)".
+
+Known limits: removing a member from a study and a privacy page are left
+out (ruling D5, the owner decides); a member cannot delete a study, batch,
+file or account (only the administrator can remove stored files); no keeping
+after the publication step; the results page is not copied (the study reads
+the files again with the default settings); a register with several
+snapshot dates is refused; one kept set per member and 6 upload sets in all;
+one server process is assumed (the staged files, the timer and the locks
+live in it; the timer is lost when the server stops); with saved studies off
+and `RENDER` set the "Saved studies stay off" log line is written once more
+per run than before. Not tested: PostgreSQL, gunicorn, several worker
+processes, browsers other than Chrome, the hosted site, the full 30 minutes
+by the clock (2 to 20 s lifetimes were used).
+
 ## Remaining limitations
 
 - Exact PCoA needs genome-wide A/C/G/T counts, which `mmc2.xlsx` does not

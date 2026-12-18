@@ -1,6 +1,7 @@
 {# Navigation controls at the top of the review, results, and enrichment pages.
    "Back" requests carry only the settings and earlier file names; uploaded files
-   are never kept after an analysis, so they cannot be restored. A run of bundled
+   are not kept after an analysis (a signed-in member's uploads can stay for the
+   rest of the 30 minutes, for keeping), so they cannot be restored. A run of bundled
    example files says so instead of asking for files that were never uploaded. #}
 <nav class="toolbar" aria-label="Page navigation">
   <form method="post" action="{{ url_for('go_back') }}">

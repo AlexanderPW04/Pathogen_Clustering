@@ -136,7 +136,7 @@ class ImportBatch(Base):
     batch_key: Mapped[str] = mapped_column(String(200))
     mode: Mapped[str] = mapped_column(String(20))
     source_snapshot: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD: when the source assessed the statuses
-    channel: Mapped[str] = mapped_column(String(20), default="manual")  # manual upload, cli, (future) api
+    channel: Mapped[str] = mapped_column(String(20), default="manual")  # manual, cli, one-off (kept analysis), (future) api
     status: Mapped[str] = mapped_column(String(20), default="staged")
     content_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

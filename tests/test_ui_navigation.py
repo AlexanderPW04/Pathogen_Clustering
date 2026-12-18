@@ -131,10 +131,16 @@ class UiNavigationTest(unittest.TestCase):
         names = re.findall(r'name="previous_file" value="([^"]+)"', result)
         self.assertEqual(sorted(set(names)), sorted(INDIVIDUAL))
         back = self.client.post("/back", data={"target": "review", "previous_file": names}).get_data(as_text=True)
-        self.assertIn("Your uploaded files are no longer on the server", back)
+        # Saved studies are on here: a signed-out reader can own files that are still on the server (group C), so the
+        # sentence does not say that they are gone. With saved studies off (as hosted) it does.
+        self.assertIn("The file review can no longer be shown. Select the files again below", back)
+        self.assertNotIn("no longer on the server", back)
         self.assertIn("Files you used before (select them again)", back)
         self.assertNotIn("Review your data</h2>", back)
         self.assertNotIn('role="alert"', back)
+        with patch("study_views.enabled", return_value=(False, "off")):
+            back = self.client.post("/back", data={"target": "review"}).get_data(as_text=True)
+        self.assertIn("Your uploaded files are no longer on the server", back)
 
     def test_back_after_an_example_explains_there_is_nothing_to_review(self):
         page = self.client.post("/back", data={"target": "review", "example": "1",

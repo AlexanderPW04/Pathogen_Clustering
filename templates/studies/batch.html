@@ -6,7 +6,7 @@
 {% set sci = s.scientific or {} %}
 {% set mode_words = {'add': 'New data', 'correct': 'Correction of records already in the study', 'replace': 'Replacement or withdrawal of earlier files'} %}
 <section>
-  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a>{% if study.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</p>
   <h2>Batch {{ batch.batch_key }} <span class="badge {{ 'completed' if batch.status == 'committed' else ('limited' if batch.status in ['staged', 'no-op'] else 'unavailable') }}">{{ batch.status }}</span></h2>
   <dl class="facts">
     <dt>Source system</dt><dd>{{ batch.source_namespace }}</dd>

@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import pickle
+import threading
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,7 +25,7 @@ from werkzeug.datastructures import FileStorage
 
 from base64 import b64encode
 
-from genomics.input_inspection import ROLE_LABELS
+from genomics.input_inspection import ROLE_LABELS, ServerBusy
 from genomics.label_spelling import matching
 from genomics.surveillance_overview import (TABLE_NAME, analyzed_ids, export_summary, overview_charts,
                                             resolve_context, split_context)
@@ -34,9 +35,10 @@ from studies.assembly import NO_INPUTS, NO_INPUTS_NEXT_STEP, assemble, key_choic
 from studies.config import (ANALYSIS_MAX_BYTES, ANALYSIS_MAX_FILES, BATCH_MAX_FILES, LARGEST_ID, code_version,
                             password_sign_in, settings, sso_settings)
 from studies.db import Database
-from studies.ingest import (SCIENTIFIC_ROLES, ImportRefused, commit_batch, discard_batch, not_stored_text,
-                            relabel_pairs, restage_batch, shortened, stage_batch)
+from studies.ingest import (SCIENTIFIC_ROLES, ImportRefused, commit_batch, discard_batch, heading_problems,
+                            MAX_SOURCE, not_stored_text, relabel_pairs, restage_batch, shortened, stage_batch)
 from studies.inputs import has_inputs, study_state
+from studies.keep import NAME as KEPT_NAME
 from studies.models import (AnalysisRun, Artifact, DatasetRevision, ImportBatch, Membership, Report, Specimen,
                             SpecimenVersion, Study, StudyChange, User, stored)
 from studies.reports import (FIGURE_FILE, MEDIA, OVERVIEW_FILES, create_overview_report, freeze_overview_report,
@@ -708,6 +710,204 @@ def new_batch(study_id):
         flash(f"The batch could not be checked: {error}")
         return redirect(url_for("studies.new_batch", study_id=study_id))
     return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
+
+
+# ---------------------------------------------------------------------------------------------
+# Keep a one-off analysis (group C): its uploaded files become one staged batch of a new study
+# ---------------------------------------------------------------------------------------------
+
+KEEP_LOCK = threading.Lock()  # one copy at a time, taken without waiting, so no server thread waits (P5)
+KEEP_BUSY = ("The server is copying files into a study just now, perhaps these. Try again in a minute: if these were "
+             "copied, you will be taken to their import batch.")
+
+
+def kept_batch(session, name):
+    """The newest one-off batch called `name` in a study of which the signed-in user is a member, or None."""
+
+    return session.scalars(select(ImportBatch).join(Membership, Membership.study_id == ImportBatch.study_id)
+                           .where(ImportBatch.batch_key == name, ImportBatch.channel == "one-off",
+                                  Membership.user_id == current_user.id)
+                           .order_by(ImportBatch.id.desc())).first()
+
+
+def already_copied(session, batch):
+    study = session.get(Study, batch.study_id)
+    flash(f"These files were already copied into {study.name}. This is their import batch.")
+    return redirect(url_for("studies.batch", study_id=batch.study_id, batch_id=batch.id))
+
+
+SIMULATED_ONLY = ("These are simulated example files. They can go only into a new study or into one marked as "
+                  "simulated, so that real and simulated records are never mixed.")
+
+
+def keep_choices(session, user_id, simulated):
+    """The existing studies a kept analysis may go into (C2b), as [(id, name)], and their committed source systems:
+    the user is an uploader or owner, the study is not archived, and simulated files go only into a study marked as
+    simulated (real files may go into one, as with the batch form)."""
+
+    studies = session.scalars(select(Study).join(Membership, Membership.study_id == Study.id)
+                              .where(Membership.user_id == user_id, Membership.role.in_(("uploader", "owner")),
+                                     Study.archived_at.is_(None)).order_by(Study.name)).all()
+    choices = [(study.id, study.name) for study in studies if study.synthetic or not simulated]
+    namespaces = sorted(set(session.scalars(select(ImportBatch.source_namespace).where(
+        ImportBatch.study_id.in_([number for number, _ in choices]), ImportBatch.status == "committed"))))
+    return choices, namespaces
+
+
+def chosen_study(destination):
+    """The existing study of the keep form's "Keep in" (C2b): its id, name, mark and committed source systems.
+
+    Checked again at every POST, as the batch form does: a number that is not one of the user's studies is 404,
+    a viewer or an archived study 403 (the list on the page is never trusted)."""
+
+    if not (destination.isascii() and destination.isdigit() and len(destination) <= 10
+            and int(destination) <= LARGEST_ID):  # the length first: int() refuses thousands of digits
+        abort(404)
+    with database().session() as session:
+        study, _ = membership_or_404(session, int(destination), "uploader")
+        if study.archived_at is not None:
+            abort(403, auth.ARCHIVED_REFUSAL)
+        known = set(session.scalars(select(ImportBatch.source_namespace).where(
+            ImportBatch.study_id == study.id, ImportBatch.status == "committed")))
+        return {"id": study.id, "name": study.name, "synthetic": study.synthetic, "sources": known}
+
+
+def keep_form(record, values=None, problem=None, refused_field=None):
+    """The keep page with its form; after a refusal with the typed values, the reason and the field it is about."""
+
+    several = bool(record["snapshot"]) and " to " in record["snapshot"]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    default_name = (f"Simulated example, {today}" if record["simulated"]
+                    else f"Analysis of {record['run_at']:%Y-%m-%d}")
+    values = values or {"destination": "new", "study_name": default_name, "source_namespace": "",
+                        "source_snapshot": record["snapshot"] if record["snapshot"] and not several else today}
+    if several and problem is None:
+        problem = several_dates(record["snapshot"])
+    with database().session() as session:
+        choices, namespaces = keep_choices(session, current_user.id, record["simulated"])
+    return render_template("studies/keep.html", record=record, values=values, problem=problem, several=several,
+                           role_labels=ROLE_LABELS, choices=choices, namespaces=namespaces,
+                           refused_field=refused_field)
+
+
+def several_dates(snapshot):
+    return (f"The register has several snapshot dates ({snapshot}), and a study takes one snapshot date per batch. "
+            "Nothing was copied. Split the register by Snapshot_Date and add each part to a study with “Add or "
+            "update a batch”.")
+
+
+def keep_gone():
+    """The same page whether the files expired, were pushed out or replaced, or belong to another account."""
+
+    return render_template("studies/keep.html", gone=True)
+
+
+@blueprint.route("/keep/<name>", methods=["GET", "POST"])
+@login_required
+@auth.csrf_protected
+def keep(name):
+    """"Keep this in my studies": the files of a one-off analysis, uploaded by this member, into a new study or
+    into one of the member's studies (C2b)."""
+
+    import app as web
+
+    if not KEPT_NAME.fullmatch(name):
+        return keep_gone()  # no database or memory lookup for a name that cannot exist
+    with database().session() as session:
+        done = kept_batch(session, name)
+        if done is not None:
+            return already_copied(session, done)
+    found = web.kept_upload(name, current_user.id)
+    if found is None:
+        return keep_gone()
+    if request.method == "GET":
+        return keep_form(found[1])
+    if not KEEP_LOCK.acquire(blocking=False):
+        return keep_form(found[1], dict(request.form), KEEP_BUSY)
+    try:
+        return copy_kept_files(web, name)
+    finally:
+        KEEP_LOCK.release()
+
+
+def copy_kept_files(web, name):
+    """The POST of the keep page, with KEEP_LOCK held: every check first, then the study (a new one only when
+    "A new study" was chosen), then the batch."""
+
+    with database().session() as session:  # a submit that waited behind the copy of these files
+        done = kept_batch(session, name)
+        if done is not None:
+            return already_copied(session, done)
+    found = web.kept_upload(name, current_user.id, with_bytes=True)
+    if found is None:
+        return keep_gone()
+    token, record, contents = found
+    values = {key: request.form.get(key, "").strip() for key in ("study_name", "source_namespace", "source_snapshot")}
+    values["destination"] = request.form.get("destination", "new")
+    study_name, source, snapshot = values["study_name"], values["source_namespace"], values["source_snapshot"]
+    target = None if values["destination"] == "new" else chosen_study(values["destination"])
+    if target and record["simulated"] and not target["synthetic"]:
+        return keep_form(record, values, SIMULATED_ONLY, "destination")
+    if record["snapshot"] and " to " in record["snapshot"]:
+        return keep_form(record, values, several_dates(record["snapshot"]))
+    if target is None and not study_name:
+        return keep_form(record, values, "Name the study.", "study_name")
+    if not source:
+        return keep_form(record, values, "Enter the source system.", "source_namespace")
+    if len(source) > MAX_SOURCE:  # said here: heading_problems' own sentence also names a batch key
+        return keep_form(record, values, f"The source system may have at most {MAX_SOURCE} characters.",
+                         "source_namespace")
+    files = [(contents[index], file_name, role) for index, file_name, role in record["files"]]
+    # Against an existing study, its committed source systems: "lab-lims" beside "LAB-LIMS" is refused here.
+    problems, _ = heading_problems(source, name, "delta", snapshot, files, target["sources"] if target else set())
+    if problems:
+        return keep_form(record, values, " ".join(problems))
+    if record["snapshot"] and snapshot != record["snapshot"]:
+        return keep_form(record, values, f"The register's Snapshot_Date is {record['snapshot']}. Use "
+                                         f"{record['snapshot']} as the source snapshot date.", "source_snapshot")
+    if target is not None:
+        study_id, study_name = target["id"], target["name"]
+    else:
+        study_id, study_name = new_kept_study(record, study_name)
+    try:
+        batch_id = stage_batch(database(), artifact_store(), study_id, current_user.id, source, name, "delta",
+                               snapshot, files, channel="one-off", mapping=record["mapping"])
+    except Exception as error:
+        if target is None:  # a refusal creates nothing (P6); an existing study is never removed
+            with database().session() as session:
+                # The new study was already listed during the copy: one that got another batch meanwhile stays.
+                if session.scalar(select(ImportBatch.id).where(ImportBatch.study_id == study_id).limit(1)) is None:
+                    session.delete(session.get(Study, study_id))
+        if isinstance(error, ServerBusy):
+            return keep_form(record, values, "The server is busy reading another upload. Nothing was copied; try "
+                                             "again in a minute.")
+        if isinstance(error, ValueError):
+            return keep_form(record, values, f"The files could not be checked: {error} Nothing was copied.")
+        raise
+    with web.STAGED_LOCK:
+        web.remove_staged(token)  # copied: a re-run of these files that ends later finds them gone
+    with database().session() as session:
+        status = session.get(ImportBatch, batch_id).status
+    if status == "staged":
+        flash(f"The files were copied into {study_name}. Check the preview and press Commit to add their records.")
+    else:
+        flash(f"The files were copied into {study_name}, but their records cannot be added yet: see “Fix before "
+              "importing”.")
+    return redirect(url_for("studies.batch", study_id=study_id, batch_id=batch_id))
+
+
+def new_kept_study(record, study_name):
+    """Make the new study of a kept analysis, with the user as its owner: (id, name)."""
+
+    with database().session() as session:  # as "Create a study" on My studies
+        study = Study(name=study_name[:200], description=f"Kept from a one-off analysis of "
+                                                          f"{record['run_at']:%Y-%m-%d %H:%M} UTC.",
+                      created_by_id=current_user.id, retention_days=settings()["default_retention_days"],
+                      synthetic=record["simulated"])  # from the staged files, never from the form (P7)
+        session.add(study)
+        session.flush()
+        session.add(Membership(study_id=study.id, user_id=current_user.id, role="owner"))
+        return study.id, study.name
 
 
 def batch_or_404(session, study_id, batch_id):

@@ -3,7 +3,7 @@
 {% block title %}History · {{ study.name }}{% endblock %}
 {% block content %}
 <section>
-  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a>{% if study.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</p>
   <h2>Imports, analyses, and reports</h2>
   <h3>Import batches</h3>
   <div class="scroll" role="region" aria-label="Table: import batches" tabindex="0"><table>

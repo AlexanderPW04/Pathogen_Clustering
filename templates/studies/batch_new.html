@@ -3,7 +3,7 @@
 {% block title %}Add or update a batch{% endblock %}
 {% block content %}
 <section>
-  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a></p>
+  <p class="sprint-tag"><a href="{{ url_for('studies.study_page', study_id=study.id) }}">{{ study.name }}</a>{% if study.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</p>
   <h2>Add or update a batch</h2>
   <p class="help">Upload only new or changed records: earlier batches stay in the study. Nothing is imported until you check the preview and press Commit.</p>
   <p class="help">Limits: at most {{ limits.files }} files and {{ limits.megabytes }} MB in one batch. The detailed analysis reads up to {{ limits.analysis_megabytes }} MB of combined scientific files.</p>

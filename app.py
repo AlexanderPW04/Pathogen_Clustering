@@ -16,10 +16,12 @@ import ctypes
 import pickle
 import re
 import gc
+import sys
 import zlib
 from base64 import b64encode
 from collections import OrderedDict
 from contextlib import redirect_stderr
+from datetime import datetime, timezone
 from io import BytesIO, StringIO
 from math import isfinite
 from os import getenv
@@ -27,7 +29,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 from shutil import copyfile, rmtree
 from tempfile import TemporaryDirectory, gettempdir, mkdtemp
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, Lock, Timer, current_thread
 from time import monotonic, time
 
 import pandas as pd
@@ -55,6 +57,7 @@ import study_views
 from flask_login import current_user
 from studies import auth
 from studies.config import LARGEST_ID, running_on_render
+from studies.keep import keep_record, run_name
 from studies.models import User as StudyUser
 from genomics.collection_dates import DATE_ORDERS
 from genomics.overdispersion_analysis import DEFAULT_SENSITIVITY_RHOS, parse_rho_values
@@ -443,6 +446,7 @@ STAGED = {}
 STAGED_LOCK = Lock()
 STAGED_SECONDS = 1800
 STAGED_LIMIT = 6
+EXPIRY_TIMER = None  # the one timer that deletes expired upload sets (changed only under STAGED_LOCK)
 MAX_GUIDED_FILES = 20
 
 
@@ -1350,7 +1354,7 @@ def new_page():
         "previous_files": [], "info": None, "enrichment_report": None, "enrichment_preview": None,
         "enrichment_note": None, "server_busy": False,
         "enrich": False, "publication_ids": "", "synthetic_source": False,
-        "study": None,
+        "study": None, "keep": None,
     }
 
 
@@ -1604,9 +1608,15 @@ def render_page(values, page):
         toolbar_files = [entry["info"]["name"] for entry in page["review"]["files"]]
     else:
         toolbar_files = list((page.get("input_names") or {}).values()) or page.get("previous_files", [])
+    # The review note (T1) tells the member who uploaded these files that they can stay after the analysis, and
+    # anyone else that they are deleted then, unless this reader's run would leave them alone.
+    item = staged_item(page.get("token")) if page.get("token") else None
+    member = member_id()
+    keeps_uploads = item is not None and item.get("owner_id") is not None and item.get("owner_id") == member
+    run_deletes = item is None or deleted_by_a_run(item, member)
     return render_template("index.html", values=values, input_labels=INPUT_LABELS,
                            role_labels=ROLE_LABELS, toolbar_files=toolbar_files[:MAX_GUIDED_FILES],
-                           **page)
+                           keeps_uploads=keeps_uploads, run_deletes=run_deletes, **page)
 
 
 # Plain names for what a recognized file contains (the review page's "Detected data").
@@ -2013,12 +2023,55 @@ def remove_staged(token, reason=None):
                 STAGED_GONE.popitem(last=False)
 
 
-def files_gone_message(token, fallback=None):
-    """Why the files of `token` are no longer staged, with how to recover; `fallback` when the reason is unknown."""
+def files_gone_message(token):
+    """Why the files of `token` are no longer staged, with how to recover (T4 when the reason is unknown).
+
+    "Never after an analysis" is said only with saved studies off: with them on, a member's uploads can stay after
+    an analysis (keeping), and that member may be signed out by now.
+    """
 
     with STAGED_LOCK:
         reason = STAGED_GONE.get(token or "")
-    return (reason + GONE_RECOVERY) if reason else (fallback or FILES_GONE)
+    if reason:
+        return reason + GONE_RECOVERY
+    return FILES_GONE if study_views.enabled()[0] else FILES_GONE_STUDIES_OFF
+
+
+def remove_expired():
+    """Delete every upload set older than STAGED_SECONDS (call with STAGED_LOCK held)."""
+
+    now = monotonic()
+    for token in [key for key, item in STAGED.items() if now - item["created"] > STAGED_SECONDS]:
+        # A kept set was analyzed already, so it gets no stored reason ("Nothing was analyzed or kept" is false).
+        remove_staged(token, None if STAGED[token].get("keep") else GONE_EXPIRED)
+
+
+def start_expiry_timer():
+    """Start one daemon timer for the oldest upload set (call with STAGED_LOCK held).
+
+    Without it an expired set stayed on disk until the next upload; now "kept for at most 30 minutes" holds even
+    when nobody visits the site (D8). One second is added so the set is surely older than STAGED_SECONDS then.
+    """
+
+    global EXPIRY_TIMER
+    if EXPIRY_TIMER is not None or not STAGED:
+        return
+    oldest = min(item["created"] for item in STAGED.values())
+    timer = Timer(max(0.0, oldest + STAGED_SECONDS + 1 - monotonic()), expiry_due)
+    timer.daemon = True
+    timer.start()
+    EXPIRY_TIMER = timer  # only once it runs: a timer that could not start would keep later ones from starting
+
+
+def expiry_due():
+    """The timer's work: delete the expired sets, then wait for the next oldest one."""
+
+    global EXPIRY_TIMER
+    with STAGED_LOCK:
+        if EXPIRY_TIMER is current_thread():  # a timer cancelled meanwhile must not drop the newer one
+            EXPIRY_TIMER = None
+        remove_expired()
+        start_expiry_timer()
 
 
 def clean_staged():
@@ -2028,11 +2081,12 @@ def clean_staged():
     deleted once they are older than STAGED_SECONDS.
     """
 
-    now = monotonic()
-    for token in [key for key, item in STAGED.items() if now - item["created"] > STAGED_SECONDS]:
-        remove_staged(token, GONE_EXPIRED)
+    remove_expired()
     while len(STAGED) >= STAGED_LIMIT:
-        remove_staged(min(STAGED, key=lambda key: STAGED[key]["created"]), GONE_EVICTED)
+        # Kept sets go first (D4), so keeping never pushes out a visitor between review and run.
+        kept = [key for key, item in STAGED.items() if item.get("keep")]
+        oldest = min(kept or STAGED, key=lambda key: STAGED[key]["created"])
+        remove_staged(oldest, None if kept else GONE_EVICTED)
     tracked = {Path(item["folder"]).resolve() for item in STAGED.values()}
     for folder in STAGING_ROOT.glob("upload_*"):
         try:
@@ -2061,13 +2115,14 @@ def uploads_from_form(files):
 
 
 def stage_uploads(uploads, enrich=False, publication_ids="", synthetic=None, max_files=MAX_GUIDED_FILES,
-                  max_bytes=MAX_DECOMPRESSED_BYTES):
+                  max_bytes=MAX_DECOMPRESSED_BYTES, owner_id=None):
     """Save, decompress, and inspect the uploaded files; return a staging token.
 
     `uploads` holds (file, declared role or None); a declared role is kept
     unless the file's content rules it out. `max_files` and `max_bytes` are
     the upload limits; a saved study's analysis passes its own limits for the
-    inputs the server itself assembled (studies/config.py).
+    inputs the server itself assembled (studies/config.py). `owner_id` is the
+    member signed in at the upload (member_id()); it is never changed later.
     """
 
     if len(uploads) > max_files:
@@ -2115,7 +2170,9 @@ def stage_uploads(uploads, enrich=False, publication_ids="", synthetic=None, max
         token = token_urlsafe(16)
         STAGED[token] = {"folder": folder, "created": monotonic(), "files": staged,
                          "inspections": inspections, "enrich": enrich,
-                         "publication_ids": publication_ids[:500], "synthetic": synthetic}
+                         "publication_ids": publication_ids[:500], "synthetic": synthetic,
+                         "owner_id": owner_id}
+        start_expiry_timer()
     return token
 
 
@@ -2186,6 +2243,94 @@ def reviewed_register(review):
     return register if register.get("table") is not None else None
 
 
+def member_id():
+    """The id of the signed-in, active account while saved studies are on; otherwise None (a visitor)."""
+
+    if not (getattr(current_user, "is_authenticated", False) and current_user.is_active):
+        return None  # first, because enabled() writes a log line on a host that is not set up for studies
+    return current_user.id if study_views.enabled()[0] else None
+
+
+def deleted_by_a_run(item, member):
+    """Does a run by `member` (None: signed out) delete the upload set `item`?
+
+    Not a set that is kept already (P3), and not a set of another member. The owner's own run deletes it only when
+    it shows no overview; otherwise settle_uploads keeps it.
+    """
+
+    owner = item.get("owner_id")
+    return not item.get("keep") and (owner is None or member in (None, owner))
+
+
+def remove_unless_kept(token):
+    """Delete the upload set `token` unless it is kept for "Keep this in my studies" (P3); True when it stays.
+
+    Call with STAGED_LOCK held.
+    """
+
+    item = STAGED.get(token or "")
+    if item is not None and item.get("keep"):
+        return True
+    remove_staged(token)
+    return False
+
+
+def kept_upload(name, user_id, with_bytes=False):
+    """(token, keep record, file contents) of the kept set called `name`, or None.
+
+    Only the account that uploaded the set gets it, and only within its 30 minutes. `with_bytes` reads the files
+    ({file index: bytes}) while STAGED_LOCK is held, so another upload cannot delete the folder meanwhile.
+    """
+
+    with STAGED_LOCK:
+        for token, item in STAGED.items():
+            record = item.get("keep")
+            if (record and record["name"] == name and item.get("owner_id") == user_id
+                    and monotonic() - item["created"] <= STAGED_SECONDS):
+                contents = ({index: Path(item["files"][index]).read_bytes() for index, _, _ in record["files"]}
+                            if with_bytes else None)
+                return token, record, contents
+    return None
+
+
+def settle_uploads(token, item, review, choices, page):
+    """After a run that produced results: keep the uploads for their owner, or delete them as before.
+
+    The owner (the member signed in at the upload) keeps the set when the run shows an overview: it stays for the
+    rest of its 30 minutes under one name, so its results page can offer "Keep this in my studies". A set already
+    kept, or another member's set, is left as it is; every other set (a visitor's, saved studies off, no overview)
+    is deleted now, as before. Sets page["keep"]: what the results page says about keeping.
+    """
+
+    member = member_id()
+    shown = bool(page.get("dashboard"))
+    with STAGED_LOCK:
+        remove_expired()
+        staged = STAGED.get(token) is item  # it may have been removed or replaced during the run
+        owner = item.get("owner_id")
+        if staged and shown and member is not None and member == owner:
+            now = datetime.now(timezone.utc)
+            name = item["keep"]["name"] if item.get("keep") else run_name(now)
+            item["keep"] = {"name": name, **keep_record(review, choices, item.get("synthetic"), now)}
+            for other in [key for key, entry in STAGED.items()
+                          if key != token and entry.get("keep") and entry.get("owner_id") == member]:
+                remove_staged(other)  # one kept set per member (P4)
+        elif staged and deleted_by_a_run(item, member):
+            remove_staged(token)  # as before
+        files_stay = token in STAGED
+    if not shown or not study_views.enabled()[0]:
+        state = None
+    elif member is None:  # no line for a set that stays: its owner can still keep it after signing in again
+        state = None if files_stay else "visitor"
+    elif owner != member:
+        state = "not_yours"
+    else:
+        state = "ready" if files_stay else "removed"
+    page["keep"] = {"state": state, "files_stay": files_stay,
+                    "name": item["keep"]["name"] if state == "ready" else None,
+                    "simulated": bool(item.get("synthetic"))}
+
+
 def staged_item(token):
     with STAGED_LOCK:
         item = STAGED.get(token or "")
@@ -2251,7 +2396,7 @@ def review_upload():
     try:
         if uploads:
             token = stage_uploads(uploads, request.form.get("enrich") == "on",
-                                  request.form.get("publication_ids", ""))
+                                  request.form.get("publication_ids", ""), owner_id=member_id())
         item = staged_item(token)
         if item is None:
             raise ValueError("Choose one or more files to upload. Uploaded files are kept for "
@@ -2293,8 +2438,9 @@ def review_upload():
 
 INTEGRATED_CORPUS = INTEGRATED_FOLDER / "synthetic_integrated_articles.json"
 INTEGRATED_MOCK = INTEGRATED_FOLDER / "synthetic_integrated_mock_responses.json"
-FILES_GONE = ("The uploaded files are no longer on the server (they are kept for at most 30 minutes "
-              "and never after an analysis). Please upload them again.")
+FILES_GONE = ("The uploaded files are no longer on the server. They may have expired or have been used already: "
+              "uploads are kept for at most 30 minutes. Please upload them again.")
+FILES_GONE_STUDIES_OFF = FILES_GONE.replace("30 minutes.", "30 minutes and never after an analysis.")
 
 
 def enrichment_preview(item, review, options):
@@ -2388,7 +2534,7 @@ def stage_example_paths(intended, paths, synthetic):
     handles = [Path(path).open("rb") for path in paths]
     try:
         uploads = [(FileStorage(stream=handle, filename=Path(path).name), None) for handle, path in zip(handles, paths)]
-        return stage_uploads(uploads, enrich=True, synthetic=synthetic)
+        return stage_uploads(uploads, enrich=True, synthetic=synthetic, owner_id=member_id())
     finally:
         for handle in handles:
             handle.close()
@@ -2447,8 +2593,11 @@ def enrich_run():
         page["error"] = error
     if page.get("server_busy"):  # nothing ran: keep the files and the findings for another try
         return literature_page(session_token, session, page["error"])
-    with STAGED_LOCK:
-        remove_staged(session["staged_token"])  # uploads are deleted after the analysis, as before
+    with STAGED_LOCK:  # uploads are deleted after the analysis, as before, unless a run kept them (P3)
+        files_stay = remove_unless_kept(session["staged_token"])
+    # Not offered after the publication step (D3): a study reads the files as uploaded, without approved values.
+    page["keep"] = {"state": "publications" if page.get("dashboard") and member_id() else None,
+                    "files_stay": files_stay}
     session["stage"] = "analysis finished"
     if derived is not None and error is None:
         page["enrichment_report"] = enrichment_report(session, derived, log, outcome, thresholds, page)
@@ -2502,7 +2651,8 @@ def go_back():
 
     A review can only be shown again while its staged files still exist
     (before the analysis runs, and for at most 30 minutes). After an analysis
-    the uploads are gone, so the visitor is asked to select them again.
+    a visitor's uploads are gone, so the visitor is asked to select them again;
+    a signed-in member's uploads can stay for the rest of the 30 minutes.
     """
 
     values = default_values(request.form)
@@ -2522,14 +2672,18 @@ def go_back():
             page["previous_files"] = []
             page["info"] = ("The example used bundled files, so there is no file review to return to. "
                             "Run the example again from the examples card.")
+        elif study_views.enabled()[0]:
+            # T3: the files may still be on the server, kept for a member who is signed out by now.
+            page["info"] = "The file review can no longer be shown. Select the files again below to return to it."
         else:
             page["info"] = ("Your uploaded files are no longer on the server: they are deleted as soon as "
                             "an analysis runs (and after 30 minutes at the latest), and they are never "
                             "kept. Select them again below to return to the file review.")
     elif item is not None:
         with STAGED_LOCK:
-            remove_staged(token)  # leaving the review discards its staged files
-        page["info"] = "The files you were reviewing were removed from the server. Select files again below."
+            kept = remove_unless_kept(token)  # leaving the review discards its staged files, unless kept (T7)
+        page["info"] = ("Select files again below." if kept else
+                        "The files you were reviewing were removed from the server. Select files again below.")
     return render_page(values, page)
 
 
@@ -2556,7 +2710,7 @@ def run_reviewed():
     token = request.form.get("token")
     item = staged_item(token)
     if item is None:
-        page["error"] = files_gone_message(token, "The uploaded files have expired. Please upload them again.")
+        page["error"] = files_gone_message(token)
         return render_page(values, page)
     roles, choices, options = review_choices(request.form, item["inspections"])
     return run_staged(values, page, token, item, roles, choices, options)
@@ -2566,7 +2720,8 @@ def run_staged(values, page, token, item, roles, choices, options):
     """Review the staged files `item` again with the visitor's choices and run them; return the page.
 
     Used by /run and by the example button (design A step 6). When the analysis slot is taken or nothing was
-    produced, the review is shown again and the staged files are kept; otherwise they are deleted.
+    produced, the review is shown again and the staged files are kept; otherwise they are deleted, except a
+    signed-in member's uploads, which can stay for the rest of the 30 minutes (settle_uploads).
     """
 
     try:
@@ -2602,12 +2757,18 @@ def run_staged(values, page, token, item, roles, choices, options):
             page["synthetic_source"] = bool(item.get("synthetic"))
             page["register_override"] = reviewed_register(review)
             run_analyses(paths, names, values, thresholds, date_window, temporary_folder, page)
+    failure = page.get("integrated_error") or page.get("error")
+    no_result = bool(failure) and not page.get("dashboard") and not page.get("analysis_complete")
+    if no_result and staged_item(token) is None:
+        # The files expired, were pushed out or were copied in another tab meanwhile: no review to go back to.
+        page.pop("integrated_error", None)
+        page["error"] = files_gone_message(token)
+        return render_page(values, page)
     if page.get("server_busy"):  # nothing ran, so the staged files are kept for another try
         page.update(review=review, token=token, step=2, declared_pathogen=options["declared_pathogen"])
         return render_page(values, page)
     page["is_longitudinal_example"] = item.get("synthetic") == "longitudinal"
-    failure = page.get("integrated_error") or page.get("error")
-    if failure and not page.get("dashboard") and not page.get("analysis_complete"):
+    if no_result:
         # Nothing was produced, so the uploads are kept and the review is shown again with the
         # reason (audit P1-3); the visitor can change a choice instead of uploading everything again.
         page.pop("integrated_error", None)
@@ -2615,10 +2776,9 @@ def run_staged(values, page, token, item, roles, choices, options):
                           "for up to 30 minutes; change the choices below or upload corrected files.",
                     review=review, token=token, step=2, declared_pathogen=options["declared_pathogen"])
         return render_page(values, page)
-    # The analysis has read the files; the uploads are deleted now (only the
-    # results stay, in memory, for the download links).
-    with STAGED_LOCK:
-        remove_staged(token)
+    # The analysis has read the files; the uploads are deleted now (only the results stay, in memory, for the
+    # download links), unless their owner can keep them in a saved study.
+    settle_uploads(token, item, review, choices, page)
     page["analysis_plan"] = review["analyses"]
     return render_page(values, page)
 
@@ -2843,4 +3003,7 @@ app.register_blueprint(study_views.blueprint)
 
 
 if __name__ == "__main__":
+    # `python app.py` runs this file under the name "__main__". study_views.py does `import app`, which must find
+    # this module, not load a second copy with its own empty STAGED and results.
+    sys.modules["app"] = sys.modules["__main__"]
     app.run(debug=False)

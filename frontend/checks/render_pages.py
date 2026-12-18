@@ -21,6 +21,12 @@ started) and its applied state; a results page with the enrichment report; the l
 a result; sign-in with an error and inside the wait; my studies without a study; a saved study, a batch and the
 history as a viewer and as an uploader. The two before/after tables of the publication review get one stress row
 (a zero and missing values; see with_zero_and_missing), because no synthetic example changes a pair.
+
+Group C (keeping a one-off analysis) added the results box in each state (ready, ready for the simulated example,
+visitor, not uploaded by this account, after a publication review, files removed during the run) and the keep page
+(the form, the simulated example, the list of the member's own studies, several snapshot dates, a refusal, gone);
+see keep_pages. The "files removed during the run" state replaces the app's run_analyses with one that removes the
+set at its end, as tests/test_keep_in_study.py does.
 """
 import io
 import json
@@ -347,6 +353,9 @@ def study_pages():
     save("study_report", client.get(f"{base}/reports/{report_id}"), "GET /studies/<id>/reports/<first>", client)
     save("study_settings", client.get(f"{base}/settings"), "GET /studies/<id>/settings")
     more_study_pages(base, batch_url, password)
+    with patch("align_sequences.shutil.which", return_value="mafft"), \
+            patch("align_sequences.subprocess.run", side_effect=make_fake_mafft(REFERENCE)):
+        keep_pages(study_id, password)
     study_views.STATE["db"].dispose()
 
 
@@ -380,6 +389,98 @@ def more_study_pages(base, batch_url, password):
         save(f"study_results_{role}", quiet(member.get, base), f"GET /studies/<id> signed in as {role}", member)
         save(f"study_batch_{role}", member.get(batch_url), f"GET the committed batch signed in as {role}")
         save(f"study_history_{role}", member.get(f"{base}/history"), f"GET /studies/<id>/history as {role}")
+
+
+# Group C: the box under the overview of a one-off analysis, in each state, and the keep page.
+REGISTER = REPO / "examples" / "surveillance" / "synthetic_surveillance_register.csv"
+
+
+def upload_and_run(client, files):
+    """Upload `files` [(content, name)] and press Run on the review as shown: the results page's response."""
+    page = quiet(client.post, "/review", content_type="multipart/form-data",
+                 data={"files": [(io.BytesIO(content), name) for content, name in files]}).get_data(as_text=True)
+    token = re.search(r'name="token" value="([^"]+)"', page).group(1)
+    return quiet(client.post, "/run", data={"token": token}), token
+
+
+def keep_link(html):
+    return re.search(r'href="(/studies/keep/[^"]+)"', html).group(1)
+
+
+def keep_pages(study_id, password):
+    from studies.models import Membership, Study, User
+    register = REGISTER.read_bytes()
+    with study_views_session() as session:  # one study of the owner marked as simulated, for the list
+        study = Study(name="Training study (simulated)", synthetic=True)
+        session.add(study)
+        session.flush()
+        owner_id = session.query(User).filter_by(username="owner").one().id
+        session.add(Membership(study_id=study.id, user_id=owner_id, role="owner"))
+    owner = signed_in("owner", password)
+    response, _ = upload_and_run(owner, [(register, "synthetic_surveillance_register.csv")])
+    html = save("results_keep_ready", response, "POST /run of the synthetic register uploaded by the signed-in "
+                "owner (the box with Keep this in my studies)", owner)
+    save("keep_form", owner.get(keep_link(html)), "GET the keep page of that run (the form)")
+    save("keep_refused", owner.post(keep_link(html), data={"_csrf": csrf(owner), "destination": "new",
+                                                           "study_name": "Kept register", "source_namespace":
+                                                           "LAB-LIMS", "source_snapshot": "2026-03-31"}),
+         "POST the keep form with a snapshot date that differs from the register's (the refusal K7)")
+    save("keep_existing_study", owner.post(keep_link(html), data={"_csrf": csrf(owner), "destination": str(study_id),
+                                                                  "study_name": "", "source_namespace": "harbor-lims",
+                                                                  "source_snapshot": "2026-03-30"}),
+         "POST the keep form into the owner's harbor study with a near twin of its source system (refused)")
+    save("keep_gone", owner.get("/studies/keep/one-off-20261217-093005-0123abcd"),
+         "GET a keep page whose files are not on the server (the gone page)")
+    html = save("results_keep_ready_simulated", quiet(owner.post, "/", data={"show_example_dashboard": "1"}),
+                "POST / show_example_dashboard=1 signed in as owner (the box for simulated files)", owner)
+    save("keep_form_simulated", owner.get(keep_link(html)), "GET the keep page of the simulated example")
+    import pandas as pd
+    table = pd.read_csv(io.BytesIO(register), dtype=str, keep_default_na=False)
+    table.loc[table.index[-1], "Snapshot_Date"] = "2026-04-02"
+    response, _ = upload_and_run(owner, [(table.to_csv(index=False).encode(), "two_snapshot_dates.csv")])
+    save("keep_several_dates", owner.get(keep_link(response.get_data(as_text=True))),
+         "GET the keep page of a register with two snapshot dates (K6, no form)")
+    visitor = app.test_client()
+    response, _ = upload_and_run(visitor, [(register, "synthetic_surveillance_register.csv")])
+    save("results_keep_visitor", response, "POST /run of the synthetic register by a visitor (R1)", visitor)
+    page = quiet(visitor.post, "/review", content_type="multipart/form-data",
+                 data={"files": [(io.BytesIO(register), "synthetic_surveillance_register.csv")]}).get_data(as_text=True)
+    token = re.search(r'name="token" value="([^"]+)"', page).group(1)
+    sign_in(visitor, "owner", password)  # uploaded before signing in
+    save("results_keep_not_yours", quiet(visitor.post, "/run", data={"token": token}),
+         "POST /run, signed in as owner, of files uploaded before signing in (R3)", visitor)
+    page = quiet(owner.post, "/", data={"run_integrated_example": "1", "enrich_example": "on"}).get_data(as_text=True)
+    session_token = re.search(r'action="/enrich/run"[^>]*>\s*<input type="hidden" name="token" value="([^"]+)"',
+                              page).group(1)
+    save("results_keep_publications", quiet(owner.post, "/enrich/run", data={"token": session_token, "skip": "1"}),
+         "POST /enrich/run skip=1 of the integrated example's publication review, signed in as owner (R4)", owner)
+    real = web.run_analyses
+
+    def removed_meanwhile(*args, **kwargs):  # the set is removed while the analysis runs (as in the tests)
+        real(*args, **kwargs)
+        with web.STAGED_LOCK:
+            for token in [key for key, item in web.STAGED.items() if item.get("owner_id") and "keep" not in item]:
+                web.remove_staged(token)
+    with patch.object(web, "run_analyses", removed_meanwhile):
+        response, _ = upload_and_run(owner, [(register, "synthetic_surveillance_register.csv")])
+    save("results_keep_removed", response, "POST /run by the owner with the files removed during the run (R5)", owner)
+    with web.STAGED_LOCK:
+        for token in list(web.STAGED):
+            web.remove_staged(token)
+
+
+def study_views_session():
+    import study_views
+    return study_views.database().session()
+
+
+def csrf(client):
+    return re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/").get_data(as_text=True)).group(1)
+
+
+def sign_in(client, name, password):
+    token = re.search(r'name="_csrf" value="([^"]+)"', client.get("/studies/login").get_data(as_text=True)).group(1)
+    client.post("/studies/login", data={"username": name, "password": password, "_csrf": token})
 
 
 started = time.time()

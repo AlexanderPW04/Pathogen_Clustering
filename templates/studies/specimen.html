@@ -2,7 +2,7 @@
 {% block title %}Specimen {{ specimen.external_id }}{% endblock %}
 {% block content %}
 <section>
-  <p class="sprint-tag"><a href="{{ url_for('studies.history', study_id=study.id) }}">{{ study.name }} · history</a></p>
+  <p class="sprint-tag"><a href="{{ url_for('studies.history', study_id=study.id) }}">{{ study.name }} · history</a>{% if study.synthetic %} <span class="badge limited">Simulated records</span>{% endif %}</p>
   <h2>Specimen {{ specimen.external_id }} <span class="badge">{{ specimen.source_namespace }}</span></h2>
   {% if twins %}<p class="statement" id="specimen-twins">{{ specimen.external_id }} ({{ specimen.source_namespace }}) is one of {{ twins|length + 1 }} specimens of this study with the ID {{ specimen.external_id }}. A specimen is its source system plus its ID, so they are different specimens and are never merged: {% for twin in twins %}<a href="{{ url_for('studies.specimen', study_id=study.id, specimen_id=twin.id) }}">{{ twin.external_id }} ({{ twin.source_namespace }})</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
   {% for earlier, number in earlier_ids %}<p class="statement" id="earlier-id-{{ loop.index }}">Earlier ID: {{ earlier }}, corrected in revision {{ number }}.</p>{% endfor %}

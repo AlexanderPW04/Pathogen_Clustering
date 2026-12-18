@@ -1,0 +1,17 @@
+{# Group C: under the overview of a one-off analysis, whether it can be kept in a saved study. The state comes from
+   app.settle_uploads (or enrich_run); only "ready" offers the keep page, and only to the member who uploaded. #}
+{% if keep.state == 'ready' %}
+<div class="keep-analysis no-print" id="keep-in-study">
+  <p>Copy the files of this analysis into a saved study. Possible for at most 30 minutes after the upload.{% if keep.simulated %} They stay marked as simulated.{% endif %}</p>
+  {# In a button row: the box is a grid, which would stretch a bare link over its whole width. #}
+  <div class="button-row"><a class="button-link" href="{{ url_for('studies.keep', name=keep.name) }}">Keep this in my studies</a></div>
+</div>
+{% elif keep.state == 'visitor' %}
+<p class="help no-print" id="keep-in-study">This analysis is not kept. Invited members can keep an analysis in their saved studies: <a href="{{ url_for('studies.login') }}">sign in</a> first, then start again.</p>
+{% elif keep.state == 'not_yours' %}
+<p class="help no-print" id="keep-in-study">This analysis is not kept: its files were not uploaded while you were signed in to this account. To keep it, upload them again and run it again.</p>
+{% elif keep.state == 'publications' %}
+<p class="help no-print" id="keep-in-study">This analysis is not kept: a study reads your files as you uploaded them, without the publication step. To keep the files, run them without that step (upload them again if they are no longer on the server).</p>
+{% elif keep.state == 'removed' %}
+<p class="help no-print" id="keep-in-study">This analysis cannot be kept from here: its files are no longer on the server. If you copied them already, they are under <a href="{{ url_for('studies.index') }}">My studies</a>. Otherwise upload them again while signed in and run the analysis again.</p>
+{% endif %}

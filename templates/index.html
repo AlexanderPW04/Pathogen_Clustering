@@ -336,7 +336,8 @@
           {{ review_actions(r, 'sticky') }}
           {% if not r.ready %}<p class="note">Run analysis is available once the items above are fixed.</p>{% endif %}
         </form>
-        <p class="note">Uploads are kept for at most 30 minutes and deleted when the analysis runs.</p>
+        {% if keeps_uploads %}<p class="note">Uploads are kept for at most 30 minutes. You are signed in, so after the analysis the results page can offer to copy these files into a saved study; for this they can stay on the server for the rest of the 30 minutes.</p>
+        {% else %}<p class="note">Uploads are kept for at most 30 minutes{% if run_deletes %} and deleted when the analysis runs{% endif %}.</p>{% endif %}
       </section>
     {% endif %}
 
@@ -639,6 +640,7 @@
           </div>
         {% endif %}
         {% if sv %}{{ surveillance_overview(sv, none if study else dashboard.download_id, study.figure_views if study else dashboard.figure_views, study.overview_links if study else None, study_page=study is not none, details=False) }}{% endif %}
+        {% if not study and keep and keep.state %}{% include "_keep_in_study.html" %}{% endif %}
         {% if study %}
           {# The sections from here on show the detailed analysis, which can be older than the overview above. #}
           <div class="overview-head analysis-head">
@@ -834,6 +836,7 @@
           {% if dashboard.provenance %}{{ show_table(dashboard.provenance, level=4) }}{% endif %}
           <h4>Data handling</h4>
           {% if study %}<p class="help">The files of this analysis and its results are retained with the study. Nothing is deleted automatically; the History page lists every import, analysis, and report.</p>
+          {% elif keep and keep.files_stay %}<p class="help">The uploaded files are still on the server; they are deleted at most 30 minutes after the upload. Results are held in server memory only; a newer analysis can remove them before 10 minutes.</p>
           {% else %}<p class="help">Uploaded files were deleted when the analysis ran (uploads are otherwise kept for at most 30 minutes). Results are held in server memory only; a newer analysis can remove them before 10 minutes.</p>{% endif %}
         </details>
         <p class="print-only" id="print-note">This print leaves out bulk detail: the chart reading guides ("About this chart"), additional figures, table rows beyond the first screenful, the lists of individual files, and the run details. All of it is on the results page and in the downloads.</p>
